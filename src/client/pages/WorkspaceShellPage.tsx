@@ -1,0 +1,1092 @@
+import React, { lazy, Suspense, useEffect, useState } from 'react';
+import {
+  Activity,
+  Bell,
+  Bot,
+  Briefcase,
+  Calendar,
+  CheckSquare,
+  CreditCard,
+  FileText,
+  FolderKanban,
+  Home,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Moon,
+  Palette,
+  Scale,
+  Settings,
+  ShieldAlert,
+  Sun,
+  UserCog,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { sendEmailVerification } from 'firebase/auth';
+import { isStaffRoleList, ROLE_LABELS_FA } from '../../shared/auth/roles.ts';
+import { formatMoney, type CurrencyUnit } from '../../shared/localization/currency.ts';
+import { formatJalaliDate, toPersianDigits } from '../../shared/localization/jalali.ts';
+import {
+  iranianMobileSchema,
+  iranianNationalIdSchema,
+  nonEmptyPersianTextSchema,
+  safeEmailSchema,
+} from '../../shared/validation/primitives.ts';
+import { useAuth } from '../auth/AuthContext.tsx';
+import { AuthModal } from '../components/AuthModal.tsx';
+import { BrandMark } from '../design-system/BrandMark.tsx';
+import { Button } from '../design-system/Button.tsx';
+import { DataTable, type ColumnDef } from '../design-system/DataTable.tsx';
+import { Dialog } from '../design-system/Dialog.tsx';
+import { Input, Select, Textarea } from '../design-system/Input.tsx';
+import { EmptyState, ErrorState, LoadingState } from '../design-system/States.tsx';
+import { StatusBadge, type StatusTone } from '../design-system/StatusBadge.tsx';
+import { useToast } from '../design-system/ToastProvider.tsx';
+import type { AppView } from '../layouts/PublicTopBar.tsx';
+import { useFirmNotifications } from '../modules/messaging/useFirmMessaging.ts';
+import { useTheme } from '../theme/ThemeProvider.tsx';
+
+const FirmOnboardingView = lazy(() =>
+  import('../modules/identity/FirmOnboardingView.tsx').then((m) => ({ default: m.FirmOnboardingView })),
+);
+const FirmSettingsSection = lazy(() =>
+  import('../modules/identity/FirmSettingsSection.tsx').then((m) => ({ default: m.FirmSettingsSection })),
+);
+const ProfileSecuritySection = lazy(() =>
+  import('../modules/identity/ProfileSecuritySection.tsx').then((m) => ({ default: m.ProfileSecuritySection })),
+);
+const TeamSection = lazy(() =>
+  import('../modules/identity/TeamSection.tsx').then((m) => ({ default: m.TeamSection })),
+);
+const ClientsCrmSection = lazy(() =>
+  import('../modules/crm/ClientsCrmSection.tsx').then((m) => ({ default: m.ClientsCrmSection })),
+);
+const IntakeAndConsultationsSection = lazy(() =>
+  import('../modules/crm/IntakeAndConsultationsSection.tsx').then((m) => ({
+    default: m.IntakeAndConsultationsSection,
+  })),
+);
+const MattersSection = lazy(() =>
+  import('../modules/matters/MattersSection.tsx').then((m) => ({ default: m.MattersSection })),
+);
+const PortalMattersSection = lazy(() =>
+  import('../modules/matters/PortalMattersSection.tsx').then((m) => ({ default: m.PortalMattersSection })),
+);
+const DocumentsSection = lazy(() =>
+  import('../modules/documents/DocumentsSection.tsx').then((m) => ({ default: m.DocumentsSection })),
+);
+const PortalDocumentsSection = lazy(() =>
+  import('../modules/documents/PortalDocumentsSection.tsx').then((m) => ({
+    default: m.PortalDocumentsSection,
+  })),
+);
+const AiAssistantSection = lazy(() =>
+  import('../modules/ai/AiAssistantSection.tsx').then((m) => ({ default: m.AiAssistantSection })),
+);
+const FinanceSection = lazy(() =>
+  import('../modules/finance/FinanceSection.tsx').then((m) => ({ default: m.FinanceSection })),
+);
+const PortalInvoicesSection = lazy(() =>
+  import('../modules/finance/PortalInvoicesSection.tsx').then((m) => ({
+    default: m.PortalInvoicesSection,
+  })),
+);
+const CommunicationsSection = lazy(() =>
+  import('../modules/messaging/CommunicationsSection.tsx').then((m) => ({
+    default: m.CommunicationsSection,
+  })),
+);
+const PortalMessagesSection = lazy(() =>
+  import('../modules/messaging/PortalMessagesSection.tsx').then((m) => ({
+    default: m.PortalMessagesSection,
+  })),
+);
+const CalendarSection = lazy(() =>
+  import('../modules/schedule/CalendarSection.tsx').then((m) => ({ default: m.CalendarSection })),
+);
+const PortalScheduleSection = lazy(() =>
+  import('../modules/schedule/PortalScheduleSection.tsx').then((m) => ({
+    default: m.PortalScheduleSection,
+  })),
+);
+const TasksSection = lazy(() =>
+  import('../modules/schedule/TasksSection.tsx').then((m) => ({ default: m.TasksSection })),
+);
+const WorkspaceOverviewSection = lazy(() =>
+  import('../modules/schedule/WorkspaceOverviewSection.tsx').then((m) => ({
+    default: m.WorkspaceOverviewSection,
+  })),
+);
+const FirmReportsSection = lazy(() =>
+  import('../modules/reports/FirmReportsSection.tsx').then((m) => ({ default: m.FirmReportsSection })),
+);
+
+interface NavSectionItem {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  description: string;
+}
+
+const LAWYER_NAV: NavSectionItem[] = [
+  { id: 'overview', label: 'نمای کلی', icon: <LayoutDashboard className="h-4 w-4" />, description: 'اولویت‌های روز، جلسات دادگاه و مهلت‌های فوری.' },
+  { id: 'matters', label: 'پرونده‌ها', icon: <Briefcase className="h-4 w-4" />, description: 'ایجاد پرونده موقت و رسمی، دادرسی‌ها، اصحاب دعوا و ماشین وضعیت حقوقی.' },
+  { id: 'clients', label: 'موکلین', icon: <Users className="h-4 w-4" />, description: 'پرونده ارتباطی موکل، مخاطبین، سوابق و مدیریت چرخه ۱۱ مرحله‌ای حیات موکل.' },
+  { id: 'intake', label: 'پذیرش و مشاوره‌ها', icon: <UserPlus className="h-4 w-4" />, description: 'تقاضاهای مشاوره، پایش تعارض منافع با بررسی انسانی و تبدیل به موکل رسمی.' },
+  { id: 'calendar', label: 'تقویم', icon: <Calendar className="h-4 w-4" />, description: 'تقویم جلالی وکیل و موسسه، جلسات دادگاه و تشخیص تداخل زمانی.' },
+  { id: 'tasks', label: 'وظایف و مهلت‌ها', icon: <CheckSquare className="h-4 w-4" />, description: 'وظایف ارجاعی، مهلت‌های قانونی تفکیک‌شده بر اساس منبع و تایید وکیل.' },
+  { id: 'documents', label: 'اسناد', icon: <FileText className="h-4 w-4" />, description: 'نگهداری خصوصی اسناد، نسخه‌بندی، سطح دسترسی موکل و استخراج متن.' },
+  { id: 'communication', label: 'ارتباطات', icon: <MessageSquare className="h-4 w-4" />, description: 'گفتگوهای پرونده‌محور با تفکیک کامل یادداشت‌های داخلی از پیام‌های موکل.' },
+  { id: 'finance', label: 'امور مالی', icon: <CreditCard className="h-4 w-4" />, description: 'صورتحساب، حق‌المشاوره، اقساط، هزینه‌ها و دفترکل ریال/تومان.' },
+  { id: 'ai-assistant', label: 'دستیار هوش مصنوعی', icon: <Bot className="h-4 w-4" />, description: 'دستیار حقوقی، تحلیل عمیق اسناد، پیش‌نویس‌سازی با تاریخچه نسخه و RAG با تایید وکیل.' },
+  { id: 'reports', label: 'گزارش‌ها', icon: <Activity className="h-4 w-4" />, description: 'گزارش بار کاری وکلا، وضعیت چرخه پرونده‌ها، خلاصه مالی، پایش هوش مصنوعی و ممیزی موسسه.' },
+  { id: 'team', label: 'تیم و مجوزها', icon: <Scale className="h-4 w-4" />, description: 'مدیریت همکاران، دعوت‌نامه‌ها، نقش‌ها و ماتریس مجوزهای موسسه.' },
+  { id: 'settings', label: 'تنظیمات موسسه', icon: <Settings className="h-4 w-4" />, description: 'پیکربندی موسسه، واحد پولی، پشتیبان‌گیری و مدیریت داده‌های آزمایشی.' },
+  { id: 'profile', label: 'حساب و نشست‌ها', icon: <UserCog className="h-4 w-4" />, description: 'مشخصات پروفایل، اطلاعات هویتی خصوصی و مدیریت نشست‌های فعال.' },
+];
+
+const PORTAL_NAV: NavSectionItem[] = [
+  { id: 'portal-overview', label: 'نمای کلی', icon: <LayoutDashboard className="h-4 w-4" />, description: 'وضعیت کلی و اقدام بعدی مورد نیاز موکل بر اساس پرونده‌های مجاز.' },
+  { id: 'portal-matters', label: 'پرونده‌های من', icon: <FolderKanban className="h-4 w-4" />, description: 'مشاهده پرونده‌ها، مراحل دادرسی و رویدادهای عمومی مجاز.' },
+  { id: 'portal-documents', label: 'اسناد من', icon: <FileText className="h-4 w-4" />, description: 'دریافت اسناد تاییدشده برای موکل و بارگذاری امن مدارک درخواستی.' },
+  { id: 'portal-appointments', label: 'نوبت‌ها و جلسات', icon: <Calendar className="h-4 w-4" />, description: 'مشاهده نوبت‌های مشاوره و زمان جلسات پیش‌رو.' },
+  { id: 'portal-messages', label: 'پیام‌ها', icon: <MessageSquare className="h-4 w-4" />, description: 'مکاتبه امن با تیم حقوقی مسئول پرونده.' },
+  { id: 'portal-invoices', label: 'صورتحساب‌ها و پرداخت', icon: <CreditCard className="h-4 w-4" />, description: 'مشاهده صورتحساب‌ها، رسیدها و پرداخت در درگاه مجاز.' },
+  { id: 'portal-profile', label: 'حساب کاربری', icon: <Settings className="h-4 w-4" />, description: 'اطلاعات تماس، نشست‌های فعال و تاریخچه امنیتی.' },
+];
+
+interface ModuleShowcaseRow {
+  id: string;
+  orderNumber: number;
+  title: string;
+  status: 'active' | 'sandbox';
+  statusLabel: string;
+  sampleFee: number;
+  currency: CurrencyUnit;
+}
+
+const ACTIVE_MODULE_ROWS: ModuleShowcaseRow[] = [
+  { id: 'm1', orderNumber: 1, title: 'پرونده‌ها، دادرسی‌ها و مراجع قضایی', status: 'active', statusLabel: 'فعال و مستقر', sampleFee: 0, currency: 'IRT' },
+  { id: 'm2', orderNumber: 2, title: 'مدیریت موکلین، تعارض منافع و پذیرش', status: 'active', statusLabel: 'فعال و مستقر', sampleFee: 15000000, currency: 'IRT' },
+  { id: 'm3', orderNumber: 3, title: 'تقویم جلالی، وظایف و تایید مهلت‌ها', status: 'active', statusLabel: 'فعال و مستقر', sampleFee: 0, currency: 'IRT' },
+  { id: 'm4', orderNumber: 4, title: 'مخزن خصوصی اسناد، OCR و امور مالی', status: 'sandbox', statusLabel: 'پرداخت Sandbox فعال', sampleFee: 25000000, currency: 'IRR' },
+  { id: 'm5', orderNumber: 5, title: 'دستیار هوش مصنوعی، RAG و گزارش‌های ممیزی', status: 'active', statusLabel: 'با تایید وکیل فعال', sampleFee: 0, currency: 'IRT' },
+];
+
+interface HealthApiResponse {
+  status: string;
+  service: string;
+  phase: string;
+  environment?: string;
+  timezone: string;
+  capabilities?: {
+    aiConfigured: boolean;
+    emailConfigured: boolean;
+    smsConfigured: boolean;
+    paymentGatewayMode: string;
+  };
+  timestamp: string;
+  traceId: string | null;
+}
+
+interface WorkspaceShellPageProps {
+  mode: 'workspace' | 'portal';
+  initialSectionId?: string;
+  onNavigate: (view: AppView, sectionId?: string) => void;
+}
+
+export function WorkspaceShellPage({
+  mode,
+  initialSectionId,
+  onNavigate,
+}: WorkspaceShellPageProps) {
+  const navItems = mode === 'workspace' ? LAWYER_NAV : PORTAL_NAV;
+  const defaultSection = initialSectionId ?? navItems[0].id;
+  const [activeSection, setActiveSection] = useState<string>(defaultSection);
+  const [intakeTab, setIntakeTab] = useState<'inquiries' | 'conflicts' | 'consultations'>('inquiries');
+  const [commTab, setCommTab] = useState<'threads' | 'notifications'>('threads');
+  const [portalMsgTab, setPortalMsgTab] = useState<'messages' | 'notifications'>('messages');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [createSignals, setCreateSignals] = useState({
+    client: 0,
+    matter: 0,
+    event: 0,
+    task: 0,
+  });
+  const { theme, toggleTheme } = useTheme();
+  const { notify } = useToast();
+  const { unreadCount: unreadNotificationCount } = useFirmNotifications();
+  const {
+    authReady,
+    user,
+    profile,
+    userFirmLinks,
+    activeFirmId,
+    setActiveFirmId,
+    activeFirm,
+    activeMembership,
+    signOutUser,
+  } = useAuth();
+
+  const handleQuickAction = (action: 'client' | 'matter' | 'event' | 'task') => {
+    setCreateSignals((prev) => ({ ...prev, [action]: prev[action] + 1 }));
+    if (action === 'client') setActiveSection('clients');
+    else if (action === 'matter') setActiveSection('matters');
+    else if (action === 'event') setActiveSection('calendar');
+    else if (action === 'task') setActiveSection('tasks');
+  };
+
+  useEffect(() => {
+    if (initialSectionId) {
+      setActiveSection(initialSectionId);
+    } else {
+      setActiveSection(mode === 'workspace' ? 'overview' : 'portal-overview');
+    }
+  }, [mode, initialSectionId]);
+
+  // Design System Kit interactive states
+  const [tableState, setTableState] = useState<'ready' | 'loading' | 'empty' | 'error'>('ready');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [buttonLoading, setButtonLoading] = useState(false);
+  const [healthInfo, setHealthInfo] = useState<HealthApiResponse | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+
+  const [fullName, setFullName] = useState('');
+  const [nationalId, setNationalId] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [email, setEmail] = useState('');
+  const [roleType, setRoleType] = useState('LAWYER');
+  const [notes, setNotes] = useState('');
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  const checkHealthEndpoint = async () => {
+    setHealthLoading(true);
+    setHealthError(null);
+    try {
+      const response = await fetch('/api/v1/health');
+      if (!response.ok) {
+        throw new Error(`خطای سرور (${response.status})`);
+      }
+      const data = (await response.json()) as HealthApiResponse;
+      setHealthInfo(data);
+    } catch (err) {
+      setHealthError(err instanceof Error ? err.message : 'خطا در برقراری ارتباط با سرور');
+    } finally {
+      setHealthLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeSection === 'design-kit' && !healthInfo && !healthLoading) {
+      void checkHealthEndpoint();
+    }
+  }, [activeSection]);
+
+  const handleValidateForm = (event: React.FormEvent) => {
+    event.preventDefault();
+    const errors: Record<string, string> = {};
+
+    const nameResult = nonEmptyPersianTextSchema(3, 80).safeParse(fullName);
+    if (!nameResult.success) {
+      errors.fullName = nameResult.error.issues[0]?.message ?? 'نام معتبر نیست.';
+    }
+    const nidResult = iranianNationalIdSchema.safeParse(nationalId);
+    if (!nidResult.success) {
+      errors.nationalId = nidResult.error.issues[0]?.message ?? 'شناسه ملی معتبر نیست.';
+    }
+    const mobileResult = iranianMobileSchema.safeParse(mobile);
+    if (!mobileResult.success) {
+      errors.mobile = mobileResult.error.issues[0]?.message ?? 'شماره موبایل معتبر نیست.';
+    }
+    const emailResult = safeEmailSchema.safeParse(email);
+    if (!emailResult.success) {
+      errors.email = emailResult.error.issues[0]?.message ?? 'ایمیل معتبر نیست.';
+    }
+
+    setFormErrors(errors);
+    if (Object.keys(errors).length === 0) {
+      notify({
+        tone: 'success',
+        title: 'اعتبارسنجی فرم با موفقیت انجام شد',
+      });
+    } else {
+      notify({
+        tone: 'error',
+        title: 'خطای اعتبارسنجی فرم',
+        description: 'لطفاً فیلدهای مشخص‌شده را اصلاح کنید.',
+      });
+    }
+  };
+
+  const columns: ColumnDef<ModuleShowcaseRow>[] = [
+    {
+      key: 'order',
+      header: 'ردیف',
+      numeric: true,
+      sortValue: (row) => row.orderNumber,
+      render: (row) => toPersianDigits(row.orderNumber),
+    },
+    {
+      key: 'title',
+      header: 'عنوان ماژول و محدوده',
+      sortValue: (row) => row.title,
+      render: (row) => <span className="font-medium">{row.title}</span>,
+    },
+    {
+      key: 'status',
+      header: 'وضعیت',
+      render: (row) => {
+        const toneMap: Record<ModuleShowcaseRow['status'], StatusTone> = {
+          active: 'success',
+          sandbox: 'info',
+        };
+        return <StatusBadge tone={toneMap[row.status]} label={row.statusLabel} />;
+      },
+    },
+    {
+      key: 'money',
+      header: 'نمونه قالب واحد پولی',
+      align: 'end',
+      numeric: true,
+      sortValue: (row) => row.sampleFee,
+      render: (row) => (row.sampleFee > 0 ? formatMoney(row.sampleFee, row.currency) : '—'),
+    },
+  ];
+
+  const currentItem =
+    activeSection === 'design-kit'
+      ? {
+          id: 'design-kit',
+          label: 'آزمایشگاه نظام طراحی و اجزای پایه',
+          phase: 'زیرساخت فعال',
+          description: 'بررسی تعاملی تمام اجزای پایه، تقویم جلالی و سلامت سرویس.',
+        }
+      : navItems.find((item) => item.id === activeSection) ?? navItems[0];
+
+  const isClientOnlyInFirm =
+    activeMembership !== null && !isStaffRoleList(activeMembership.roles);
+
+  const renderMainBody = () => {
+    if (activeSection === 'design-kit') {
+      return (
+        <div className="flex flex-col gap-6">
+          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+              <div>
+                <h2 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC]">
+                  اتصال زنده سرویس پایه (`/api/v1/health`)
+                </h2>
+                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                  بررسی پاسخ سرور Express و شناسه ردیابی درخواست‌ها
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                loading={healthLoading}
+                onClick={() => void checkHealthEndpoint()}
+              >
+                استعلام مجدد سلامت سرور
+              </Button>
+            </div>
+            {healthLoading ? (
+              <LoadingState label="در حال استعلام سلامت سرور..." />
+            ) : healthError ? (
+              <ErrorState description={healthError} onRetry={() => void checkHealthEndpoint()} />
+            ) : healthInfo ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] text-sm">
+                <div className="py-1">
+                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">وضعیت سرویس</p>
+                  <div className="mt-1.5">
+                    <StatusBadge tone="success" label="فعال و آماده" />
+                  </div>
+                </div>
+                <div className="py-1">
+                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">منطقه زمانی سرور</p>
+                  <p className="mt-1.5 font-mono text-xs tabular-nums">{healthInfo.timezone}</p>
+                </div>
+                <div className="py-1">
+                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">وضعیت درگاه و هوش مصنوعی</p>
+                  <p className="mt-1.5 text-xs text-[#111827] dark:text-[#F8FAFC]">
+                    {healthInfo.capabilities?.aiConfigured ? 'هوش مصنوعی متصل' : 'نیازمند GEMINI_API_KEY'} ·{' '}
+                    {healthInfo.capabilities?.paymentGatewayMode === 'LIVE_CONFIGURED' ? 'درگاه اصلی' : 'درگاه Sandbox'}
+                  </p>
+                </div>
+                <div className="py-1">
+                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">شناسه پیگیری</p>
+                  <p className="mt-1.5 font-mono text-xs tabular-nums truncate">
+                    {healthInfo.traceId ?? '—'}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+          </section>
+
+          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
+            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC] mb-4">
+              دکمه‌ها، نشانگرهای وضعیت، پنجره گفتگو و اعلان‌ها
+            </h2>
+            <div className="flex flex-wrap items-center gap-3 pb-6 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+              <Button
+                onClick={() => {
+                  setButtonLoading(true);
+                  window.setTimeout(() => setButtonLoading(false), 1000);
+                }}
+                loading={buttonLoading}
+              >
+                اقدام اصلی
+              </Button>
+              <Button variant="secondary" onClick={() => setModalOpen(true)}>
+                باز کردن پنجره گفتگو
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  notify({
+                    tone: 'info',
+                    title: 'اعلان نمونه سامانه',
+                    description: 'اعلان راست‌به‌چپ با موفقیت نمایش داده شد.',
+                  })
+                }
+              >
+                نمایش اعلان
+              </Button>
+              <Button variant="ghost">دکمه ساده</Button>
+              <Button variant="danger">اقدام حساس</Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 pt-5">
+              <StatusBadge tone="neutral" label="پیش‌نویس" />
+              <StatusBadge tone="info" label="در حال بررسی" />
+              <StatusBadge tone="success" label="تاییدشده" />
+              <StatusBadge tone="warning" label="در انتظار موکل" />
+              <StatusBadge tone="danger" label="مهلت فوری" />
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
+            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC] mb-4">
+              فرم نمونه با اعتبارسنجی Zod و کنترل شناسه ملی
+            </h2>
+            <form onSubmit={handleValidateForm} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Input
+                label="نام و نام خانوادگی"
+                placeholder="مثلاً: سارا محمدی"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                error={formErrors.fullName}
+              />
+              <Input
+                label="شناسه ملی (۱۰ رقمی)"
+                placeholder="مثلاً: ۰۰۷۹۴۲۱۷۹۲"
+                dir="ltr"
+                className="text-end font-mono tabular-nums"
+                required
+                value={nationalId}
+                onChange={(e) => setNationalId(e.target.value)}
+                error={formErrors.nationalId}
+              />
+              <Input
+                label="شماره موبایل"
+                placeholder="09123456789"
+                dir="ltr"
+                className="text-end font-mono tabular-nums"
+                required
+                value={mobile}
+                onChange={(e) => setMobile(e.target.value)}
+                error={formErrors.mobile}
+              />
+              <Input
+                label="نشانی ایمیل"
+                type="email"
+                placeholder="name@example.com"
+                dir="ltr"
+                className="text-end"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                error={formErrors.email}
+              />
+              <Select
+                label="نقش کاربری نمونه"
+                value={roleType}
+                onChange={(e) => setRoleType(e.target.value)}
+                options={[
+                  { value: 'LAWYER', label: 'وکیل پایه یک' },
+                  { value: 'LEGAL_ASSISTANT', label: 'دستیار حقوقی' },
+                  { value: 'FIRM_ADMIN', label: 'مدیر موسسه' },
+                  { value: 'CLIENT', label: 'موکل' },
+                ]}
+              />
+              <div className="md:col-span-2">
+                <Textarea
+                  label="توضیحات تکمیلی"
+                  placeholder="خلاصه موضوع یا یادداشت آزمون..."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
+              <div className="md:col-span-2 flex justify-end pt-2">
+                <Button type="submit">آزمون اعتبارسنجی فرم</Button>
+              </div>
+            </form>
+          </section>
+
+          <section className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC]">
+                جدول داده‌ها و وضعیت‌های نمایش
+              </h2>
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F4F3EE] dark:bg-[#172030]">
+                {(
+                  [
+                    ['ready', 'داده'],
+                    ['loading', 'بارگذاری'],
+                    ['empty', 'خالی'],
+                    ['error', 'خطا'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setTableState(key)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      tableState === key
+                        ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F8FAFC] shadow-2xs'
+                        : 'text-[#6B7280] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {tableState === 'error' ? (
+              <ErrorState
+                title="خطای آزمایشی دریافت جدول"
+                description="حالت خطای استاندارد با دکمه تلاش مجدد"
+                onRetry={() => setTableState('ready')}
+              />
+            ) : (
+              <DataTable
+                columns={columns}
+                rows={tableState === 'empty' ? [] : ACTIVE_MODULE_ROWS}
+                rowKey={(row) => row.id}
+                loading={tableState === 'loading'}
+              />
+            )}
+          </section>
+        </div>
+      );
+    }
+
+    if (!authReady) {
+      return <LoadingState label="در حال بررسی وضعیت احراز هویت..." />;
+    }
+
+    if (!user) {
+      return (
+        <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+          <EmptyState
+            icon={<Lock className="h-5 w-5" aria-hidden="true" />}
+            title="برای دسترسی به فضای کاری باید وارد شوید"
+            description="مسیرهای میز کار و پورتال موکل پس از احراز هویت و تایید عضویت در موسسه بارگذاری می‌شوند."
+            action={
+              <Button onClick={() => setAuthModalOpen(true)}>
+                ورود به حساب کاربری
+              </Button>
+            }
+          />
+        </div>
+      );
+    }
+
+    if (!user.emailVerified) {
+      return (
+        <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+          <EmptyState
+            icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
+            title="نشانی ایمیل شما هنوز تایید نشده است"
+            description="برای رعایت امنیت و جلوگیری از جعل هویت، پیش از ایجاد موسسه یا پذیرش دعوت‌نامه باید ایمیل خود را تایید کنید."
+            action={
+              <div className="flex flex-wrap gap-3 justify-center">
+                <Button
+                  onClick={() => {
+                    void sendEmailVerification(user).then(() => {
+                      notify({
+                        tone: 'success',
+                        title: 'ایمیل تایید مجدداً ارسال شد',
+                      });
+                    });
+                  }}
+                >
+                  ارسال مجدد ایمیل تایید
+                </Button>
+                <Button variant="outline" onClick={() => void signOutUser()}>
+                  خروج از حساب
+                </Button>
+              </div>
+            }
+          />
+        </div>
+      );
+    }
+
+    // Personal profile & sessions can be edited even before joining a firm
+    if (activeSection === 'profile' || activeSection === 'portal-profile') {
+      return <ProfileSecuritySection />;
+    }
+
+    // If user belongs to no firm yet, show onboarding view
+    if (userFirmLinks.length === 0 || !activeFirm || !activeMembership) {
+      return <FirmOnboardingView />;
+    }
+
+    // Enforce separation between Staff Workspace and Client-only role
+    if (mode === 'workspace' && isClientOnlyInFirm) {
+      return (
+        <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+          <EmptyState
+            icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
+            title="دسترسی محدود به پورتال موکل"
+            description="نقش شما در موسسه انتخابی «موکل» است و دسترسی به میز کار وکلا و یادداشت‌های داخلی مسدود شده است."
+            action={
+              <Button onClick={() => onNavigate('portal', 'portal-overview')}>
+                انتقال به پورتال موکل
+              </Button>
+            }
+          />
+        </div>
+      );
+    }
+
+    if (activeSection === 'overview') {
+      return (
+        <WorkspaceOverviewSection
+          mode="workspace"
+          onOpenSection={setActiveSection}
+          onQuickAction={handleQuickAction}
+        />
+      );
+    }
+
+    if (activeSection === 'portal-overview') {
+      return <WorkspaceOverviewSection mode="portal" onOpenSection={setActiveSection} />;
+    }
+
+    if (activeSection === 'calendar') {
+      return <CalendarSection autoOpenCreateSignal={createSignals.event} />;
+    }
+
+    if (activeSection === 'tasks') {
+      return <TasksSection autoOpenCreateTaskSignal={createSignals.task} />;
+    }
+
+    if (activeSection === 'portal-appointments') {
+      return <PortalScheduleSection />;
+    }
+
+    if (activeSection === 'matters') {
+      return <MattersSection autoOpenCreateSignal={createSignals.matter} />;
+    }
+
+    if (activeSection === 'portal-matters') {
+      return <PortalMattersSection />;
+    }
+
+    if (activeSection === 'documents') {
+      return <DocumentsSection />;
+    }
+
+    if (activeSection === 'portal-documents') {
+      return <PortalDocumentsSection />;
+    }
+
+    if (activeSection === 'communication') {
+      return (
+        <CommunicationsSection
+          initialTab={commTab}
+          onOpenSection={setActiveSection}
+        />
+      );
+    }
+
+    if (activeSection === 'portal-messages') {
+      return <PortalMessagesSection initialTab={portalMsgTab} />;
+    }
+
+    if (activeSection === 'finance') {
+      return <FinanceSection />;
+    }
+
+    if (activeSection === 'portal-invoices') {
+      return <PortalInvoicesSection />;
+    }
+
+    if (activeSection === 'ai-assistant') {
+      return <AiAssistantSection />;
+    }
+
+    if (activeSection === 'reports') {
+      return <FirmReportsSection />;
+    }
+
+    if (activeSection === 'clients') {
+      return (
+        <ClientsCrmSection
+          autoOpenCreateSignal={createSignals.client}
+          onOpenConflictsTab={() => {
+            setIntakeTab('conflicts');
+            setActiveSection('intake');
+          }}
+        />
+      );
+    }
+
+    if (activeSection === 'intake') {
+      return <IntakeAndConsultationsSection key={intakeTab} initialTab={intakeTab} />;
+    }
+
+    if (activeSection === 'team') {
+      return <TeamSection />;
+    }
+
+    if (activeSection === 'settings') {
+      return <FirmSettingsSection />;
+    }
+
+    return (
+      <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <div>
+            <h2 className="text-lg font-semibold text-[#111827] dark:text-[#F8FAFC]">
+              {currentItem.label}
+            </h2>
+            <p className="mt-1 text-xs text-[#6B7280] dark:text-[#94A3B8]">
+              موسسه فعال: {activeFirm.name}
+            </p>
+          </div>
+          <StatusBadge tone="neutral" label="مسیر نامعتبر" />
+        </div>
+
+        <EmptyState
+          title={`بخش «${currentItem.label}» در دسترس نیست`}
+          description={currentItem.description}
+          action={
+            mode === 'workspace' ? (
+              <Button variant="outline" onClick={() => setActiveSection('overview')}>
+                بازگشت به نمای کلی میز کار
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => setActiveSection('portal-overview')}>
+                بازگشت به نمای کلی پورتال موکل
+              </Button>
+            )
+          }
+        />
+      </div>
+    );
+  };
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-white dark:bg-[#0D1420] border-e border-[#E6E4DD] dark:border-[#1F293D]">
+      <div className="h-14 px-5 flex items-center justify-between border-b border-[#E6E4DD] dark:border-[#1F293D]">
+        <button
+          type="button"
+          onClick={() => onNavigate('public')}
+          className="cursor-pointer focus-visible:outline-2 focus-visible:outline-[#A87B2D] rounded-md"
+        >
+          <BrandMark />
+        </button>
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(false)}
+          aria-label="بستن نوار کناری"
+          className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[#6B7280] hover:bg-[#F4F3EE] dark:text-[#94A3B8] dark:hover:bg-[#172030] cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Multi-Firm Tenant Switcher when authenticated */}
+      {user && userFirmLinks.length > 0 && (
+        <div className="px-4 py-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <label
+            htmlFor="firm-switcher"
+            className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1.5"
+          >
+            موسسه فعال
+          </label>
+          <select
+            id="firm-switcher"
+            value={activeFirmId ?? ''}
+            onChange={(e) => setActiveFirmId(e.target.value)}
+            className="w-full rounded-lg border border-[#E2E0D8] dark:border-[#263248] bg-[#FAF9F6] dark:bg-[#111827] px-2.5 py-2 text-xs font-medium text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:border-[#A87B2D]"
+          >
+            {userFirmLinks.map((link) => (
+              <option key={link.firmId} value={link.firmId}>
+                {link.firmName} ({link.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، ')})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div className="px-4 py-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#F4F3EE] dark:bg-[#172030]">
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate('workspace', 'overview');
+              setDrawerOpen(false);
+            }}
+            className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              mode === 'workspace'
+                ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F8FAFC] shadow-2xs'
+                : 'text-[#6B7280] dark:text-[#94A3B8]'
+            }`}
+          >
+            محیط وکیل
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate('portal', 'portal-overview');
+              setDrawerOpen(false);
+            }}
+            className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              mode === 'portal'
+                ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F8FAFC] shadow-2xs'
+                : 'text-[#6B7280] dark:text-[#94A3B8]'
+            }`}
+          >
+            پورتال موکل
+          </button>
+        </div>
+      </div>
+
+      <nav aria-label="ناوبری فضای کار" className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-0.5">
+        {navItems.map((item) => {
+          const active = activeSection === item.id;
+          const showUnread =
+            (item.id === 'communication' || item.id === 'portal-messages') &&
+            unreadNotificationCount > 0;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setActiveSection(item.id);
+                setDrawerOpen(false);
+              }}
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#F4F3EE] dark:bg-[#172030] text-[#111827] dark:text-[#F8FAFC] font-semibold border-s-2 border-[#A87B2D] dark:border-[#CFA55B]'
+                  : 'text-[#4B5563] dark:text-[#CBD5E1] hover:bg-[#FAF9F6] dark:hover:bg-[#151F30]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2.5 truncate">
+                <span className={active ? 'text-[#A87B2D] dark:text-[#CFA55B]' : 'opacity-70'}>
+                  {item.icon}
+                </span>
+                <span className="truncate">{item.label}</span>
+              </span>
+              {showUnread && (
+                <span
+                  className="px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums shrink-0 bg-[#111827] text-white dark:bg-[#CFA55B] dark:text-[#0A0F18]"
+                >
+                  {toPersianDigits(unreadNotificationCount)}
+                </span>
+              )}
+            </button>
+          );
+        })}
+
+        <div className="my-3 border-t border-[#E6E4DD] dark:border-[#1F293D]" />
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveSection('design-kit');
+            setDrawerOpen(false);
+          }}
+          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] transition-colors cursor-pointer ${
+            activeSection === 'design-kit'
+              ? 'bg-[#F4F3EE] dark:bg-[#172030] text-[#111827] dark:text-[#F8FAFC] font-semibold border-s-2 border-[#A87B2D] dark:border-[#CFA55B]'
+              : 'text-[#4B5563] dark:text-[#CBD5E1] hover:bg-[#FAF9F6] dark:hover:bg-[#151F30]'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2.5 truncate">
+            <Palette className="h-4 w-4 shrink-0 opacity-75" />
+            <span className="truncate">کیت نظام طراحی</span>
+          </span>
+        </button>
+      </nav>
+
+      <div className="p-4 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-col gap-2">
+        {user ? (
+          <div className="flex items-center justify-between gap-2 px-1 pb-1">
+            <span className="text-xs font-medium text-[#111827] dark:text-[#F8FAFC] truncate">
+              {profile?.displayName ?? user.email}
+            </span>
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              aria-label="خروج از حساب کاربری"
+              className="text-xs text-[#B91C1C] dark:text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>خروج</span>
+            </button>
+          </div>
+        ) : (
+          <Button size="sm" className="w-full" onClick={() => setAuthModalOpen(true)}>
+            ورود به حساب
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={() => onNavigate('public')}
+          icon={<Home className="h-4 w-4" aria-hidden="true" />}
+        >
+          صفحه اصلی
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[#FAF9F6] dark:bg-[#0A0F18]">
+      <aside className="hidden lg:block w-[264px] shrink-0 sticky top-0 h-screen">
+        {sidebarContent}
+      </aside>
+
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex bg-[#0A0F18]/55 backdrop-blur-[2px]"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setDrawerOpen(false);
+            }
+          }}
+        >
+          <aside className="w-[272px] max-w-[85vw] h-full">{sidebarContent}</aside>
+        </div>
+      )}
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 border-b border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6]/90 dark:bg-[#0A0F18]/90 backdrop-blur-md flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="باز کردن منوی ناوبری"
+              className="lg:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F4F3EE] dark:text-[#CBD5E1] dark:hover:bg-[#172030] cursor-pointer"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="text-[#6B7280] dark:text-[#94A3B8] hidden sm:inline whitespace-nowrap">
+                {activeFirm ? activeFirm.name : mode === 'workspace' ? 'میز کار وکیل' : 'پورتال موکل'}
+              </span>
+              <span className="text-[#9CA3AF] hidden sm:inline" aria-hidden="true">
+                /
+              </span>
+              <h1 className="font-semibold text-[#111827] dark:text-[#F8FAFC] truncate">
+                {currentItem.label}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="hidden md:inline text-xs text-[#6B7280] dark:text-[#94A3B8] whitespace-nowrap">
+              {formatJalaliDate(new Date())}
+            </span>
+            {user && activeFirm && activeMembership && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (mode === 'workspace') {
+                    setCommTab('notifications');
+                    setActiveSection('communication');
+                  } else {
+                    setPortalMsgTab('notifications');
+                    setActiveSection('portal-messages');
+                  }
+                }}
+                aria-label="مرکز اعلان‌ها"
+                icon={<Bell className="h-4 w-4" aria-hidden="true" />}
+              >
+                <span className="text-xs font-mono">
+                  {unreadNotificationCount > 0 ? toPersianDigits(unreadNotificationCount) : '۰'}
+                </span>
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={toggleTheme}
+              aria-label="تغییر پوسته روشن یا تیره"
+              icon={
+                theme === 'dark' ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )
+              }
+            >
+              <span className="hidden sm:inline">{theme === 'dark' ? 'روشن' : 'تیره'}</span>
+            </Button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
+          <Suspense fallback={<LoadingState label="در حال بارگذاری بخش..." />}>
+            {renderMainBody()}
+          </Suspense>
+        </main>
+      </div>
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        roleHint={mode === 'portal' ? 'client' : 'lawyer'}
+      />
+
+      <Dialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="پنجره گفتگوی استاندارد"
+        description="پشتیبانی از کلید Escape، کلیک بیرون از کادر و تمرکز دسترس‌پذیر"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModalOpen(false)}>
+              انصراف
+            </Button>
+            <Button
+              onClick={() => {
+                setModalOpen(false);
+                notify({ tone: 'success', title: 'تاییدیه پنجره گفتگو ثبت شد' });
+              }}
+            >
+              تایید نمونه
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-[#475467] dark:text-[#C7D0E0] leading-relaxed">
+          این پنجره گفتگو به‌عنوان الگوی استاندارد تایید اقدامات حساس و فرم‌های کوتاه استفاده می‌شود.
+        </p>
+      </Dialog>
+    </div>
+  );
+}

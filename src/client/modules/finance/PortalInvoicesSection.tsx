@@ -1,0 +1,475 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  FlaskConical,
+  Receipt,
+  ShieldCheck,
+} from 'lucide-react';
+import { hasPermission } from '../../../shared/auth/roles.ts';
+import {
+  INSTALLMENT_STATUS_LABELS_FA,
+  INVOICE_STATUS_LABELS_FA,
+  INVOICE_TYPE_LABELS_FA,
+  PAYMENT_ENTRY_KIND_LABELS_FA,
+  PAYMENT_METHOD_LABELS_FA,
+  summarizeFirmFinance,
+  type InvoiceStatus,
+} from '../../../shared/finance/financeTypes.ts';
+import { formatMoney, getCurrencyLabel } from '../../../shared/localization/currency.ts';
+import { toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { useAuth } from '../../auth/AuthContext.tsx';
+import { Button } from '../../design-system/Button.tsx';
+import { Dialog } from '../../design-system/Dialog.tsx';
+import { EmptyState, LoadingState } from '../../design-system/States.tsx';
+import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
+import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
+import { useToast } from '../../design-system/ToastProvider.tsx';
+import {
+  executeSandboxGatewayPayment,
+  type InvoiceDoc,
+  type InvoiceInstallmentDoc,
+} from './financeService.ts';
+import { useFirmFinance } from './useFirmFinance.ts';
+
+function portalInvoiceTone(status: InvoiceStatus): StatusTone {
+  if (status === 'PAID') return 'success';
+  if (status === 'PARTIALLY_PAID' || status === 'ISSUED') return 'info';
+  if (status === 'OVERDUE') return 'danger';
+  if (status === 'REFUNDED') return 'warning';
+  return 'neutral';
+}
+
+export function PortalInvoicesSection() {
+  const { user, profile, activeFirm, activeMembership, firmMemberships } = useAuth();
+  const { loading, invoices, installments, payments } = useFirmFinance('portal');
+  const { notify } = useToast();
+
+  const roles = activeMembership?.roles ?? [];
+  const hasPortalFinanceAccess =
+    hasPermission(roles, 'finance.portal.own') || hasPermission(roles, 'finance.read');
+
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const [checkoutTarget, setCheckoutTarget] = useState<{
+    invoice: InvoiceDoc;
+    installment: InvoiceInstallmentDoc | null;
+    amount: number;
+  } | null>(null);
+  const [busyPay, setBusyPay] = useState(false);
+
+  const summary = useMemo(
+    () => summarizeFirmFinance({ invoices, expenses: [], installments }),
+    [invoices, installments],
+  );
+
+  const selectedInvoice = useMemo(() => {
+    if (!selectedInvoiceId) return invoices[0] ?? null;
+    return invoices.find((inv) => inv.invoiceId === selectedInvoiceId) ?? invoices[0] ?? null;
+  }, [invoices, selectedInvoiceId]);
+
+  const selectedInstallments = useMemo(() => {
+    if (!selectedInvoice) return [];
+    return installments
+      .filter((inst) => inst.invoiceId === selectedInvoice.invoiceId)
+      .sort((a, b) => a.installmentNumber - b.installmentNumber);
+  }, [installments, selectedInvoice]);
+
+  const selectedPayments = useMemo(() => {
+    if (!selectedInvoice) return [];
+    return payments.filter((p) => p.invoiceId === selectedInvoice.invoiceId);
+  }, [payments, selectedInvoice]);
+
+  if (!activeFirm || !user || !activeMembership) {
+    return <LoadingState label="در حال بارگذاری پورتال مالی موکل..." />;
+  }
+
+  if (!hasPortalFinanceAccess) {
+    return (
+      <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+        <EmptyState
+          icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />}
+          title="نمای صورتحساب‌های اختصاصی موکل"
+          description="این بخش ویژه حساب‌های با نقش «موکل» است و صرفاً صورتحساب‌ها و رسیدهای منتشرشده برای خود موکل را نمایش می‌دهد. برای مدیریت مالی موسسه از بخش «امور مالی» در محیط وکیل استفاده کنید."
+        />
+      </div>
+    );
+  }
+
+  if (loading) {
+    return <LoadingState label="در حال دریافت صورتحساب‌ها و رسیدهای پرداخت..." />;
+  }
+
+  const currencyUnit = activeFirm.currencyUnit;
+  const currencyLabel = getCurrencyLabel(currencyUnit);
+  const actorName = profile?.displayName ?? user.displayName ?? user.email ?? 'موکل';
+
+  const handleConfirmSandboxPayment = async (simulateOutcome: 'SUCCEED' | 'FAIL') => {
+    if (!checkoutTarget) return;
+    setBusyPay(true);
+    try {
+      const result = await executeSandboxGatewayPayment(
+        user,
+        activeFirm,
+        firmMemberships,
+        actorName,
+        roles,
+        checkoutTarget.invoice,
+        checkoutTarget.installment,
+        checkoutTarget.amount,
+        simulateOutcome,
+      );
+      setCheckoutTarget(null);
+      if (result.status === 'VERIFIED_SANDBOX') {
+        notify({
+          tone: 'success',
+          title: 'پرداخت آزمایشی (Sandbox) ثبت و تایید شد',
+          description: `کد رهگیری آزمایشی: ${result.trackingRef ?? 'ثبت‌شده'}`,
+        });
+      } else {
+        notify({
+          tone: 'warning',
+          title: 'پرداخت آزمایشی ناموفق شبیه‌سازی شد',
+          description: result.detailFa,
+        });
+      }
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: 'خطا در پرداخت آزمایشی',
+        description: err instanceof Error ? err.message : 'عملیات پرداخت انجام نشد.',
+      });
+    } finally {
+      setBusyPay(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6 flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                صورتحساب‌ها، اقساط و پرداخت آنلاین
+              </h2>
+              <StatusBadge tone="warning" label="درگاه آزمایشی Sandbox" />
+            </div>
+            <p className="mt-1 text-xs text-[#6B7280] dark:text-[#94A3B8] leading-relaxed">
+              پرداخت آنلاین در حال حاضر در حالت آزمایشی (Sandbox) فعال است؛ بدون نیاز به کارت بانکی و بدون کسر وجه واقعی، رسید آزمایشی و به‌روزرسانی وضعیت صورتحساب ثبت می‌شود.
+            </p>
+          </div>
+          <StatusBadge tone="info" label={`واحد پولی: ${currencyLabel}`} />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#E6E4DD] dark:divide-[#1F293D] rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]">
+          <div className="p-4">
+            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">جمع صورتحساب‌های صادره</p>
+            <p className="mt-1 text-base font-bold text-[#111827] dark:text-[#F5F2EB] tabular-nums">
+              {formatMoney(summary.totalInvoiced, currencyUnit)}
+            </p>
+          </div>
+          <div className="p-4">
+            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">مبلغ پرداخت‌شده</p>
+            <p className="mt-1 text-base font-bold text-[#0F766E] dark:text-[#5EEAD4] tabular-nums">
+              {formatMoney(summary.totalCollected, currencyUnit)}
+            </p>
+          </div>
+          <div className="p-4">
+            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">مانده قابل پرداخت</p>
+            <p className="mt-1 text-base font-bold text-[#A87B2D] dark:text-[#CFA55B] tabular-nums">
+              {formatMoney(summary.totalOutstanding, currencyUnit)}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {invoices.length === 0 ? (
+        <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+          <EmptyState
+            icon={<FileText className="h-5 w-5" aria-hidden="true" />}
+            title="صورتحسابی برای حساب شما منتشر نشده است"
+            description="هنگامی که موسسه حقوقی صورتحساب جدیدی صادر و برای مشاهده در پورتال شما فعال کند، در این بخش نمایش داده می‌شود."
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5 flex flex-col rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-4 min-w-0">
+            <h3 className="text-xs font-semibold text-[#4B5563] dark:text-[#CBD5E1] px-1 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+              صورتحساب‌های من ({toPersianDigits(invoices.length)})
+            </h3>
+            <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              {invoices.map((inv) => {
+                const isSelected = selectedInvoice?.invoiceId === inv.invoiceId;
+                const rem = Math.max(0, inv.totalAmount - inv.paidAmount);
+                return (
+                  <button
+                    key={inv.invoiceId}
+                    type="button"
+                    onClick={() => setSelectedInvoiceId(inv.invoiceId)}
+                    className={`w-full text-start px-3 py-3.5 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-s-2 border-[#A87B2D] dark:border-[#CFA55B] bg-[#FAF7F0] dark:bg-[#161F30]'
+                        : 'hover:bg-[#FAF9F6] dark:hover:bg-[#0D131F]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span className="font-mono text-xs font-bold text-[#111827] dark:text-[#CFA55B]">
+                          {inv.invoiceNumber}
+                        </span>
+                        <TestDataBadge id={inv.invoiceId} />
+                      </div>
+                      <StatusBadge
+                        tone={portalInvoiceTone(inv.status)}
+                        label={INVOICE_STATUS_LABELS_FA[inv.status]}
+                      />
+                    </div>
+                    <p className="mt-1.5 text-sm font-medium text-[#111827] dark:text-[#F5F2EB] truncate">
+                      {inv.title}
+                    </p>
+                    <div className="mt-1.5 flex items-center justify-between text-xs text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
+                      <span>سررسید: {toPersianDigits(inv.dueDateJalali)}</span>
+                      <span className="font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                        {formatMoney(inv.totalAmount, inv.currencyUnit)}
+                      </span>
+                    </div>
+                    {rem > 0 && ['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(inv.status) && (
+                      <p className="mt-1 text-[11px] text-[#A87B2D] dark:text-[#CFA55B] tabular-nums">
+                        مانده قابل پرداخت: {formatMoney(rem, inv.currencyUnit)}
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {selectedInvoice && (
+            <div className="lg:col-span-7 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-5 min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#FAF9F6] dark:bg-[#0D131F] border border-[#E6E4DD] dark:border-[#1F293D]">
+                      {selectedInvoice.invoiceNumber}
+                    </span>
+                    <TestDataBadge id={selectedInvoice.invoiceId} />
+                    <StatusBadge
+                      tone={portalInvoiceTone(selectedInvoice.status)}
+                      label={INVOICE_STATUS_LABELS_FA[selectedInvoice.status]}
+                    />
+                  </div>
+                  <h3 className="mt-2 text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                    {selectedInvoice.title}
+                  </h3>
+                  <p className="mt-1 text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                    {INVOICE_TYPE_LABELS_FA[selectedInvoice.invoiceType]} · تاریخ صدور: {toPersianDigits(selectedInvoice.issuedDateJalali)} · سررسید: {toPersianDigits(selectedInvoice.dueDateJalali)}
+                  </p>
+                </div>
+
+                {['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(selectedInvoice.status) &&
+                  selectedInvoice.totalAmount - selectedInvoice.paidAmount > 0 && (
+                    <Button
+                      size="sm"
+                      icon={<FlaskConical className="h-4 w-4" aria-hidden="true" />}
+                      onClick={() =>
+                        setCheckoutTarget({
+                          invoice: selectedInvoice,
+                          installment: null,
+                          amount: Math.max(
+                            1,
+                            selectedInvoice.totalAmount - selectedInvoice.paidAmount,
+                          ),
+                        })
+                      }
+                    >
+                      پرداخت مانده با درگاه آزمایشی
+                    </Button>
+                  )}
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+                <table className="w-full text-xs">
+                  <thead className="bg-[#FAF9F6] dark:bg-[#0D131F] text-[#6B7280] dark:text-[#94A3B8]">
+                    <tr>
+                      <th className="px-3 py-2.5 text-start font-medium">شرح ردیف</th>
+                      <th className="px-3 py-2.5 text-center font-medium">تعداد</th>
+                      <th className="px-3 py-2.5 text-end font-medium">مبلغ واحد</th>
+                      <th className="px-3 py-2.5 text-end font-medium">جمع</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                    {selectedInvoice.lineItems.map((li, idx) => (
+                      <tr key={`${li.title}_${idx}`}>
+                        <td className="px-3 py-2.5">{li.title}</td>
+                        <td className="px-3 py-2.5 text-center tabular-nums">
+                          {toPersianDigits(li.quantity)}
+                        </td>
+                        <td className="px-3 py-2.5 text-end tabular-nums">
+                          {formatMoney(li.unitPrice, selectedInvoice.currencyUnit)}
+                        </td>
+                        <td className="px-3 py-2.5 text-end font-semibold tabular-nums">
+                          {formatMoney(li.lineTotal, selectedInvoice.currencyUnit)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {selectedInstallments.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-semibold text-[#4B5563] dark:text-[#CBD5E1] mb-2">
+                    برنامه اقساط
+                  </h4>
+                  <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+                    {selectedInstallments.map((inst) => {
+                      const canPayInstallment =
+                        ['PENDING', 'OVERDUE'].includes(inst.status) &&
+                        ['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(selectedInvoice.status) &&
+                        inst.amount <= selectedInvoice.totalAmount - selectedInvoice.paidAmount;
+                      return (
+                        <div
+                          key={inst.installmentId}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                        >
+                          <div>
+                            <span className="font-medium text-[#111827] dark:text-[#F5F2EB]">{inst.title}</span>
+                            <span className="ms-2 text-[#6B7280] dark:text-[#94A3B8]">
+                              سررسید {toPersianDigits(inst.dueDateJalali)}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <span className="font-bold tabular-nums">
+                              {formatMoney(inst.amount, inst.currencyUnit)}
+                            </span>
+                            <StatusBadge
+                              tone={
+                                inst.status === 'PAID'
+                                  ? 'success'
+                                  : inst.status === 'OVERDUE'
+                                    ? 'danger'
+                                    : 'neutral'
+                              }
+                              label={INSTALLMENT_STATUS_LABELS_FA[inst.status]}
+                            />
+                            {canPayInstallment && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                icon={<CreditCard className="h-3.5 w-3.5" aria-hidden="true" />}
+                                onClick={() =>
+                                  setCheckoutTarget({
+                                    invoice: selectedInvoice,
+                                    installment: inst,
+                                    amount: inst.amount,
+                                  })
+                                }
+                              >
+                                پرداخت قسط
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <h4 className="text-xs font-semibold text-[#4B5563] dark:text-[#CBD5E1] mb-2">
+                  رسیدها و تراکنش‌های این صورتحساب
+                </h4>
+                {selectedPayments.length === 0 ? (
+                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                    هنوز پرداختی برای این صورتحساب ثبت نشده است.
+                  </p>
+                ) : (
+                  <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+                    {selectedPayments.map((pay) => (
+                      <div
+                        key={pay.paymentId}
+                        className="flex flex-wrap items-center justify-between gap-2 bg-[#FAF9F6] dark:bg-[#0D131F] px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Receipt className="h-3.5 w-3.5 text-[#0F766E]" aria-hidden="true" />
+                          <span>{PAYMENT_ENTRY_KIND_LABELS_FA[pay.entryKind]}</span>
+                          <span>· {PAYMENT_METHOD_LABELS_FA[pay.paymentMethod]}</span>
+                          <TestDataBadge id={pay.paymentId} />
+                          <span className="font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                            ({pay.trackingRef})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 tabular-nums">
+                          <span className="text-[#6B7280] dark:text-[#94A3B8]">
+                            {toPersianDigits(pay.paidDateJalali)}
+                          </span>
+                          <span className="font-bold">
+                            {formatMoney(pay.amount, pay.currencyUnit)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Sandbox Checkout Confirmation Modal */}
+      <Dialog
+        open={Boolean(checkoutTarget)}
+        onClose={() => !busyPay && setCheckoutTarget(null)}
+        title="درگاه پرداخت آزمایشی (Sandbox Checkout)"
+        description="هیچ اطلاعات کارت بانکی دریافت نمی‌شود و وجه واقعی کسر نخواهد شد. نشست پرداخت توسط سرور با امضای دیجیتال صادر و تایید می‌شود."
+        footer={
+          <>
+            <Button variant="ghost" disabled={busyPay} onClick={() => setCheckoutTarget(null)}>
+              انصراف
+            </Button>
+            <Button
+              variant="danger"
+              loading={busyPay}
+              onClick={() => void handleConfirmSandboxPayment('FAIL')}
+            >
+              شبیه‌سازی تراکنش ناموفق
+            </Button>
+            <Button
+              loading={busyPay}
+              icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => void handleConfirmSandboxPayment('SUCCEED')}
+            >
+              تایید پرداخت آزمایشی
+            </Button>
+          </>
+        }
+      >
+        {checkoutTarget && (
+          <div className="flex flex-col gap-3 text-xs">
+            <div className="rounded-lg bg-[#FAF9F6] dark:bg-[#0D131F] border border-[#E6E4DD] dark:border-[#1F293D] p-3.5 flex flex-col gap-2">
+              <div className="flex justify-between">
+                <span className="text-[#6B7280] dark:text-[#94A3B8]">شماره صورتحساب:</span>
+                <span className="font-mono font-bold">{checkoutTarget.invoice.invoiceNumber}</span>
+              </div>
+              {checkoutTarget.installment && (
+                <div className="flex justify-between">
+                  <span className="text-[#6B7280] dark:text-[#94A3B8]">بابت:</span>
+                  <span className="font-medium">{checkoutTarget.installment.title}</span>
+                </div>
+              )}
+              <div className="flex justify-between pt-2 border-t border-[#E6E4DD] dark:border-[#1F293D]">
+                <span className="text-[#6B7280] dark:text-[#94A3B8]">مبلغ قابل پرداخت:</span>
+                <span className="font-bold text-sm text-[#0F766E] dark:text-[#5EEAD4] tabular-nums">
+                  {formatMoney(checkoutTarget.amount, checkoutTarget.invoice.currencyUnit)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </Dialog>
+    </div>
+  );
+}

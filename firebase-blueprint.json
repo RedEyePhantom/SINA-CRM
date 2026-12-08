@@ -1,0 +1,1486 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe user profile metadata without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "workspacePreference": {
+          "type": "string",
+          "enum": ["LAWYER", "CLIENT"]
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUSPENDED"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "workspacePreference", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Owner-only PII record containing email, mobile, and optional national ID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "mobile": { "type": "string", "pattern": "^09[0-9]{9}$", "maxLength": 11 },
+        "nationalId": { "type": "string", "pattern": "^[0-9]{10}$", "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Client session visibility and revocation record.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deviceLabel": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "uid", "deviceLabel", "status", "createdAt", "lastActiveAt"]
+    },
+    "Firm": {
+      "title": "Firm",
+      "description": "Multi-tenant law firm or solo legal practice workspace.",
+      "type": "object",
+      "properties": {
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "slug": { "type": "string", "pattern": "^[a-z0-9\\-]+$", "minLength": 2, "maxLength": 80 },
+        "firmType": { "type": "string", "enum": ["LAW_FIRM", "SOLO_PRACTICE", "LEGAL_INSTITUTE"] },
+        "currencyUnit": { "type": "string", "enum": ["IRR", "IRT"] },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["firmId", "name", "slug", "firmType", "currencyUnit", "ownerUid", "status", "createdAt", "updatedAt"]
+    },
+    "FirmMembership": {
+      "title": "FirmMembership",
+      "description": "Tenant membership associating a user with a firm and explicit roles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "memberDisplayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "memberEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "roles": { "type": "array" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "invitationId": { "type": "string", "maxLength": 128 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "firmId", "memberDisplayName", "memberEmail", "roles", "status", "joinedAt", "updatedAt"]
+    },
+    "UserFirmLink": {
+      "title": "UserFirmLink",
+      "description": "User-owned index of firms they belong to for safe list queries.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "roles": { "type": "array" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "firmId", "firmName", "roles", "status", "joinedAt"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Tenant-scoped staff or client invitation.",
+      "type": "object",
+      "properties": {
+        "invitationId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "inviteeEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "invitedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "roles": { "type": "array" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REVOKED"] },
+        "acceptedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invitationId", "firmId", "firmName", "inviteeEmail", "invitedByUid", "roles", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only security and access audit record.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "resourceType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "outcome": { "type": "string", "enum": ["SUCCESS", "DENIED", "FAILURE"] },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "action", "resourceType", "resourceId", "outcome", "summary", "createdAt"]
+    },
+    "FirmPracticeConfig": {
+      "title": "FirmPracticeConfig",
+      "description": "Firm-wide departments, specialties, working hours, consultation fee default, and conflict match sensitivity.",
+      "type": "object",
+      "properties": {
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "specialties": { "type": "array" },
+        "startHour": { "type": "string", "maxLength": 5 },
+        "endHour": { "type": "string", "maxLength": 5 },
+        "workingDays": { "type": "array" },
+        "defaultConsultationFee": { "type": "integer" },
+        "conflictMatchThreshold": { "type": "integer" },
+        "onboardingCompleted": { "type": "boolean" },
+        "staffAccessUids": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["firmId", "firmOwnerUid", "specialties", "startHour", "endHour", "workingDays", "defaultConsultationFee", "conflictMatchThreshold", "onboardingCompleted", "staffAccessUids", "updatedAt"]
+    },
+    "FirmDepartment": {
+      "title": "FirmDepartment",
+      "description": "Legal practice department or specialized group within a firm.",
+      "type": "object",
+      "properties": {
+        "departmentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "status": { "type": "string", "enum": ["ACTIVE", "ARCHIVED"] },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["departmentId", "firmId", "firmOwnerUid", "name", "code", "status", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "FirmHoliday": {
+      "title": "FirmHoliday",
+      "description": "Configured non-working holiday in Jalali calendar for scheduling and deadline awareness.",
+      "type": "object",
+      "properties": {
+        "holidayId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "jalaliDate": { "type": "string", "maxLength": 10 },
+        "gregorianDate": { "type": "string", "maxLength": 10 },
+        "isRecurringAnnual": { "type": "boolean" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["holidayId", "firmId", "firmOwnerUid", "title", "jalaliDate", "gregorianDate", "isRecurringAnnual", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "ClientRecord": {
+      "title": "ClientRecord",
+      "description": "Prospective or active client CRM record with 11-stage lifecycle and onboarding checklist.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "clientType": { "type": "string", "enum": ["NATURAL_PERSON", "LEGAL_ENTITY"] },
+        "nationalId": { "type": "string", "maxLength": 11 },
+        "mobile": { "type": "string", "maxLength": 11 },
+        "email": { "type": "string", "maxLength": 254 },
+        "organizationName": { "type": "string", "maxLength": 140 },
+        "address": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "lifecycleStage": {
+          "type": "string",
+          "enum": [
+            "LEAD",
+            "INQUIRY_RECEIVED",
+            "INITIAL_REVIEW",
+            "CONFLICT_CHECK",
+            "CONSULTATION_PENDING",
+            "CONSULTATION_COMPLETED",
+            "ENGAGEMENT_PENDING",
+            "ACTIVE_CLIENT",
+            "INACTIVE_CLIENT",
+            "DECLINED",
+            "ARCHIVED"
+          ]
+        },
+        "assignedLawyerUid": { "type": "string", "maxLength": 128 },
+        "assignedLawyerName": { "type": "string", "maxLength": 120 },
+        "internalNotes": { "type": "string", "maxLength": 1500 },
+        "followUpDateJalali": { "type": "string", "maxLength": 10 },
+        "conflictCheckStatus": {
+          "type": "string",
+          "enum": ["NOT_RUN", "PENDING_HUMAN_REVIEW", "CLEARED", "CONFIRMED_CONFLICT"]
+        },
+        "onboardingIdentityVerified": { "type": "boolean" },
+        "onboardingConflictCleared": { "type": "boolean" },
+        "onboardingContactConfirmed": { "type": "boolean" },
+        "onboardingEngagementSigned": { "type": "boolean" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientId",
+        "firmId",
+        "firmOwnerUid",
+        "fullName",
+        "clientType",
+        "category",
+        "lifecycleStage",
+        "conflictCheckStatus",
+        "onboardingIdentityVerified",
+        "onboardingConflictCleared",
+        "onboardingContactConfirmed",
+        "onboardingEngagementSigned",
+        "staffAccessUids",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClientInquiry": {
+      "title": "ClientInquiry",
+      "description": "Prospective client intake request routed through conflict check and consultation.",
+      "type": "object",
+      "properties": {
+        "inquiryId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "applicantName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "applicantMobile": { "type": "string", "maxLength": 11 },
+        "applicantEmail": { "type": "string", "maxLength": 254 },
+        "applicantNationalId": { "type": "string", "maxLength": 11 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "opposingPartyName": { "type": "string", "maxLength": 140 },
+        "relatedOrgName": { "type": "string", "maxLength": 140 },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "status": {
+          "type": "string",
+          "enum": ["NEW", "CONFLICT_REVIEW", "CONSULTATION_SCHEDULED", "CONVERTED", "DECLINED"]
+        },
+        "assignedLawyerUid": { "type": "string", "maxLength": 128 },
+        "assignedLawyerName": { "type": "string", "maxLength": 120 },
+        "conflictCheckId": { "type": "string", "maxLength": 128 },
+        "convertedClientId": { "type": "string", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inquiryId", "firmId", "firmOwnerUid", "applicantName", "applicantMobile", "subject", "summary", "status", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "OpposingParty": {
+      "title": "OpposingParty",
+      "description": "Firm directory of opposing parties, related persons, and adverse organizations checked for conflicts.",
+      "type": "object",
+      "properties": {
+        "partyId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "partyRole": { "type": "string", "enum": ["OPPOSING_PARTY", "RELATED_PERSON", "RELATED_ORGANIZATION"] },
+        "nationalId": { "type": "string", "maxLength": 11 },
+        "mobile": { "type": "string", "maxLength": 11 },
+        "relatedCaseTitle": { "type": "string", "maxLength": 180 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partyId", "firmId", "firmOwnerUid", "fullName", "partyRole", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "ConflictCheck": {
+      "title": "ConflictCheck",
+      "description": "Configurable conflict check run requiring explicit human lawyer review before clearing or confirming conflict.",
+      "type": "object",
+      "properties": {
+        "checkId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subjectName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "subjectNationalId": { "type": "string", "maxLength": 11 },
+        "subjectMobile": { "type": "string", "maxLength": 11 },
+        "subjectEmail": { "type": "string", "maxLength": 254 },
+        "opposingPartyName": { "type": "string", "maxLength": 140 },
+        "relatedOrgName": { "type": "string", "maxLength": 140 },
+        "linkedInquiryId": { "type": "string", "maxLength": 128 },
+        "linkedClientId": { "type": "string", "maxLength": 128 },
+        "thresholdPercent": { "type": "integer" },
+        "highestScore": { "type": "integer" },
+        "matches": { "type": "array" },
+        "reviewStatus": { "type": "string", "enum": ["PENDING_HUMAN_REVIEW", "CLEARED", "CONFIRMED_CONFLICT"] },
+        "reviewNotes": { "type": "string", "maxLength": 1000 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["checkId", "firmId", "firmOwnerUid", "subjectName", "thresholdPercent", "highestScore", "matches", "reviewStatus", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Consultation": {
+      "title": "Consultation",
+      "description": "Legal consultation session supporting fees, notes, status tracking, and conversion to client/matter.",
+      "type": "object",
+      "properties": {
+        "consultationId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "inquiryId": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "consultationType": { "type": "string", "enum": ["IN_PERSON", "TELEPHONE", "ONLINE"] },
+        "consultationStage": { "type": "string", "enum": ["INITIAL", "FOLLOW_UP"] },
+        "scheduledAtIso": { "type": "string", "maxLength": 40 },
+        "durationMinutes": { "type": "integer" },
+        "assignedLawyerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignedLawyerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["SCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW"] },
+        "feeAmount": { "type": "integer" },
+        "currencyUnit": { "type": "string", "enum": ["IRR", "IRT"] },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PAID", "WAIVED"] },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "postConsultationAction": { "type": "string", "enum": ["NONE", "CONVERTED_TO_CLIENT", "MATTER_PREP_READY", "DECLINED"] },
+        "convertedClientId": { "type": "string", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["consultationId", "firmId", "firmOwnerUid", "clientName", "consultationType", "consultationStage", "scheduledAtIso", "durationMinutes", "assignedLawyerUid", "assignedLawyerName", "status", "feeAmount", "currencyUnit", "paymentStatus", "postConsultationAction", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Matter": {
+      "title": "Matter",
+      "description": "Legal matter supporting temporary internal matters and formal court-registered cases.",
+      "type": "object",
+      "properties": {
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "internalRef": { "type": "string", "pattern": "^[A-Z0-9_\\-]+$", "minLength": 3, "maxLength": 40 },
+        "isTemporary": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "category": {
+          "type": "string",
+          "enum": ["CIVIL", "CRIMINAL", "FAMILY", "COMMERCIAL", "ADMINISTRATIVE", "EMPLOYMENT", "PROPERTY", "ENFORCEMENT", "APPEAL", "OTHER"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "INTAKE", "UNDER_REVIEW", "ACTIVE", "PENDING_CLIENT", "PENDING_COURT", "SUSPENDED", "APPEAL", "CLOSED", "ARCHIVED"]
+        },
+        "priority": { "type": "string", "enum": ["LOW", "NORMAL", "HIGH", "URGENT"] },
+        "jurisdiction": { "type": "string", "maxLength": 120 },
+        "departmentName": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "primaryClientId": { "type": "string", "maxLength": 128 },
+        "primaryClientName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "leadLawyerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "leadLawyerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "assignedLawyerUids": { "type": "array" },
+        "assignedLawyerNames": { "type": "array" },
+        "lastTransitionReason": { "type": "string", "maxLength": 400 },
+        "clientPortalVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matterId", "firmId", "firmOwnerUid", "internalRef", "isTemporary", "title", "category", "status", "priority", "primaryClientName", "leadLawyerUid", "leadLawyerName", "assignedLawyerUids", "assignedLawyerNames", "clientPortalVisible", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "MatterProceeding": {
+      "title": "MatterProceeding",
+      "description": "Distinct court or tribunal proceeding instance belonging to a legal matter.",
+      "type": "object",
+      "properties": {
+        "proceedingId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "stage": {
+          "type": "string",
+          "enum": ["PRE_LITIGATION", "PROSECUTION", "FIRST_INSTANCE", "APPEAL_STAGE", "SUPREME_COURT", "ENFORCEMENT_STAGE", "ARBITRATION", "ADMINISTRATIVE_REVIEW"]
+        },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "courtName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "branchName": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["OPEN", "STAYED", "DECIDED", "CLOSED"] },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["proceedingId", "matterId", "firmId", "firmOwnerUid", "stage", "title", "courtName", "status", "clientVisible", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CaseReference": {
+      "title": "CaseReference",
+      "description": "Official judiciary case number, archive number, or CMS tracking code separate from internal matter reference.",
+      "type": "object",
+      "properties": {
+        "referenceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "proceedingId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officialCaseNumber": { "type": "string", "minLength": 4, "maxLength": 60 },
+        "courtArchiveNumber": { "type": "string", "maxLength": 40 },
+        "cmsTrackingCode": { "type": "string", "maxLength": 40 },
+        "courtName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "branchName": { "type": "string", "maxLength": 100 },
+        "isPrimary": { "type": "boolean" },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referenceId", "matterId", "proceedingId", "firmId", "firmOwnerUid", "officialCaseNumber", "courtName", "isPrimary", "clientVisible", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "MatterParty": {
+      "title": "MatterParty",
+      "description": "Client, opposing party, witness, or related entity participating in a matter.",
+      "type": "object",
+      "properties": {
+        "partyId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "partyRole": {
+          "type": "string",
+          "enum": ["CLIENT_PLAINTIFF", "CLIENT_DEFENDANT", "OPPOSING_PARTY", "THIRD_PARTY", "WITNESS", "RELATED_ORGANIZATION"]
+        },
+        "nationalId": { "type": "string", "maxLength": 11 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partyId", "matterId", "firmId", "firmOwnerUid", "fullName", "partyRole", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "MatterEvent": {
+      "title": "MatterEvent",
+      "description": "Immutable chronological case timeline entry and status history record.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventType": {
+          "type": "string",
+          "enum": ["STATUS_CHANGE", "MATTER_CREATED", "MATTER_PROMOTED_FORMAL", "PROCEEDING_ADDED", "CASE_REFERENCE_ADDED", "FILING_SUBMITTED", "HEARING_RESULT", "LAWYER_ASSIGNED", "CLIENT_UPDATE"]
+        },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "description": { "type": "string", "minLength": 3, "maxLength": 1200 },
+        "fromStatus": { "type": "string", "maxLength": 40 },
+        "toStatus": { "type": "string", "maxLength": 40 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "occurredDateJalali": { "type": "string", "maxLength": 10 },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "matterId", "firmId", "firmOwnerUid", "eventType", "title", "description", "occurredDateJalali", "clientVisible", "actorUid", "actorName", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "MatterInternalNote": {
+      "title": "MatterInternalNote",
+      "description": "Strictly staff-only internal case strategy and attorney notes never exposed to Client Portal users.",
+      "type": "object",
+      "properties": {
+        "noteId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "visibility": { "type": "string", "enum": ["INTERNAL_STAFF_ONLY"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "content": { "type": "string", "minLength": 3, "maxLength": 3000 },
+        "isPinned": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noteId", "matterId", "firmId", "firmOwnerUid", "visibility", "title", "content", "isPinned", "authorUid", "authorName", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "MatterTask": {
+      "title": "MatterTask",
+      "description": "Assigned legal task supporting priorities, recurrence, and overdue escalation.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matterId": { "type": "string", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "matterTitle": { "type": "string", "maxLength": 180 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "priority": { "type": "string", "enum": ["LOW", "NORMAL", "HIGH", "URGENT"] },
+        "status": { "type": "string", "enum": ["TODO", "IN_PROGRESS", "WAITING", "DONE", "CANCELLED"] },
+        "recurrence": { "type": "string", "enum": ["NONE", "WEEKLY", "BIWEEKLY", "MONTHLY"] },
+        "dueDateGregorian": { "type": "string", "maxLength": 10 },
+        "dueDateJalali": { "type": "string", "maxLength": 10 },
+        "dueTime": { "type": "string", "maxLength": 5 },
+        "assigneeUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assigneeName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "overdueEscalated": { "type": "boolean" },
+        "completedAtIso": { "type": "string", "maxLength": 40 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "firmId", "firmOwnerUid", "title", "priority", "status", "recurrence", "dueDateGregorian", "dueDateJalali", "assigneeUid", "assigneeName", "overdueEscalated", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "LegalDeadline": {
+      "title": "LegalDeadline",
+      "description": "Typed legal deadline distinguishing MANUAL, CALCULATED, COURT_SPECIFIED, and INTERNAL_REMINDER with mandatory lawyer verification for calculated rules.",
+      "type": "object",
+      "properties": {
+        "deadlineId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "matterTitle": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "sourceType": { "type": "string", "enum": ["MANUAL", "CALCULATED", "COURT_SPECIFIED", "INTERNAL_REMINDER"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "baseDateGregorian": { "type": "string", "maxLength": 10 },
+        "baseDateJalali": { "type": "string", "maxLength": 10 },
+        "statutoryDays": { "type": "integer" },
+        "ruleDescription": { "type": "string", "maxLength": 240 },
+        "holidayAdjusted": { "type": "boolean" },
+        "adjustedHolidaysNote": { "type": "string", "maxLength": 300 },
+        "dueDateGregorian": { "type": "string", "maxLength": 10 },
+        "dueDateJalali": { "type": "string", "maxLength": 10 },
+        "isVerified": { "type": "boolean" },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["OPEN", "MET", "MISSED", "CANCELLED"] },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deadlineId", "firmId", "firmOwnerUid", "matterId", "matterInternalRef", "matterTitle", "sourceType", "title", "baseDateGregorian", "baseDateJalali", "statutoryDays", "holidayAdjusted", "dueDateGregorian", "dueDateJalali", "isVerified", "status", "clientVisible", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Firm/lawyer Jalali calendar hearing, meeting, filing appointment, or time-block with conflict detection support.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matterId": { "type": "string", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "matterTitle": { "type": "string", "maxLength": 180 },
+        "eventKind": { "type": "string", "enum": ["COURT_HEARING", "CLIENT_MEETING", "INTERNAL_SESSION", "FILING_APPOINTMENT", "LAWYER_BLOCK"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "location": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "dateGregorian": { "type": "string", "maxLength": 10 },
+        "dateJalali": { "type": "string", "maxLength": 10 },
+        "startTime": { "type": "string", "maxLength": 5 },
+        "endTime": { "type": "string", "maxLength": 5 },
+        "assignedLawyerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignedLawyerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["SCHEDULED", "COMPLETED", "CANCELLED", "RESCHEDULED"] },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "firmId", "firmOwnerUid", "eventKind", "title", "dateGregorian", "dateJalali", "startTime", "endTime", "assignedLawyerUid", "assignedLawyerName", "status", "clientVisible", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "FirmDocument": {
+      "title": "FirmDocument",
+      "description": "Private matter/firm legal document metadata with strict confidentiality tier, versioning pointer, OCR index preview, and portal upload request support.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matterId": { "type": "string", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "matterTitle": { "type": "string", "maxLength": 180 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["PLEADING", "COURT_ORDER", "CONTRACT", "EVIDENCE", "IDENTITY_KYC", "POWER_OF_ATTORNEY", "INVOICE_RECEIPT", "CLIENT_UPLOAD", "OTHER"] },
+        "confidentiality": { "type": "string", "enum": ["INTERNAL_ONLY", "LAWYER_ONLY", "CLIENT_PORTAL"] },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "currentVersionNumber": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "currentVersionId": { "type": "string", "maxLength": 128 },
+        "latestFileName": { "type": "string", "maxLength": 180 },
+        "latestMimeType": { "type": "string", "maxLength": 80 },
+        "latestSizeBytes": { "type": "integer", "minimum": 0, "maximum": 5242880 },
+        "latestSha256": { "type": "string", "maxLength": 64 },
+        "ocrStatus": { "type": "string", "enum": ["NOT_STARTED", "PROCESSING", "COMPLETED", "FAILED"] },
+        "ocrSummary": { "type": "string", "maxLength": 1200 },
+        "extractedTextPreview": { "type": "string", "maxLength": 2000 },
+        "isPortalUploadRequest": { "type": "boolean" },
+        "portalRequestStatus": { "type": "string", "enum": ["NONE", "REQUESTED", "UPLOADED", "REVIEWED"] },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docId", "firmId", "firmOwnerUid", "title", "category", "confidentiality", "clientVisible", "currentVersionNumber", "ocrStatus", "isPortalUploadRequest", "portalRequestStatus", "staffAccessUids", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "DocumentVersion": {
+      "title": "DocumentVersion",
+      "description": "Immutable uploaded file version metadata with SHA-256 digest and chunk count.",
+      "type": "object",
+      "properties": {
+        "versionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "docId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "versionNumber": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "enum": ["application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain"] },
+        "sizeBytes": { "type": "integer", "minimum": 1, "maximum": 5242880 },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "totalChunks": { "type": "integer", "minimum": 1, "maximum": 30 },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "uploadedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadedByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionId", "docId", "firmId", "firmOwnerUid", "versionNumber", "fileName", "mimeType", "sizeBytes", "sha256", "totalChunks", "clientVisible", "staffAccessUids", "uploadedByUid", "uploadedByName", "createdByUid", "uploadedAt"]
+    },
+    "DocumentChunk": {
+      "title": "DocumentChunk",
+      "description": "Private chunked base64 payload segment (<500KB per doc) respecting Cloud Firestore 1MB limit.",
+      "type": "object",
+      "properties": {
+        "chunkId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "versionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "docId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "chunkIndex": { "type": "integer", "minimum": 0, "maximum": 29 },
+        "totalChunks": { "type": "integer", "minimum": 1, "maximum": 30 },
+        "dataBase64": { "type": "string", "minLength": 1, "maxLength": 460000 },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chunkId", "versionId", "docId", "firmId", "firmOwnerUid", "chunkIndex", "totalChunks", "dataBase64", "clientVisible", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "DocumentOcrRecord": {
+      "title": "DocumentOcrRecord",
+      "description": "Immutable OCR extraction output generated via server-side Gemini endpoint for a specific document version.",
+      "type": "object",
+      "properties": {
+        "ocrId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "docId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "versionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "versionNumber": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "modelName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "confidenceLevel": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+        "summaryFa": { "type": "string", "maxLength": 1200 },
+        "extractedText": { "type": "string", "minLength": 1, "maxLength": 300000 },
+        "detectedDates": { "type": "array" },
+        "detectedParties": { "type": "array" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ocrId", "docId", "versionId", "versionNumber", "firmId", "firmOwnerUid", "modelName", "confidenceLevel", "summaryFa", "extractedText", "detectedDates", "detectedParties", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "MessageThread": {
+      "title": "MessageThread",
+      "description": "Matter-scoped or internal communication thread strictly separating INTERNAL_STAFF and CLIENT_PORTAL channels.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "matterTitle": { "type": "string", "maxLength": 180 },
+        "channelType": { "type": "string", "enum": ["INTERNAL_STAFF", "CLIENT_PORTAL"] },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "status": { "type": "string", "enum": ["OPEN", "WAITING_CLIENT", "CLOSED"] },
+        "lastMessagePreview": { "type": "string", "maxLength": 240 },
+        "lastSenderName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "messageCount": { "type": "integer", "minimum": 1, "maximum": 5000 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "firmId", "firmOwnerUid", "channelType", "clientVisible", "subject", "status", "lastMessagePreview", "lastSenderName", "messageCount", "staffAccessUids", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "ThreadMessage": {
+      "title": "ThreadMessage",
+      "description": "Immutable message entry inside a MessageThread with read-receipt UID tracking.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "threadId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "channelType": { "type": "string", "enum": ["INTERNAL_STAFF", "CLIENT_PORTAL"] },
+        "clientVisible": { "type": "boolean" },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "senderRoleType": { "type": "string", "enum": ["STAFF", "CLIENT"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "attachedDocId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "attachedDocTitle": { "type": "string", "maxLength": 180 },
+        "readByUids": { "type": "array" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "threadId", "firmId", "firmOwnerUid", "channelType", "clientVisible", "senderUid", "senderName", "senderRoleType", "body", "readByUids", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "FirmNotification": {
+      "title": "FirmNotification",
+      "description": "In-app notification item scoped strictly to a recipient user inside a firm.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["NEW_MESSAGE", "PORTAL_DOC_REQUEST", "DEADLINE_ALERT", "MEETING_SCHEDULED", "MATTER_UPDATE", "SYSTEM_ALERT"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "targetSection": { "type": "string", "maxLength": 60 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "threadId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "readAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "firmId", "firmOwnerUid", "recipientUid", "category", "title", "body", "targetSection", "isRead", "createdByUid", "createdAt"]
+    },
+    "NotificationPreference": {
+      "title": "NotificationPreference",
+      "description": "Per-member firm notification channel toggles (In-App, Email Digest, Critical SMS).",
+      "type": "object",
+      "properties": {
+        "prefUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "inAppEnabled": { "type": "boolean" },
+        "emailDigestEnabled": { "type": "boolean" },
+        "smsCriticalAlertsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["prefUid", "firmId", "firmOwnerUid", "inAppEnabled", "emailDigestEnabled", "smsCriticalAlertsEnabled", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Firm invoice with integer minor-unit IRR/IRT totals, line items, matter/consultation link, and portal visibility.",
+      "type": "object",
+      "properties": {
+        "invoiceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "invoiceType": { "type": "string", "enum": ["CONSULTATION_FEE", "RETAINER", "LEGAL_FEES", "INSTALLMENT_PLAN", "CASE_EXPENSE"] },
+        "status": { "type": "string", "enum": ["DRAFT", "ISSUED", "PARTIALLY_PAID", "PAID", "OVERDUE", "VOID", "REFUNDED"] },
+        "currencyUnit": { "type": "string", "enum": ["IRR", "IRT"] },
+        "subtotalAmount": { "type": "integer" },
+        "discountAmount": { "type": "integer" },
+        "taxAmount": { "type": "integer" },
+        "totalAmount": { "type": "integer" },
+        "paidAmount": { "type": "integer" },
+        "refundedAmount": { "type": "integer" },
+        "lineItems": { "type": "array" },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "matterTitle": { "type": "string", "maxLength": 180 },
+        "consultationId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "clientVisible": { "type": "boolean" },
+        "issuedDateJalali": { "type": "string", "maxLength": 10 },
+        "dueDateGregorian": { "type": "string", "maxLength": 10 },
+        "dueDateJalali": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "lastPaymentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invoiceId", "firmId", "firmOwnerUid", "invoiceNumber", "title", "invoiceType", "status", "currencyUnit", "subtotalAmount", "discountAmount", "taxAmount", "totalAmount", "paidAmount", "refundedAmount", "lineItems", "clientName", "clientVisible", "issuedDateJalali", "dueDateGregorian", "dueDateJalali", "staffAccessUids", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "InvoiceInstallment": {
+      "title": "InvoiceInstallment",
+      "description": "Scheduled installment belonging to an invoice with due dates and payment tracking.",
+      "type": "object",
+      "properties": {
+        "installmentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "installmentNumber": { "type": "integer" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "amount": { "type": "integer" },
+        "paidAmount": { "type": "integer" },
+        "currencyUnit": { "type": "string", "enum": ["IRR", "IRT"] },
+        "dueDateGregorian": { "type": "string", "maxLength": 10 },
+        "dueDateJalali": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["PENDING", "PAID", "OVERDUE", "WAIVED"] },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "clientVisible": { "type": "boolean" },
+        "paidAtIso": { "type": "string", "maxLength": 40 },
+        "lastPaymentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["installmentId", "firmId", "firmOwnerUid", "invoiceId", "invoiceNumber", "installmentNumber", "title", "amount", "paidAmount", "currencyUnit", "dueDateGregorian", "dueDateJalali", "status", "clientVisible", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Immutable payment or refund transaction receipt linked to an invoice and gateway mode.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "installmentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "entryKind": { "type": "string", "enum": ["PAYMENT", "REFUND"] },
+        "paymentMethod": { "type": "string", "enum": ["SANDBOX_GATEWAY", "BANK_TRANSFER", "CARD_POS", "CASH"] },
+        "gatewayMode": { "type": "string", "enum": ["SANDBOX", "MANUAL"] },
+        "gatewayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["VERIFIED", "REFUNDED", "FAILED"] },
+        "amount": { "type": "integer" },
+        "currencyUnit": { "type": "string", "enum": ["IRR", "IRT"] },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "clientVisible": { "type": "boolean" },
+        "trackingRef": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "paidDateJalali": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "firmId", "firmOwnerUid", "invoiceId", "invoiceNumber", "entryKind", "paymentMethod", "gatewayMode", "gatewayName", "status", "amount", "currencyUnit", "clientName", "clientVisible", "trackingRef", "paidDateJalali", "staffAccessUids", "createdByUid", "createdByName", "createdAt"]
+    },
+    "CaseExpense": {
+      "title": "CaseExpense",
+      "description": "Staff-only firm and matter expense entry with optional billability tracking.",
+      "type": "object",
+      "properties": {
+        "expenseId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "matterTitle": { "type": "string", "maxLength": 180 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["COURT_FEE", "EXPERT_FEE", "TRANSLATION", "TRAVEL", "ADMINISTRATIVE", "OTHER"] },
+        "amount": { "type": "integer" },
+        "currencyUnit": { "type": "string", "enum": ["IRR", "IRT"] },
+        "isBillableToClient": { "type": "boolean" },
+        "billedInvoiceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "expenseDateGregorian": { "type": "string", "maxLength": 10 },
+        "expenseDateJalali": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["RECORDED", "BILLED", "REIMBURSED", "VOID"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["expenseId", "firmId", "firmOwnerUid", "title", "category", "amount", "currencyUnit", "isBillableToClient", "expenseDateGregorian", "expenseDateJalali", "status", "staffAccessUids", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable append-only integer accounting ledger entry inside a single-currency firm ledger.",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "entryType": { "type": "string", "enum": ["INVOICE_ISSUED", "PAYMENT_RECEIVED", "REFUND_ISSUED", "EXPENSE_RECORDED", "INVOICE_VOIDED"] },
+        "direction": { "type": "string", "enum": ["DEBIT", "CREDIT"] },
+        "amount": { "type": "integer" },
+        "currencyUnit": { "type": "string", "enum": ["IRR", "IRT"] },
+        "invoiceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "paymentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "expenseId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "clientName": { "type": "string", "maxLength": 140 },
+        "linkedClientPortalUid": { "type": "string", "maxLength": 128 },
+        "clientVisible": { "type": "boolean" },
+        "gatewayMode": { "type": "string", "enum": ["SANDBOX", "MANUAL", "NONE"] },
+        "occurredDateJalali": { "type": "string", "maxLength": 10 },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryId", "firmId", "firmOwnerUid", "entryType", "direction", "amount", "currencyUnit", "clientVisible", "gatewayMode", "occurredDateJalali", "summary", "actorUid", "actorName", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "AiGovernancePolicy": {
+      "title": "AiGovernancePolicy",
+      "description": "Firm-level AI assistant governance, source category allowlist, retention policy, and mandatory human-review controls.",
+      "type": "object",
+      "properties": {
+        "policyId": { "type": "string", "enum": ["default"] },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "aiEnabled": { "type": "boolean" },
+        "requireMatterConsent": { "type": "boolean" },
+        "requireLawyerApproval": { "type": "boolean" },
+        "allowPrivateFirmContext": { "type": "boolean" },
+        "allowOfficialLegalSources": { "type": "boolean" },
+        "allowInternetSources": { "type": "boolean" },
+        "retentionPolicy": { "type": "string", "enum": ["ZERO_DATA_RETENTION", "FIRM_AUDIT_ONLY", "STANDARD_90_DAYS"] },
+        "consentNoticeFa": { "type": "string", "minLength": 10, "maxLength": 400 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffAccessUids": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["policyId", "firmId", "firmOwnerUid", "aiEnabled", "requireMatterConsent", "requireLawyerApproval", "allowPrivateFirmContext", "allowOfficialLegalSources", "allowInternetSources", "retentionPolicy", "consentNoticeFa", "updatedByUid", "staffAccessUids", "updatedAt"]
+    },
+    "AiAssistantSession": {
+      "title": "AiAssistantSession",
+      "description": "Staff-only legal AI assistant interaction session bound to a firm and optional matter.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "taskMode": { "type": "string", "enum": ["LEGAL_QNA", "MATTER_SUMMARY", "DOCUMENT_ANALYSIS", "DRAFT_OUTLINE"] },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "matterTitle": { "type": "string", "maxLength": 180 },
+        "enabledSources": { "type": "array" },
+        "consentAcknowledged": { "type": "boolean" },
+        "lastModelName": { "type": "string", "maxLength": 80 },
+        "messageCount": { "type": "integer" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "firmId", "firmOwnerUid", "title", "taskMode", "enabledSources", "consentAcknowledged", "messageCount", "staffAccessUids", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "AiAssistantMessage": {
+      "title": "AiAssistantMessage",
+      "description": "AI assistant interaction turn with citations, risk caveats, and mandatory human lawyer verification state.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "sessionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderType": { "type": "string", "enum": ["USER", "ASSISTANT"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "taskMode": { "type": "string", "enum": ["LEGAL_QNA", "MATTER_SUMMARY", "DOCUMENT_ANALYSIS", "DRAFT_OUTLINE"] },
+        "enabledSources": { "type": "array" },
+        "promptText": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "answerText": { "type": "string", "maxLength": 24000 },
+        "citations": { "type": "array" },
+        "riskCaveats": { "type": "array" },
+        "recommendedNextSteps": { "type": "array" },
+        "modelName": { "type": "string", "maxLength": 80 },
+        "needsHumanReview": { "type": "boolean" },
+        "reviewStatus": { "type": "string", "enum": ["PENDING_LAWYER_REVIEW", "APPROVED", "NEEDS_REVISION", "REJECTED"] },
+        "reviewNote": { "type": "string", "maxLength": 500 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "sessionId", "firmId", "firmOwnerUid", "senderType", "authorUid", "authorName", "taskMode", "enabledSources", "promptText", "answerText", "citations", "riskCaveats", "recommendedNextSteps", "needsHumanReview", "reviewStatus", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AiUsageLog": {
+      "title": "AiUsageLog",
+      "description": "Immutable append-only AI assistant invocation audit log per firm.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sessionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "messageId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "taskMode": { "type": "string", "enum": ["LEGAL_QNA", "MATTER_SUMMARY", "DOCUMENT_ANALYSIS", "DRAFT_OUTLINE"] },
+        "enabledSources": { "type": "array" },
+        "modelName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "consentAcknowledged": { "type": "boolean" },
+        "contextItemCount": { "type": "integer" },
+        "promptCharCount": { "type": "integer" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "firmId", "firmOwnerUid", "sessionId", "messageId", "taskMode", "enabledSources", "modelName", "consentAcknowledged", "contextItemCount", "promptCharCount", "actorUid", "actorName", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "KnowledgeSource": {
+      "title": "KnowledgeSource",
+      "description": "Firm-scoped legal knowledge base source metadata for RAG chunking, embedding, and verification.",
+      "type": "object",
+      "properties": {
+        "sourceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "sourceType": { "type": "string", "enum": ["STATUTE", "JUDICIAL_PRECEDENT", "FIRM_TEMPLATE", "MATTER_MEMO", "DOCTRINE"] },
+        "sourceCategory": { "type": "string", "enum": ["PRIVATE_FIRM", "OFFICIAL_LEGAL", "INTERNET_RESEARCH"] },
+        "verificationStatus": { "type": "string", "enum": ["PENDING_VERIFICATION", "VERIFIED_FIRM_PRECEDENT", "VERIFIED_OFFICIAL_STATUTE", "UNVERIFIED_EXTERNAL"] },
+        "citationRef": { "type": "string", "maxLength": 180 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "matterTitle": { "type": "string", "maxLength": 180 },
+        "linkedDocumentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "chunkCount": { "type": "integer" },
+        "charCount": { "type": "integer" },
+        "embeddingModel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "embeddingDimensions": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceId", "firmId", "firmOwnerUid", "title", "sourceType", "sourceCategory", "verificationStatus", "chunkCount", "charCount", "embeddingModel", "embeddingDimensions", "isActive", "staffAccessUids", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "KnowledgeChunk": {
+      "title": "KnowledgeChunk",
+      "description": "Chunked legal knowledge segment with Gemini embedding vector and verification status for grounded RAG.",
+      "type": "object",
+      "properties": {
+        "chunkId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "sourceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "chunkIndex": { "type": "integer" },
+        "sourceTitle": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "sourceType": { "type": "string", "enum": ["STATUTE", "JUDICIAL_PRECEDENT", "FIRM_TEMPLATE", "MATTER_MEMO", "DOCTRINE"] },
+        "sourceCategory": { "type": "string", "enum": ["PRIVATE_FIRM", "OFFICIAL_LEGAL", "INTERNET_RESEARCH"] },
+        "verificationStatus": { "type": "string", "enum": ["PENDING_VERIFICATION", "VERIFIED_FIRM_PRECEDENT", "VERIFIED_OFFICIAL_STATUTE", "UNVERIFIED_EXTERNAL"] },
+        "citationRef": { "type": "string", "maxLength": 180 },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "textContent": { "type": "string", "minLength": 1, "maxLength": 2500 },
+        "normalizedKeywords": { "type": "array" },
+        "tokenEstimate": { "type": "integer" },
+        "embeddingModel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "embeddingDimensions": { "type": "integer" },
+        "embeddingVector": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chunkId", "sourceId", "firmId", "firmOwnerUid", "chunkIndex", "sourceTitle", "sourceType", "sourceCategory", "verificationStatus", "textContent", "normalizedKeywords", "tokenEstimate", "embeddingModel", "embeddingDimensions", "embeddingVector", "isActive", "staffAccessUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AiDraft": {
+      "title": "AiDraft",
+      "description": "Structured legal draft document with version pointer, lawyer review status, and terminal finalization lock.",
+      "type": "object",
+      "properties": {
+        "draftId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "documentType": { "type": "string", "enum": ["PETITION", "DEFENSE_BRIEF", "APPEAL_BRIEF", "CONTRACT", "LEGAL_NOTICE", "CLIENT_ADVISORY_LETTER"] },
+        "matterId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "matterInternalRef": { "type": "string", "maxLength": 40 },
+        "matterTitle": { "type": "string", "maxLength": 180 },
+        "linkedDocumentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["PENDING_LAWYER_REVIEW", "APPROVED", "NEEDS_REVISION", "REJECTED", "FINALIZED"] },
+        "currentVersionNumber": { "type": "integer" },
+        "currentVersionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "currentContent": { "type": "string", "minLength": 20, "maxLength": 30000 },
+        "enabledSources": { "type": "array" },
+        "modelName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "needsHumanReview": { "type": "boolean" },
+        "reviewNote": { "type": "string", "maxLength": 500 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "finalizedByUid": { "type": "string", "maxLength": 128 },
+        "finalizedByName": { "type": "string", "maxLength": 120 },
+        "finalizedAt": { "type": "string", "format": "date-time" },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["draftId", "firmId", "firmOwnerUid", "title", "documentType", "status", "currentVersionNumber", "currentVersionId", "currentContent", "enabledSources", "modelName", "needsHumanReview", "staffAccessUids", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "AiDraftVersion": {
+      "title": "AiDraftVersion",
+      "description": "Immutable revision snapshot for a legal draft generated by AI or edited manually by a lawyer.",
+      "type": "object",
+      "properties": {
+        "versionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "draftId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "versionNumber": { "type": "integer" },
+        "changeOrigin": { "type": "string", "enum": ["AI_GENERATED", "AI_REGENERATED", "LAWYER_MANUAL_EDIT"] },
+        "changeSummaryFa": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "content": { "type": "string", "minLength": 20, "maxLength": 30000 },
+        "citations": { "type": "array" },
+        "riskCaveats": { "type": "array" },
+        "modelName": { "type": "string", "maxLength": 80 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionId", "draftId", "firmId", "firmOwnerUid", "versionNumber", "changeOrigin", "changeSummaryFa", "content", "citations", "riskCaveats", "authorUid", "authorName", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "TrashEntry": {
+      "title": "TrashEntry",
+      "description": "Recoverable soft-deleted record snapshot stored for undo and recycle-bin restoration.",
+      "type": "object",
+      "properties": {
+        "trashId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "resourceType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "collectionPath": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "originalId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "isTestData": { "type": "boolean" },
+        "payloadJson": { "type": "string", "minLength": 2, "maxLength": 750000 },
+        "deletedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deletedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deletedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trashId", "firmId", "firmOwnerUid", "resourceType", "collectionPath", "originalId", "title", "isTestData", "payloadJson", "deletedByUid", "deletedByName", "staffAccessUids", "createdByUid", "deletedAt"]
+    },
+    "FirmBackup": {
+      "title": "FirmBackup",
+      "description": "Full firm backup metadata manifest with SHA-256 checksum and chunk counter.",
+      "type": "object",
+      "properties": {
+        "backupId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "label": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "backupKind": { "type": "string", "enum": ["MANUAL", "PRE_RESET", "PRE_RESTORE", "EXPORT_ONLY"] },
+        "storageTarget": { "type": "string", "enum": ["CLOUD_VAULT", "LOCAL_AND_CLOUD"] },
+        "includeTestData": { "type": "boolean" },
+        "totalRecords": { "type": "integer" },
+        "totalChunks": { "type": "integer" },
+        "totalBytes": { "type": "integer" },
+        "checksumSha256": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "collectionCountsJson": { "type": "string", "minLength": 2, "maxLength": 4000 },
+        "createdAtJalali": { "type": "string", "minLength": 8, "maxLength": 24 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "staffAccessUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["backupId", "firmId", "firmOwnerUid", "label", "backupKind", "storageTarget", "includeTestData", "totalRecords", "totalChunks", "totalBytes", "checksumSha256", "collectionCountsJson", "createdAtJalali", "createdByUid", "createdByName", "staffAccessUids", "createdAt"]
+    },
+    "FirmBackupChunk": {
+      "title": "FirmBackupChunk",
+      "description": "Ordered slice of a full firm backup JSON archive stored safely under the 1MB Firestore document limit.",
+      "type": "object",
+      "properties": {
+        "chunkId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "backupId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "chunkIndex": { "type": "integer" },
+        "totalChunks": { "type": "integer" },
+        "payloadPart": { "type": "string", "minLength": 1, "maxLength": 500000 },
+        "staffAccessUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chunkId", "backupId", "firmId", "firmOwnerUid", "chunkIndex", "totalChunks", "payloadPart", "staffAccessUids", "createdByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe user profile documents."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private PII document (`info`) restricted strictly to the owning user."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "User device/session history with revocation support."
+    },
+    "/users/{userId}/memberships/{firmId}": {
+      "schema": { "$ref": "#/entities/UserFirmLink" },
+      "description": "User-owned firm membership index for tenant switching."
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only personal authentication and profile audit trail."
+    },
+    "/firms/{firmId}": {
+      "schema": { "$ref": "#/entities/Firm" },
+      "description": "Tenant workspace root documents."
+    },
+    "/firms/{firmId}/memberships/{memberUid}": {
+      "schema": { "$ref": "#/entities/FirmMembership" },
+      "description": "Authoritative firm memberships and roles."
+    },
+    "/firms/{firmId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only firm security and administrative audit trail."
+    },
+    "/firms/{firmId}/settings/{docId}": {
+      "schema": { "$ref": "#/entities/FirmPracticeConfig" },
+      "description": "Firm practice configuration (`practice`) including hours, specialties, default consultation fee, and conflict sensitivity."
+    },
+    "/firms/{firmId}/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/FirmDepartment" },
+      "description": "Firm practice departments."
+    },
+    "/firms/{firmId}/holidays/{holidayId}": {
+      "schema": { "$ref": "#/entities/FirmHoliday" },
+      "description": "Firm-specific Jalali non-working holidays."
+    },
+    "/firms/{firmId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientRecord" },
+      "description": "Staff-only client CRM records with 11-stage lifecycle and onboarding checklist."
+    },
+    "/firms/{firmId}/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/ClientInquiry" },
+      "description": "Prospective client intake inquiries."
+    },
+    "/firms/{firmId}/opposingParties/{partyId}": {
+      "schema": { "$ref": "#/entities/OpposingParty" },
+      "description": "Opposing parties and related organizations indexed for conflict checking."
+    },
+    "/firms/{firmId}/conflictChecks/{checkId}": {
+      "schema": { "$ref": "#/entities/ConflictCheck" },
+      "description": "Conflict-of-interest matching runs awaiting mandatory human review."
+    },
+    "/firms/{firmId}/consultations/{consultationId}": {
+      "schema": { "$ref": "#/entities/Consultation" },
+      "description": "Initial and follow-up consultation records and conversion status."
+    },
+    "/firms/{firmId}/matters/{matterId}": {
+      "schema": { "$ref": "#/entities/Matter" },
+      "description": "Firm legal matters supporting temporary vs official case status and strict 10-state lifecycle."
+    },
+    "/firms/{firmId}/matters/{matterId}/proceedings/{proceedingId}": {
+      "schema": { "$ref": "#/entities/MatterProceeding" },
+      "description": "Court/tribunal proceeding stages under a matter."
+    },
+    "/firms/{firmId}/matters/{matterId}/caseReferences/{referenceId}": {
+      "schema": { "$ref": "#/entities/CaseReference" },
+      "description": "Official judiciary case numbers and archive codes distinct from internal matter references."
+    },
+    "/firms/{firmId}/matters/{matterId}/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/MatterParty" },
+      "description": "Staff-scoped parties, opposing parties, and witnesses associated with a matter."
+    },
+    "/firms/{firmId}/matters/{matterId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/MatterEvent" },
+      "description": "Immutable matter timeline and workflow status history events."
+    },
+    "/firms/{firmId}/matters/{matterId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/MatterInternalNote" },
+      "description": "Strictly staff-only internal matter notes (`INTERNAL_STAFF_ONLY`)."
+    },
+    "/firms/{firmId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/MatterTask" },
+      "description": "Staff-only legal tasks with priorities, recurrence, and overdue tracking."
+    },
+    "/firms/{firmId}/deadlines/{deadlineId}": {
+      "schema": { "$ref": "#/entities/LegalDeadline" },
+      "description": "Typed legal deadlines with source attribution, holiday adjustment metadata, and lawyer verification."
+    },
+    "/firms/{firmId}/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Jalali calendar hearings, client meetings, and lawyer schedule blocks."
+    },
+    "/firms/{firmId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/FirmDocument" },
+      "description": "Private legal documents metadata, confidentiality tier, OCR summary, and portal upload requests."
+    },
+    "/firms/{firmId}/documents/{docId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/DocumentVersion" },
+      "description": "Immutable document file versions with SHA-256 verification and chunk counts."
+    },
+    "/firms/{firmId}/documents/{docId}/versions/{versionId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/DocumentChunk" },
+      "description": "Private chunked base64 payload slices under 500KB respecting Firestore 1MB limit."
+    },
+    "/firms/{firmId}/documents/{docId}/ocrRecords/{ocrId}": {
+      "schema": { "$ref": "#/entities/DocumentOcrRecord" },
+      "description": "Staff-only OCR extraction outputs generated via server-side Gemini AI."
+    },
+    "/firms/{firmId}/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/MessageThread" },
+      "description": "Matter-scoped and internal firm conversation threads with strict channel isolation."
+    },
+    "/firms/{firmId}/threads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ThreadMessage" },
+      "description": "Immutable thread messages with read receipt UID lists and document link attachments."
+    },
+    "/firms/{firmId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/FirmNotification" },
+      "description": "User-targeted in-app notifications scoped to the active firm."
+    },
+    "/firms/{firmId}/notificationPrefs/{prefUid}": {
+      "schema": { "$ref": "#/entities/NotificationPreference" },
+      "description": "Owner-only notification channel delivery preferences within a firm."
+    },
+    "/firms/{firmId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Firm invoices with integer IRR/IRT totals, line items, and controlled portal visibility."
+    },
+    "/firms/{firmId}/installments/{installmentId}": {
+      "schema": { "$ref": "#/entities/InvoiceInstallment" },
+      "description": "Invoice installment schedule records with due dates and settlement states."
+    },
+    "/firms/{firmId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Immutable payment and refund receipt records linked to invoices and gateway mode."
+    },
+    "/firms/{firmId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/CaseExpense" },
+      "description": "Staff-only operational and case expense entries."
+    },
+    "/firms/{firmId}/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Immutable append-only integer financial ledger entries per firm."
+    },
+    "/firms/{firmId}/aiPolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/AiGovernancePolicy" },
+      "description": "Firm AI governance policy (`default`) controlling consent gates, allowed source categories, and mandatory human review."
+    },
+    "/firms/{firmId}/aiSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AiAssistantSession" },
+      "description": "Staff-only legal AI assistant interaction sessions."
+    },
+    "/firms/{firmId}/aiSessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AiAssistantMessage" },
+      "description": "AI assistant interaction turns with citations and mandatory lawyer verification state."
+    },
+    "/firms/{firmId}/aiUsageLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AiUsageLog" },
+      "description": "Immutable append-only AI assistant usage logs for compliance audit."
+    },
+    "/firms/{firmId}/knowledgeSources/{sourceId}": {
+      "schema": { "$ref": "#/entities/KnowledgeSource" },
+      "description": "Firm legal knowledge base sources with category and lawyer verification status."
+    },
+    "/firms/{firmId}/knowledgeChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/KnowledgeChunk" },
+      "description": "Overlapping Persian-normalized legal chunks with Gemini embedding vectors for grounded RAG retrieval."
+    },
+    "/firms/{firmId}/aiDrafts/{draftId}": {
+      "schema": { "$ref": "#/entities/AiDraft" },
+      "description": "Staff-only structured legal drafts with version tracking, mandatory human review, and finalization lock."
+    },
+    "/firms/{firmId}/aiDrafts/{draftId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/AiDraftVersion" },
+      "description": "Immutable AI-generated and manual lawyer revision history snapshots for legal drafts."
+    },
+    "/firms/{firmId}/trash/{trashId}": {
+      "schema": { "$ref": "#/entities/TrashEntry" },
+      "description": "Firm recycle bin holding recoverable soft-deleted records."
+    },
+    "/firms/{firmId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/FirmBackup" },
+      "description": "Full firm backup manifests with integrity checksums."
+    },
+    "/firms/{firmId}/backups/{backupId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/FirmBackupChunk" },
+      "description": "Ordered backup archive chunks respecting Firestore document size limits."
+    },
+    "/invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/Invitation" },
+      "description": "Tenant-scoped staff and client invitations."
+    }
+  }
+}

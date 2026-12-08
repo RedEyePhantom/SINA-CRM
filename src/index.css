@@ -1,0 +1,105 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-950: #0a0f18;
+  --color-navy-900: #111827;
+  --color-navy-800: #172030;
+  --color-navy-700: #24324a;
+
+  --color-brass-600: #8e6622;
+  --color-brass-500: #a87b2d;
+  --color-brass-400: #cfa55b;
+  --color-brass-100: #f6eedc;
+
+  --color-teal-700: #0f766e;
+  --color-teal-600: #0d9488;
+}
+
+@layer base {
+  :root {
+    --sina-bg-canvas: #faf9f6;
+    --sina-bg-surface: #ffffff;
+    --sina-bg-subtle: #f4f3ee;
+    --sina-border: #e6e4dd;
+    --sina-text-primary: #111827;
+    --sina-text-secondary: #4b5563;
+    --sina-text-muted: #6b7280;
+    --sina-accent-primary: #111827;
+    --sina-accent-gold: #a87b2d;
+  }
+
+  .dark {
+    --sina-bg-canvas: #0a0f18;
+    --sina-bg-surface: #111827;
+    --sina-bg-subtle: #172030;
+    --sina-border: #1f293d;
+    --sina-text-primary: #f8fafc;
+    --sina-text-secondary: #cbd5e1;
+    --sina-text-muted: #94a3b8;
+    --sina-accent-primary: #f8fafc;
+    --sina-accent-gold: #cfa55b;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--sina-bg-canvas);
+    color: var(--sina-text-primary);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--sina-bg-canvas);
+    color: var(--sina-text-primary);
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  /* Refined thin scrollbars for internal form & sidebar containers */
+  .overscroll-contain,
+  nav.overflow-y-auto {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(102, 112, 133, 0.35) transparent;
+  }
+
+  .overscroll-contain::-webkit-scrollbar,
+  nav.overflow-y-auto::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .overscroll-contain::-webkit-scrollbar-thumb,
+  nav.overflow-y-auto::-webkit-scrollbar-thumb {
+    background-color: rgba(102, 112, 133, 0.32);
+    border-radius: 9999px;
+  }
+
+  .dark .overscroll-contain::-webkit-scrollbar-thumb,
+  .dark nav.overflow-y-auto::-webkit-scrollbar-thumb {
+    background-color: rgba(147, 161, 186, 0.28);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

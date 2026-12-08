@@ -1,0 +1,6 @@
+{
+  "name": "Sina Legal Automation",
+  "description": "Multi-tenant Persian legal practice management, client portal, and AI-assisted legal operations platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

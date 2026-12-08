@@ -1,0 +1,3088 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connectivity check document (read-only for signed-in client startup check)
+    match /test/connection {
+      allow get: if request.auth != null;
+      allow list, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 80 && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAllowedRole(role) {
+      return role in [
+        'FIRM_OWNER',
+        'FIRM_ADMIN',
+        'SENIOR_LAWYER',
+        'LAWYER',
+        'JUNIOR_LAWYER',
+        'LEGAL_ASSISTANT',
+        'INTERN',
+        'SECRETARY',
+        'FINANCE_OFFICER',
+        'CLIENT'
+      ];
+    }
+
+    function isValidRoleList(roles) {
+      return roles is list
+        && roles.size() >= 1
+        && roles.size() <= 3
+        && isAllowedRole(roles[0])
+        && (roles.size() < 2 || isAllowedRole(roles[1]))
+        && (roles.size() < 3 || isAllowedRole(roles[2]));
+    }
+
+    function isValidStaffAccessList(uids) {
+      return uids is list
+        && uids.size() >= 1
+        && uids.size() <= 25
+        && uids[0] is string
+        && uids[0].size() >= 1
+        && uids[0].size() <= 128;
+    }
+
+    function membershipDoc(firmId, uid) {
+      return get(/databases/$(database)/documents/firms/$(firmId)/memberships/$(uid));
+    }
+
+    function firmDoc(firmId) {
+      return get(/databases/$(database)/documents/firms/$(firmId));
+    }
+
+    function isActiveFirmMember(firmId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/firms/$(firmId)/memberships/$(request.auth.uid))
+        && membershipDoc(firmId, request.auth.uid).data.status == 'ACTIVE';
+    }
+
+    function hasFirmRole(firmId, roleList) {
+      return isActiveFirmMember(firmId)
+        && membershipDoc(firmId, request.auth.uid).data.roles.hasAny(roleList);
+    }
+
+    function isStaffFirmMember(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT', 'INTERN', 'SECRETARY', 'FINANCE_OFFICER'
+      ]);
+    }
+
+    function canWriteCrm(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT', 'SECRETARY'
+      ]);
+    }
+
+    function canReviewConflict(firmId) {
+      return hasFirmRole(firmId, ['FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER']);
+    }
+
+    function canWriteMatter(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT'
+      ]);
+    }
+
+    function canTransitionMatter(firmId) {
+      return hasFirmRole(firmId, ['FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER']);
+    }
+
+    function canWriteTask(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT', 'INTERN', 'SECRETARY'
+      ]);
+    }
+
+    function canWriteSchedule(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT', 'SECRETARY'
+      ]);
+    }
+
+    function canVerifyDeadline(firmId) {
+      return hasFirmRole(firmId, ['FIRM_OWNER', 'SENIOR_LAWYER', 'LAWYER']);
+    }
+
+    function canWriteDocuments(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT', 'INTERN', 'SECRETARY'
+      ]);
+    }
+
+    function canManageDocumentVisibility(firmId) {
+      return hasFirmRole(firmId, ['FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER']);
+    }
+
+    function canRunDocumentOcr(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT', 'SECRETARY'
+      ]);
+    }
+
+    function canAccessClientMessages(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT', 'SECRETARY', 'FINANCE_OFFICER'
+      ]);
+    }
+
+    function canWriteInternalMessages(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT', 'INTERN', 'SECRETARY'
+      ]);
+    }
+
+    function canReadFinance(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER', 'FINANCE_OFFICER'
+      ]);
+    }
+
+    function canManageFinance(firmId) {
+      return hasFirmRole(firmId, ['FIRM_OWNER', 'FIRM_ADMIN', 'FINANCE_OFFICER']);
+    }
+
+    function canManageAiConfig(firmId) {
+      return hasFirmRole(firmId, ['FIRM_OWNER', 'FIRM_ADMIN']);
+    }
+
+    function canUseAiAssistant(firmId) {
+      return hasFirmRole(firmId, [
+        'FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER',
+        'JUNIOR_LAWYER', 'LEGAL_ASSISTANT'
+      ]);
+    }
+
+    function canApproveAiDraft(firmId) {
+      return hasFirmRole(firmId, ['FIRM_OWNER', 'SENIOR_LAWYER', 'LAWYER']);
+    }
+
+    function canVerifyKnowledge(firmId) {
+      return hasFirmRole(firmId, ['FIRM_OWNER', 'FIRM_ADMIN', 'SENIOR_LAWYER', 'LAWYER']);
+    }
+
+    function isAiEnabledForFirm(firmId) {
+      return !exists(/databases/$(database)/documents/firms/$(firmId)/aiPolicies/default)
+        || get(/databases/$(database)/documents/firms/$(firmId)/aiPolicies/default).data.aiEnabled == true;
+    }
+
+    function isAdminRoleOnly(firmId) {
+      return membershipDoc(firmId, request.auth.uid).data.roles.hasAny(['FIRM_OWNER', 'FIRM_ADMIN']);
+    }
+
+    function isFirmAdmin(firmId) {
+      return isActiveFirmMember(firmId) && isAdminRoleOnly(firmId);
+    }
+
+    function isFirmOwner(firmId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/firms/$(firmId))
+        && firmDoc(firmId).data.ownerUid == request.auth.uid;
+    }
+
+    function canListFirmStaffDoc() {
+      return isVerifiedUser()
+        && (
+          resource.data.firmOwnerUid == request.auth.uid
+          || resource.data.createdByUid == request.auth.uid
+          || (resource.data.staffAccessUids is list && request.auth.uid in resource.data.staffAccessUids)
+        );
+    }
+
+    function canListFirmMatterDoc() {
+      return canListFirmStaffDoc()
+        || (
+          isVerifiedUser()
+          && resource.data.clientPortalVisible == true
+          && resource.data.linkedClientPortalUid == request.auth.uid
+        );
+    }
+
+    function canListClientVisibleMatterChild() {
+      return canListFirmStaffDoc()
+        || (
+          isVerifiedUser()
+          && resource.data.clientVisible == true
+          && resource.data.linkedClientPortalUid == request.auth.uid
+        );
+    }
+
+    function requiresMatterTransitionReason(prevStatus, nextStatus) {
+      return nextStatus in ['SUSPENDED', 'CLOSED', 'ARCHIVED']
+        || ((prevStatus in ['CLOSED', 'ARCHIVED']) && (nextStatus in ['ACTIVE', 'UNDER_REVIEW']));
+    }
+
+    function isAllowedMatterTransition(prevStatus, nextStatus) {
+      return (prevStatus == 'DRAFT' && nextStatus in ['INTAKE', 'UNDER_REVIEW', 'ACTIVE', 'ARCHIVED'])
+        || (prevStatus == 'INTAKE' && nextStatus in ['UNDER_REVIEW', 'ACTIVE', 'PENDING_CLIENT', 'ARCHIVED'])
+        || (prevStatus == 'UNDER_REVIEW' && nextStatus in ['ACTIVE', 'PENDING_CLIENT', 'SUSPENDED', 'CLOSED', 'ARCHIVED'])
+        || (prevStatus == 'ACTIVE' && nextStatus in ['PENDING_CLIENT', 'PENDING_COURT', 'SUSPENDED', 'APPEAL', 'CLOSED'])
+        || (prevStatus == 'PENDING_CLIENT' && nextStatus in ['ACTIVE', 'UNDER_REVIEW', 'SUSPENDED', 'CLOSED'])
+        || (prevStatus == 'PENDING_COURT' && nextStatus in ['ACTIVE', 'APPEAL', 'SUSPENDED', 'CLOSED'])
+        || (prevStatus == 'SUSPENDED' && nextStatus in ['ACTIVE', 'UNDER_REVIEW', 'CLOSED', 'ARCHIVED'])
+        || (prevStatus == 'APPEAL' && nextStatus in ['ACTIVE', 'PENDING_COURT', 'PENDING_CLIENT', 'SUSPENDED', 'CLOSED'])
+        || (prevStatus == 'CLOSED' && nextStatus in ['ARCHIVED', 'ACTIVE', 'UNDER_REVIEW'])
+        || (prevStatus == 'ARCHIVED' && nextStatus in ['UNDER_REVIEW', 'ACTIVE']);
+    }
+
+    // --- Validation Blueprints (Phase 2) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'workspacePreference', 'accountStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'workspacePreference', 'accountStatus', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120
+        && data.workspacePreference in ['LAWYER', 'CLIENT']
+        && data.accountStatus in ['ACTIVE', 'SUSPENDED'];
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'mobile', 'nationalId', 'updatedAt'])
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 254
+        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() == 11 && data.mobile.matches('^09[0-9]{9}$')))
+        && (!('nationalId' in data) || (data.nationalId is string && data.nationalId.size() == 10 && data.nationalId.matches('^[0-9]{10}$')));
+    }
+
+    function isValidUserSession(data, userId, sessionId) {
+      return data.keys().hasAll(['sessionId', 'uid', 'deviceLabel', 'status', 'createdAt', 'lastActiveAt'])
+        && data.keys().hasOnly(['sessionId', 'uid', 'deviceLabel', 'status', 'createdAt', 'lastActiveAt'])
+        && data.sessionId == sessionId
+        && data.uid == userId
+        && data.deviceLabel is string && data.deviceLabel.size() >= 2 && data.deviceLabel.size() <= 160
+        && data.status in ['ACTIVE', 'REVOKED'];
+    }
+
+    function isValidFirm(data, firmId) {
+      return data.keys().hasAll(['firmId', 'name', 'slug', 'firmType', 'currencyUnit', 'ownerUid', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['firmId', 'name', 'slug', 'firmType', 'currencyUnit', 'ownerUid', 'status', 'createdAt', 'updatedAt'])
+        && data.firmId == firmId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && isValidSlug(data.slug)
+        && data.firmType in ['LAW_FIRM', 'SOLO_PRACTICE', 'LEGAL_INSTITUTE']
+        && data.currencyUnit in ['IRR', 'IRT']
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.status in ['ACTIVE', 'SUSPENDED'];
+    }
+
+    function isValidFirmMembership(data, firmId, memberUid) {
+      return data.keys().hasAll(['uid', 'firmId', 'firmOwnerUid', 'memberDisplayName', 'memberEmail', 'roles', 'status', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'firmId', 'firmOwnerUid', 'memberDisplayName', 'memberEmail', 'roles', 'status', 'invitationId', 'joinedAt', 'updatedAt'])
+        && data.uid == memberUid
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.memberDisplayName is string && data.memberDisplayName.size() >= 2 && data.memberDisplayName.size() <= 120
+        && data.memberEmail is string && data.memberEmail.size() >= 5 && data.memberEmail.size() <= 254
+        && isValidRoleList(data.roles)
+        && data.status in ['ACTIVE', 'SUSPENDED']
+        && (!('invitationId' in data) || isValidId(data.invitationId));
+    }
+
+    function isValidUserFirmLink(data, userId, firmId) {
+      return data.keys().hasAll(['uid', 'firmId', 'firmName', 'roles', 'status', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'firmId', 'firmName', 'roles', 'status', 'joinedAt'])
+        && data.uid == userId
+        && data.firmId == firmId
+        && data.firmName is string && data.firmName.size() >= 2 && data.firmName.size() <= 160
+        && isValidRoleList(data.roles)
+        && data.status in ['ACTIVE', 'SUSPENDED'];
+    }
+
+    function isValidInvitation(data, invitationId) {
+      return data.keys().hasAll(['invitationId', 'firmId', 'firmName', 'firmOwnerUid', 'inviteeEmail', 'invitedByUid', 'roles', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['invitationId', 'firmId', 'firmName', 'firmOwnerUid', 'inviteeEmail', 'invitedByUid', 'roles', 'status', 'acceptedByUid', 'createdAt', 'updatedAt'])
+        && data.invitationId == invitationId
+        && isValidId(data.firmId)
+        && data.firmName is string && data.firmName.size() >= 2 && data.firmName.size() <= 160
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.inviteeEmail is string && data.inviteeEmail.size() >= 5 && data.inviteeEmail.size() <= 254
+        && data.invitedByUid is string && data.invitedByUid.size() >= 1 && data.invitedByUid.size() <= 128
+        && isValidRoleList(data.roles)
+        && data.status in ['PENDING', 'ACCEPTED', 'REVOKED']
+        && (!('acceptedByUid' in data) || (data.acceptedByUid is string && data.acceptedByUid.size() <= 128));
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['logId', 'actorUid', 'action', 'resourceType', 'resourceId', 'outcome', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['logId', 'firmId', 'firmOwnerUid', 'actorUid', 'action', 'resourceType', 'resourceId', 'outcome', 'summary', 'createdAt'])
+        && data.logId == logId
+        && data.actorUid == request.auth.uid
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.resourceType is string && data.resourceType.size() >= 2 && data.resourceType.size() <= 60
+        && data.resourceId is string && data.resourceId.size() >= 1 && data.resourceId.size() <= 128
+        && data.outcome in ['SUCCESS', 'DENIED', 'FAILURE']
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 240
+        && (!('firmId' in data) || isValidId(data.firmId))
+        && (!('firmOwnerUid' in data) || (data.firmOwnerUid is string && data.firmOwnerUid.size() <= 128));
+    }
+
+    // --- Validation Blueprints (Phase 3) ---
+    function isValidFirmPracticeConfig(data, firmId) {
+      return data.keys().hasAll([
+          'firmId', 'firmOwnerUid', 'specialties', 'startHour', 'endHour',
+          'workingDays', 'defaultConsultationFee', 'conflictMatchThreshold',
+          'onboardingCompleted', 'staffAccessUids', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'firmId', 'firmOwnerUid', 'specialties', 'startHour', 'endHour',
+          'workingDays', 'defaultConsultationFee', 'conflictMatchThreshold',
+          'onboardingCompleted', 'staffAccessUids', 'updatedAt'
+        ])
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.specialties is list && data.specialties.size() >= 1 && data.specialties.size() <= 25
+        && data.specialties[0] is string && data.specialties[0].size() >= 2 && data.specialties[0].size() <= 80
+        && data.startHour is string && data.startHour.size() == 5 && data.startHour.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.endHour is string && data.endHour.size() == 5 && data.endHour.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.workingDays is list && data.workingDays.size() >= 1 && data.workingDays.size() <= 7
+        && data.workingDays.hasOnly(['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI'])
+        && data.defaultConsultationFee is int && data.defaultConsultationFee >= 0 && data.defaultConsultationFee <= 1000000000000
+        && data.conflictMatchThreshold is int && data.conflictMatchThreshold >= 50 && data.conflictMatchThreshold <= 95
+        && data.onboardingCompleted is bool
+        && isValidStaffAccessList(data.staffAccessUids);
+    }
+
+    function isValidFirmDepartment(data, firmId, departmentId) {
+      return data.keys().hasAll([
+          'departmentId', 'firmId', 'firmOwnerUid', 'name', 'code', 'status',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'departmentId', 'firmId', 'firmOwnerUid', 'name', 'code', 'status',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.departmentId == departmentId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 24 && data.code.matches('^[A-Z0-9_\\-]+$')
+        && data.status in ['ACTIVE', 'ARCHIVED']
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidFirmHoliday(data, firmId, holidayId) {
+      return data.keys().hasAll([
+          'holidayId', 'firmId', 'firmOwnerUid', 'title', 'jalaliDate',
+          'gregorianDate', 'isRecurringAnnual', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'holidayId', 'firmId', 'firmOwnerUid', 'title', 'jalaliDate',
+          'gregorianDate', 'isRecurringAnnual', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.holidayId == holidayId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.jalaliDate is string && data.jalaliDate.size() == 10 && data.jalaliDate.matches('^1[34][0-9]{2}/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])$')
+        && data.gregorianDate is string && data.gregorianDate.size() == 10 && data.gregorianDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.isRecurringAnnual is bool
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidClientRecord(data, firmId, clientId) {
+      return data.keys().hasAll([
+          'clientId', 'firmId', 'firmOwnerUid', 'fullName', 'clientType', 'category',
+          'lifecycleStage', 'conflictCheckStatus',
+          'onboardingIdentityVerified', 'onboardingConflictCleared',
+          'onboardingContactConfirmed', 'onboardingEngagementSigned',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'clientId', 'firmId', 'firmOwnerUid', 'fullName', 'clientType',
+          'nationalId', 'mobile', 'email', 'organizationName', 'address',
+          'category', 'lifecycleStage', 'assignedLawyerUid', 'assignedLawyerName',
+          'internalNotes', 'followUpDateJalali', 'conflictCheckStatus',
+          'onboardingIdentityVerified', 'onboardingConflictCleared',
+          'onboardingContactConfirmed', 'onboardingEngagementSigned',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.clientId == clientId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
+        && data.clientType in ['NATURAL_PERSON', 'LEGAL_ENTITY']
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.lifecycleStage in [
+          'LEAD', 'INQUIRY_RECEIVED', 'INITIAL_REVIEW', 'CONFLICT_CHECK',
+          'CONSULTATION_PENDING', 'CONSULTATION_COMPLETED', 'ENGAGEMENT_PENDING',
+          'ACTIVE_CLIENT', 'INACTIVE_CLIENT', 'DECLINED', 'ARCHIVED'
+        ]
+        && data.conflictCheckStatus in ['NOT_RUN', 'PENDING_HUMAN_REVIEW', 'CLEARED', 'CONFIRMED_CONFLICT']
+        && data.onboardingIdentityVerified is bool
+        && data.onboardingConflictCleared is bool
+        && data.onboardingContactConfirmed is bool
+        && data.onboardingEngagementSigned is bool
+        && (!('nationalId' in data) || (data.nationalId is string && data.nationalId.size() <= 11))
+        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 11))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && (!('organizationName' in data) || (data.organizationName is string && data.organizationName.size() <= 140))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && (!('assignedLawyerUid' in data) || (data.assignedLawyerUid is string && data.assignedLawyerUid.size() <= 128))
+        && (!('assignedLawyerName' in data) || (data.assignedLawyerName is string && data.assignedLawyerName.size() <= 120))
+        && (!('internalNotes' in data) || (data.internalNotes is string && data.internalNotes.size() <= 1500))
+        && (!('followUpDateJalali' in data) || (data.followUpDateJalali is string && data.followUpDateJalali.size() <= 10))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidClientInquiry(data, firmId, inquiryId) {
+      return data.keys().hasAll([
+          'inquiryId', 'firmId', 'firmOwnerUid', 'applicantName', 'applicantMobile',
+          'subject', 'summary', 'status', 'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'inquiryId', 'firmId', 'firmOwnerUid', 'applicantName', 'applicantMobile',
+          'applicantEmail', 'applicantNationalId', 'subject', 'opposingPartyName',
+          'relatedOrgName', 'summary', 'status', 'assignedLawyerUid', 'assignedLawyerName',
+          'conflictCheckId', 'convertedClientId', 'staffAccessUids',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.inquiryId == inquiryId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 140
+        && data.applicantMobile is string && data.applicantMobile.size() == 11 && data.applicantMobile.matches('^09[0-9]{9}$')
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 180
+        && data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 1500
+        && data.status in ['NEW', 'CONFLICT_REVIEW', 'CONSULTATION_SCHEDULED', 'CONVERTED', 'DECLINED']
+        && (!('applicantEmail' in data) || (data.applicantEmail is string && data.applicantEmail.size() <= 254))
+        && (!('applicantNationalId' in data) || (data.applicantNationalId is string && data.applicantNationalId.size() <= 11))
+        && (!('opposingPartyName' in data) || (data.opposingPartyName is string && data.opposingPartyName.size() <= 140))
+        && (!('relatedOrgName' in data) || (data.relatedOrgName is string && data.relatedOrgName.size() <= 140))
+        && (!('assignedLawyerUid' in data) || (data.assignedLawyerUid is string && data.assignedLawyerUid.size() <= 128))
+        && (!('assignedLawyerName' in data) || (data.assignedLawyerName is string && data.assignedLawyerName.size() <= 120))
+        && (!('conflictCheckId' in data) || isValidId(data.conflictCheckId))
+        && (!('convertedClientId' in data) || isValidId(data.convertedClientId))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidOpposingParty(data, firmId, partyId) {
+      return data.keys().hasAll([
+          'partyId', 'firmId', 'firmOwnerUid', 'fullName', 'partyRole',
+          'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'partyId', 'firmId', 'firmOwnerUid', 'fullName', 'partyRole',
+          'nationalId', 'mobile', 'relatedCaseTitle', 'notes',
+          'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.partyId == partyId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
+        && data.partyRole in ['OPPOSING_PARTY', 'RELATED_PERSON', 'RELATED_ORGANIZATION']
+        && (!('nationalId' in data) || (data.nationalId is string && data.nationalId.size() <= 11))
+        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 11))
+        && (!('relatedCaseTitle' in data) || (data.relatedCaseTitle is string && data.relatedCaseTitle.size() <= 180))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidConflictCheck(data, firmId, checkId) {
+      return data.keys().hasAll([
+          'checkId', 'firmId', 'firmOwnerUid', 'subjectName', 'thresholdPercent',
+          'highestScore', 'matches', 'reviewStatus', 'staffAccessUids',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'checkId', 'firmId', 'firmOwnerUid', 'subjectName', 'subjectNationalId',
+          'subjectMobile', 'subjectEmail', 'opposingPartyName', 'relatedOrgName',
+          'linkedInquiryId', 'linkedClientId', 'thresholdPercent', 'highestScore',
+          'matches', 'reviewStatus', 'reviewNotes', 'reviewedByUid', 'reviewedByName',
+          'reviewedAt', 'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.checkId == checkId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.subjectName is string && data.subjectName.size() >= 2 && data.subjectName.size() <= 140
+        && data.thresholdPercent is int && data.thresholdPercent >= 50 && data.thresholdPercent <= 95
+        && data.highestScore is int && data.highestScore >= 0 && data.highestScore <= 100
+        && data.matches is list && data.matches.size() <= 20
+        && (data.matches.size() == 0 || data.matches[0] is map)
+        && data.reviewStatus in ['PENDING_HUMAN_REVIEW', 'CLEARED', 'CONFIRMED_CONFLICT']
+        && (!('subjectNationalId' in data) || (data.subjectNationalId is string && data.subjectNationalId.size() <= 11))
+        && (!('subjectMobile' in data) || (data.subjectMobile is string && data.subjectMobile.size() <= 11))
+        && (!('subjectEmail' in data) || (data.subjectEmail is string && data.subjectEmail.size() <= 254))
+        && (!('opposingPartyName' in data) || (data.opposingPartyName is string && data.opposingPartyName.size() <= 140))
+        && (!('relatedOrgName' in data) || (data.relatedOrgName is string && data.relatedOrgName.size() <= 140))
+        && (!('linkedInquiryId' in data) || isValidId(data.linkedInquiryId))
+        && (!('linkedClientId' in data) || isValidId(data.linkedClientId))
+        && (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 1000))
+        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128))
+        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 120))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidConsultation(data, firmId, consultationId) {
+      return data.keys().hasAll([
+          'consultationId', 'firmId', 'firmOwnerUid', 'clientName',
+          'consultationType', 'consultationStage', 'scheduledAtIso',
+          'durationMinutes', 'assignedLawyerUid', 'assignedLawyerName',
+          'status', 'feeAmount', 'currencyUnit', 'paymentStatus',
+          'postConsultationAction', 'staffAccessUids', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'consultationId', 'firmId', 'firmOwnerUid', 'inquiryId', 'clientId',
+          'clientName', 'consultationType', 'consultationStage', 'scheduledAtIso',
+          'durationMinutes', 'assignedLawyerUid', 'assignedLawyerName',
+          'status', 'feeAmount', 'currencyUnit', 'paymentStatus', 'notes',
+          'postConsultationAction', 'convertedClientId', 'staffAccessUids',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.consultationId == consultationId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 140
+        && data.consultationType in ['IN_PERSON', 'TELEPHONE', 'ONLINE']
+        && data.consultationStage in ['INITIAL', 'FOLLOW_UP']
+        && data.scheduledAtIso is string && data.scheduledAtIso.size() >= 10 && data.scheduledAtIso.size() <= 40
+        && data.durationMinutes is int && data.durationMinutes >= 15 && data.durationMinutes <= 240
+        && data.assignedLawyerUid is string && data.assignedLawyerUid.size() >= 1 && data.assignedLawyerUid.size() <= 128
+        && data.assignedLawyerName is string && data.assignedLawyerName.size() >= 2 && data.assignedLawyerName.size() <= 120
+        && data.status in ['SCHEDULED', 'COMPLETED', 'CANCELLED', 'NO_SHOW']
+        && data.feeAmount is int && data.feeAmount >= 0 && data.feeAmount <= 1000000000000
+        && data.currencyUnit in ['IRR', 'IRT']
+        && data.paymentStatus in ['UNPAID', 'PAID', 'WAIVED']
+        && data.postConsultationAction in ['NONE', 'CONVERTED_TO_CLIENT', 'MATTER_PREP_READY', 'DECLINED']
+        && (!('inquiryId' in data) || isValidId(data.inquiryId))
+        && (!('clientId' in data) || isValidId(data.clientId))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1500))
+        && (!('convertedClientId' in data) || isValidId(data.convertedClientId))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    // --- Validation Blueprints (Phase 4) ---
+    function isValidMatter(data, firmId, matterId) {
+      return data.keys().hasAll([
+          'matterId', 'firmId', 'firmOwnerUid', 'internalRef', 'isTemporary',
+          'title', 'category', 'status', 'priority', 'primaryClientName',
+          'leadLawyerUid', 'leadLawyerName', 'assignedLawyerUids', 'assignedLawyerNames',
+          'clientPortalVisible', 'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'matterId', 'firmId', 'firmOwnerUid', 'internalRef', 'isTemporary',
+          'title', 'category', 'status', 'priority', 'jurisdiction', 'departmentName',
+          'description', 'primaryClientId', 'primaryClientName', 'leadLawyerUid',
+          'leadLawyerName', 'assignedLawyerUids', 'assignedLawyerNames',
+          'lastTransitionReason', 'clientPortalVisible', 'linkedClientPortalUid',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.matterId == matterId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.internalRef is string && data.internalRef.size() >= 3 && data.internalRef.size() <= 40 && data.internalRef.matches('^[A-Z0-9_\\-]+$')
+        && data.isTemporary is bool
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.category in ['CIVIL', 'CRIMINAL', 'FAMILY', 'COMMERCIAL', 'ADMINISTRATIVE', 'EMPLOYMENT', 'PROPERTY', 'ENFORCEMENT', 'APPEAL', 'OTHER']
+        && data.status in ['DRAFT', 'INTAKE', 'UNDER_REVIEW', 'ACTIVE', 'PENDING_CLIENT', 'PENDING_COURT', 'SUSPENDED', 'APPEAL', 'CLOSED', 'ARCHIVED']
+        && data.priority in ['LOW', 'NORMAL', 'HIGH', 'URGENT']
+        && data.primaryClientName is string && data.primaryClientName.size() >= 2 && data.primaryClientName.size() <= 140
+        && data.leadLawyerUid is string && data.leadLawyerUid.size() >= 1 && data.leadLawyerUid.size() <= 128
+        && data.leadLawyerName is string && data.leadLawyerName.size() >= 2 && data.leadLawyerName.size() <= 120
+        && data.assignedLawyerUids is list && data.assignedLawyerUids.size() >= 1 && data.assignedLawyerUids.size() <= 15
+        && data.assignedLawyerUids[0] is string && data.assignedLawyerUids[0].size() >= 1
+        && data.assignedLawyerNames is list && data.assignedLawyerNames.size() == data.assignedLawyerUids.size()
+        && data.clientPortalVisible is bool
+        && (!('jurisdiction' in data) || (data.jurisdiction is string && data.jurisdiction.size() <= 120))
+        && (!('departmentName' in data) || (data.departmentName is string && data.departmentName.size() <= 100))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1500))
+        && (!('primaryClientId' in data) || isValidId(data.primaryClientId))
+        && (!('lastTransitionReason' in data) || (data.lastTransitionReason is string && data.lastTransitionReason.size() <= 400))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidMatterProceeding(data, firmId, matterId, proceedingId) {
+      return data.keys().hasAll([
+          'proceedingId', 'matterId', 'firmId', 'firmOwnerUid', 'stage',
+          'title', 'courtName', 'status', 'clientVisible',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'proceedingId', 'matterId', 'firmId', 'firmOwnerUid', 'stage',
+          'title', 'courtName', 'branchName', 'city', 'status', 'clientVisible',
+          'linkedClientPortalUid', 'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.proceedingId == proceedingId
+        && data.matterId == matterId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.stage in ['PRE_LITIGATION', 'PROSECUTION', 'FIRST_INSTANCE', 'APPEAL_STAGE', 'SUPREME_COURT', 'ENFORCEMENT_STAGE', 'ARBITRATION', 'ADMINISTRATIVE_REVIEW']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.courtName is string && data.courtName.size() >= 2 && data.courtName.size() <= 140
+        && data.status in ['OPEN', 'STAYED', 'DECIDED', 'CLOSED']
+        && data.clientVisible is bool
+        && (!('branchName' in data) || (data.branchName is string && data.branchName.size() <= 100))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidCaseReference(data, firmId, matterId, referenceId) {
+      return data.keys().hasAll([
+          'referenceId', 'matterId', 'proceedingId', 'firmId', 'firmOwnerUid',
+          'officialCaseNumber', 'courtName', 'isPrimary', 'clientVisible',
+          'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceId', 'matterId', 'proceedingId', 'firmId', 'firmOwnerUid',
+          'officialCaseNumber', 'courtArchiveNumber', 'cmsTrackingCode',
+          'courtName', 'branchName', 'isPrimary', 'clientVisible',
+          'linkedClientPortalUid', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.referenceId == referenceId
+        && data.matterId == matterId
+        && isValidId(data.proceedingId)
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.officialCaseNumber is string && data.officialCaseNumber.size() >= 4 && data.officialCaseNumber.size() <= 60
+        && data.courtName is string && data.courtName.size() >= 2 && data.courtName.size() <= 140
+        && data.isPrimary is bool
+        && data.clientVisible is bool
+        && (!('courtArchiveNumber' in data) || (data.courtArchiveNumber is string && data.courtArchiveNumber.size() <= 40))
+        && (!('cmsTrackingCode' in data) || (data.cmsTrackingCode is string && data.cmsTrackingCode.size() <= 40))
+        && (!('branchName' in data) || (data.branchName is string && data.branchName.size() <= 100))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidMatterParty(data, firmId, matterId, partyId) {
+      return data.keys().hasAll([
+          'partyId', 'matterId', 'firmId', 'firmOwnerUid', 'fullName',
+          'partyRole', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'partyId', 'matterId', 'firmId', 'firmOwnerUid', 'fullName',
+          'partyRole', 'nationalId', 'clientId', 'notes',
+          'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.partyId == partyId
+        && data.matterId == matterId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
+        && data.partyRole in ['CLIENT_PLAINTIFF', 'CLIENT_DEFENDANT', 'OPPOSING_PARTY', 'THIRD_PARTY', 'WITNESS', 'RELATED_ORGANIZATION']
+        && (!('nationalId' in data) || (data.nationalId is string && data.nationalId.size() <= 11))
+        && (!('clientId' in data) || isValidId(data.clientId))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidMatterEvent(data, firmId, matterId, eventId) {
+      return data.keys().hasAll([
+          'eventId', 'matterId', 'firmId', 'firmOwnerUid', 'eventType',
+          'title', 'description', 'occurredDateJalali', 'clientVisible',
+          'actorUid', 'actorName', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'matterId', 'firmId', 'firmOwnerUid', 'eventType',
+          'title', 'description', 'fromStatus', 'toStatus', 'reason',
+          'occurredDateJalali', 'clientVisible', 'linkedClientPortalUid',
+          'actorUid', 'actorName', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.eventId == eventId
+        && data.matterId == matterId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.eventType in ['STATUS_CHANGE', 'MATTER_CREATED', 'MATTER_PROMOTED_FORMAL', 'PROCEEDING_ADDED', 'CASE_REFERENCE_ADDED', 'FILING_SUBMITTED', 'HEARING_RESULT', 'LAWYER_ASSIGNED', 'CLIENT_UPDATE']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 1200
+        && data.occurredDateJalali is string && data.occurredDateJalali.size() == 10 && data.occurredDateJalali.matches('^1[34][0-9]{2}/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])$')
+        && data.clientVisible is bool
+        && (data.actorUid == request.auth.uid || isAdminRoleOnly(firmId))
+        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120
+        && (!('fromStatus' in data) || (data.fromStatus is string && data.fromStatus.size() <= 40))
+        && (!('toStatus' in data) || (data.toStatus is string && data.toStatus.size() <= 40))
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 400))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidMatterInternalNote(data, firmId, matterId, noteId) {
+      return data.keys().hasAll([
+          'noteId', 'matterId', 'firmId', 'firmOwnerUid', 'visibility',
+          'title', 'content', 'isPinned', 'authorUid', 'authorName',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'noteId', 'matterId', 'firmId', 'firmOwnerUid', 'visibility',
+          'title', 'content', 'isPinned', 'authorUid', 'authorName',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.noteId == noteId
+        && data.matterId == matterId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.visibility == 'INTERNAL_STAFF_ONLY'
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 3 && data.content.size() <= 3000
+        && data.isPinned is bool
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    // --- Validation Blueprints (Phase 5) ---
+    function isValidMatterTask(data, firmId, taskId) {
+      return data.keys().hasAll([
+          'taskId', 'firmId', 'firmOwnerUid', 'title', 'priority', 'status',
+          'recurrence', 'dueDateGregorian', 'dueDateJalali', 'assigneeUid',
+          'assigneeName', 'overdueEscalated', 'staffAccessUids',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'taskId', 'firmId', 'firmOwnerUid', 'matterId', 'matterInternalRef',
+          'matterTitle', 'title', 'description', 'priority', 'status', 'recurrence',
+          'dueDateGregorian', 'dueDateJalali', 'dueTime', 'assigneeUid',
+          'assigneeName', 'overdueEscalated', 'completedAtIso',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.taskId == taskId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.priority in ['LOW', 'NORMAL', 'HIGH', 'URGENT']
+        && data.status in ['TODO', 'IN_PROGRESS', 'WAITING', 'DONE', 'CANCELLED']
+        && data.recurrence in ['NONE', 'WEEKLY', 'BIWEEKLY', 'MONTHLY']
+        && data.dueDateGregorian is string && data.dueDateGregorian.size() == 10 && data.dueDateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.dueDateJalali is string && data.dueDateJalali.size() == 10 && data.dueDateJalali.matches('^1[34][0-9]{2}/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])$')
+        && data.assigneeUid is string && data.assigneeUid.size() >= 1 && data.assigneeUid.size() <= 128
+        && data.assigneeName is string && data.assigneeName.size() >= 2 && data.assigneeName.size() <= 120
+        && data.overdueEscalated is bool
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1200))
+        && (!('dueTime' in data) || (data.dueTime is string && data.dueTime.size() == 5 && data.dueTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (!('completedAtIso' in data) || (data.completedAtIso is string && data.completedAtIso.size() <= 40))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidLegalDeadline(data, firmId, deadlineId) {
+      return data.keys().hasAll([
+          'deadlineId', 'firmId', 'firmOwnerUid', 'matterId', 'matterInternalRef',
+          'matterTitle', 'sourceType', 'title', 'baseDateGregorian', 'baseDateJalali',
+          'statutoryDays', 'holidayAdjusted', 'dueDateGregorian', 'dueDateJalali',
+          'isVerified', 'status', 'clientVisible', 'staffAccessUids',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'deadlineId', 'firmId', 'firmOwnerUid', 'matterId', 'matterInternalRef',
+          'matterTitle', 'sourceType', 'title', 'notes', 'baseDateGregorian',
+          'baseDateJalali', 'statutoryDays', 'ruleDescription', 'holidayAdjusted',
+          'adjustedHolidaysNote', 'dueDateGregorian', 'dueDateJalali',
+          'isVerified', 'verifiedByUid', 'verifiedByName', 'verifiedAt',
+          'status', 'clientVisible', 'linkedClientPortalUid',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.deadlineId == deadlineId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isValidId(data.matterId)
+        && data.matterInternalRef is string && data.matterInternalRef.size() >= 3 && data.matterInternalRef.size() <= 40
+        && data.matterTitle is string && data.matterTitle.size() >= 3 && data.matterTitle.size() <= 180
+        && data.sourceType in ['MANUAL', 'CALCULATED', 'COURT_SPECIFIED', 'INTERNAL_REMINDER']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.baseDateGregorian is string && data.baseDateGregorian.size() == 10 && data.baseDateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.baseDateJalali is string && data.baseDateJalali.size() == 10 && data.baseDateJalali.matches('^1[34][0-9]{2}/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])$')
+        && data.statutoryDays is int && data.statutoryDays >= 0 && data.statutoryDays <= 3650
+        && data.holidayAdjusted is bool
+        && data.dueDateGregorian is string && data.dueDateGregorian.size() == 10 && data.dueDateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.dueDateJalali is string && data.dueDateJalali.size() == 10 && data.dueDateJalali.matches('^1[34][0-9]{2}/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])$')
+        && data.isVerified is bool
+        && data.status in ['OPEN', 'MET', 'MISSED', 'CANCELLED']
+        && data.clientVisible is bool
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1200))
+        && (!('ruleDescription' in data) || (data.ruleDescription is string && data.ruleDescription.size() <= 240))
+        && (!('adjustedHolidaysNote' in data) || (data.adjustedHolidaysNote is string && data.adjustedHolidaysNote.size() <= 300))
+        && (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128))
+        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 120))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidCalendarEvent(data, firmId, eventId) {
+      return data.keys().hasAll([
+          'eventId', 'firmId', 'firmOwnerUid', 'eventKind', 'title',
+          'dateGregorian', 'dateJalali', 'startTime', 'endTime',
+          'assignedLawyerUid', 'assignedLawyerName', 'status',
+          'clientVisible', 'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'firmId', 'firmOwnerUid', 'matterId', 'matterInternalRef',
+          'matterTitle', 'eventKind', 'title', 'location', 'notes',
+          'dateGregorian', 'dateJalali', 'startTime', 'endTime',
+          'assignedLawyerUid', 'assignedLawyerName', 'status', 'clientVisible',
+          'linkedClientPortalUid', 'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.eventId == eventId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.eventKind in ['COURT_HEARING', 'CLIENT_MEETING', 'INTERNAL_SESSION', 'FILING_APPOINTMENT', 'LAWYER_BLOCK']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.dateGregorian is string && data.dateGregorian.size() == 10 && data.dateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.dateJalali is string && data.dateJalali.size() == 10 && data.dateJalali.matches('^1[34][0-9]{2}/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])$')
+        && data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.endTime is string && data.endTime.size() == 5 && data.endTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.endTime > data.startTime
+        && data.assignedLawyerUid is string && data.assignedLawyerUid.size() >= 1 && data.assignedLawyerUid.size() <= 128
+        && data.assignedLawyerName is string && data.assignedLawyerName.size() >= 2 && data.assignedLawyerName.size() <= 120
+        && data.status in ['SCHEDULED', 'COMPLETED', 'CANCELLED', 'RESCHEDULED']
+        && data.clientVisible is bool
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 160))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1200))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    // --- Validation Blueprints (Phase 6) ---
+    function isAllowedDocumentMime(mime) {
+      return mime in ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'];
+    }
+
+    function isValidFirmDocument(data, firmId, docId) {
+      return data.keys().hasAll([
+          'docId', 'firmId', 'firmOwnerUid', 'title', 'category', 'confidentiality',
+          'clientVisible', 'currentVersionNumber', 'ocrStatus',
+          'isPortalUploadRequest', 'portalRequestStatus', 'staffAccessUids',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docId', 'firmId', 'firmOwnerUid', 'matterId', 'matterInternalRef',
+          'matterTitle', 'title', 'description', 'category', 'confidentiality',
+          'clientVisible', 'linkedClientPortalUid', 'currentVersionNumber',
+          'currentVersionId', 'latestFileName', 'latestMimeType', 'latestSizeBytes',
+          'latestSha256', 'ocrStatus', 'ocrSummary', 'extractedTextPreview',
+          'isPortalUploadRequest', 'portalRequestStatus', 'staffAccessUids',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.docId == docId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.category in ['PLEADING', 'COURT_ORDER', 'CONTRACT', 'EVIDENCE', 'IDENTITY_KYC', 'POWER_OF_ATTORNEY', 'INVOICE_RECEIPT', 'CLIENT_UPLOAD', 'OTHER']
+        && data.confidentiality in ['INTERNAL_ONLY', 'LAWYER_ONLY', 'CLIENT_PORTAL']
+        && data.clientVisible is bool
+        && (data.clientVisible == false || data.confidentiality == 'CLIENT_PORTAL')
+        && data.currentVersionNumber is int && data.currentVersionNumber >= 0 && data.currentVersionNumber <= 500
+        && data.ocrStatus in ['NOT_STARTED', 'PROCESSING', 'COMPLETED', 'FAILED']
+        && data.isPortalUploadRequest is bool
+        && data.portalRequestStatus in ['NONE', 'REQUESTED', 'UPLOADED', 'REVIEWED']
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && (!('currentVersionId' in data) || isValidId(data.currentVersionId))
+        && (!('latestFileName' in data) || (data.latestFileName is string && data.latestFileName.size() >= 1 && data.latestFileName.size() <= 180))
+        && (!('latestMimeType' in data) || isAllowedDocumentMime(data.latestMimeType))
+        && (!('latestSizeBytes' in data) || (data.latestSizeBytes is int && data.latestSizeBytes >= 0 && data.latestSizeBytes <= 5242880))
+        && (!('latestSha256' in data) || (data.latestSha256 is string && data.latestSha256.size() == 64))
+        && (!('ocrSummary' in data) || (data.ocrSummary is string && data.ocrSummary.size() <= 1200))
+        && (!('extractedTextPreview' in data) || (data.extractedTextPreview is string && data.extractedTextPreview.size() <= 2000))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+    }
+
+    function isValidDocumentVersion(data, firmId, docId, versionId) {
+      return data.keys().hasAll([
+          'versionId', 'docId', 'firmId', 'firmOwnerUid', 'versionNumber',
+          'fileName', 'mimeType', 'sizeBytes', 'sha256', 'totalChunks',
+          'clientVisible', 'staffAccessUids', 'uploadedByUid', 'uploadedByName',
+          'createdByUid', 'uploadedAt'
+        ])
+        && data.keys().hasOnly([
+          'versionId', 'docId', 'firmId', 'firmOwnerUid', 'versionNumber',
+          'fileName', 'mimeType', 'sizeBytes', 'sha256', 'totalChunks',
+          'clientVisible', 'linkedClientPortalUid', 'staffAccessUids',
+          'uploadedByUid', 'uploadedByName', 'createdByUid', 'uploadedAt'
+        ])
+        && data.versionId == versionId
+        && data.docId == docId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 500
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && isAllowedDocumentMime(data.mimeType)
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 5242880
+        && data.sha256 is string && data.sha256.size() == 64
+        && data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 30
+        && data.clientVisible is bool
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.uploadedByUid is string && data.uploadedByUid.size() >= 1 && data.uploadedByUid.size() <= 128
+        && data.uploadedByName is string && data.uploadedByName.size() >= 2 && data.uploadedByName.size() <= 120
+        && data.createdByUid == data.uploadedByUid;
+    }
+
+    function isValidDocumentChunk(data, firmId, docId, versionId, chunkId) {
+      return data.keys().hasAll([
+          'chunkId', 'versionId', 'docId', 'firmId', 'firmOwnerUid',
+          'chunkIndex', 'totalChunks', 'dataBase64', 'clientVisible',
+          'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'chunkId', 'versionId', 'docId', 'firmId', 'firmOwnerUid',
+          'chunkIndex', 'totalChunks', 'dataBase64', 'clientVisible',
+          'linkedClientPortalUid', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.chunkId == chunkId
+        && data.versionId == versionId
+        && data.docId == docId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex < data.totalChunks
+        && data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 30
+        && data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 460000
+        && data.clientVisible is bool
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidDocumentOcrRecord(data, firmId, docId, ocrId) {
+      return data.keys().hasAll([
+          'ocrId', 'docId', 'versionId', 'versionNumber', 'firmId', 'firmOwnerUid',
+          'modelName', 'confidenceLevel', 'summaryFa', 'extractedText',
+          'detectedDates', 'detectedParties', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ocrId', 'docId', 'versionId', 'versionNumber', 'firmId', 'firmOwnerUid',
+          'modelName', 'confidenceLevel', 'summaryFa', 'extractedText',
+          'detectedDates', 'detectedParties', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.ocrId == ocrId
+        && data.docId == docId
+        && isValidId(data.versionId)
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 500
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 80
+        && data.confidenceLevel in ['HIGH', 'MEDIUM', 'LOW']
+        && data.summaryFa is string && data.summaryFa.size() <= 1200
+        && data.extractedText is string && data.extractedText.size() >= 1 && data.extractedText.size() <= 300000
+        && data.detectedDates is list && data.detectedDates.size() <= 50
+        && data.detectedParties is list && data.detectedParties.size() <= 50
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    // --- Validation Blueprints (Phase 7) ---
+    function isValidMessageThread(data, firmId, threadId) {
+      return data.keys().hasAll([
+          'threadId', 'firmId', 'firmOwnerUid', 'channelType', 'clientVisible',
+          'subject', 'status', 'lastMessagePreview', 'lastSenderName',
+          'messageCount', 'staffAccessUids', 'createdByUid', 'createdByName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'threadId', 'firmId', 'firmOwnerUid', 'matterId', 'matterInternalRef',
+          'matterTitle', 'channelType', 'clientVisible', 'linkedClientPortalUid',
+          'subject', 'status', 'lastMessagePreview', 'lastSenderName',
+          'messageCount', 'staffAccessUids', 'createdByUid', 'createdByName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.threadId == threadId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.channelType in ['INTERNAL_STAFF', 'CLIENT_PORTAL']
+        && data.clientVisible is bool
+        && (
+          (data.channelType == 'CLIENT_PORTAL' && data.clientVisible == true && 'linkedClientPortalUid' in data && data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() >= 1 && data.linkedClientPortalUid.size() <= 128)
+          || (data.channelType == 'INTERNAL_STAFF' && data.clientVisible == false && !('linkedClientPortalUid' in data))
+        )
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 180
+        && data.status in ['OPEN', 'WAITING_CLIENT', 'CLOSED']
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 240
+        && data.lastSenderName is string && data.lastSenderName.size() >= 2 && data.lastSenderName.size() <= 120
+        && data.messageCount is int && data.messageCount >= 1 && data.messageCount <= 5000
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+    }
+
+    function isValidThreadMessage(data, firmId, threadId, messageId) {
+      return data.keys().hasAll([
+          'messageId', 'threadId', 'firmId', 'firmOwnerUid', 'channelType',
+          'clientVisible', 'senderUid', 'senderName', 'senderRoleType', 'body',
+          'readByUids', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'messageId', 'threadId', 'firmId', 'firmOwnerUid', 'channelType',
+          'clientVisible', 'linkedClientPortalUid', 'senderUid', 'senderName',
+          'senderRoleType', 'body', 'attachedDocId', 'attachedDocTitle',
+          'readByUids', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.messageId == messageId
+        && data.threadId == threadId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.channelType in ['INTERNAL_STAFF', 'CLIENT_PORTAL']
+        && data.clientVisible is bool
+        && (
+          (data.channelType == 'CLIENT_PORTAL' && data.clientVisible == true && 'linkedClientPortalUid' in data && data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() >= 1 && data.linkedClientPortalUid.size() <= 128)
+          || (data.channelType == 'INTERNAL_STAFF' && data.clientVisible == false && !('linkedClientPortalUid' in data))
+        )
+        && data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128
+        && data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 120
+        && data.senderRoleType in ['STAFF', 'CLIENT']
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 4000
+        && (!('attachedDocId' in data) || isValidId(data.attachedDocId))
+        && (!('attachedDocTitle' in data) || (data.attachedDocTitle is string && data.attachedDocTitle.size() <= 180))
+        && data.readByUids is list && data.readByUids.size() >= 1 && data.readByUids.size() <= 100
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid == data.senderUid;
+    }
+
+    function isValidFirmNotification(data, firmId, notificationId) {
+      return data.keys().hasAll([
+          'notificationId', 'firmId', 'firmOwnerUid', 'recipientUid', 'category',
+          'title', 'body', 'targetSection', 'isRead', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'notificationId', 'firmId', 'firmOwnerUid', 'recipientUid', 'category',
+          'title', 'body', 'targetSection', 'matterId', 'threadId',
+          'isRead', 'readAt', 'createdByUid', 'createdAt'
+        ])
+        && data.notificationId == notificationId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128
+        && data.category in ['NEW_MESSAGE', 'PORTAL_DOC_REQUEST', 'DEADLINE_ALERT', 'MEETING_SCHEDULED', 'MATTER_UPDATE', 'SYSTEM_ALERT']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 180
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 600
+        && data.targetSection is string && data.targetSection.size() >= 2 && data.targetSection.size() <= 60
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('threadId' in data) || isValidId(data.threadId))
+        && data.isRead is bool
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidNotificationPref(data, firmId, prefUid) {
+      return data.keys().hasAll([
+          'prefUid', 'firmId', 'firmOwnerUid', 'inAppEnabled',
+          'emailDigestEnabled', 'smsCriticalAlertsEnabled', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'prefUid', 'firmId', 'firmOwnerUid', 'inAppEnabled',
+          'emailDigestEnabled', 'smsCriticalAlertsEnabled', 'updatedAt'
+        ])
+        && data.prefUid == prefUid
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.inAppEnabled is bool
+        && data.emailDigestEnabled is bool
+        && data.smsCriticalAlertsEnabled is bool;
+    }
+
+    // --- Validation Blueprints (Phase 8) ---
+    function isValidInvoice(data, firmId, invoiceId) {
+      return data.keys().hasAll([
+          'invoiceId', 'firmId', 'firmOwnerUid', 'invoiceNumber', 'title',
+          'invoiceType', 'status', 'currencyUnit', 'subtotalAmount',
+          'discountAmount', 'taxAmount', 'totalAmount', 'paidAmount',
+          'refundedAmount', 'lineItems', 'clientName', 'clientVisible',
+          'issuedDateJalali', 'dueDateGregorian', 'dueDateJalali',
+          'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'invoiceId', 'firmId', 'firmOwnerUid', 'invoiceNumber', 'title',
+          'invoiceType', 'status', 'currencyUnit', 'subtotalAmount',
+          'discountAmount', 'taxAmount', 'totalAmount', 'paidAmount',
+          'refundedAmount', 'lineItems', 'matterId', 'matterInternalRef',
+          'matterTitle', 'consultationId', 'clientId', 'clientName',
+          'linkedClientPortalUid', 'clientVisible', 'issuedDateJalali',
+          'dueDateGregorian', 'dueDateJalali', 'notes', 'lastPaymentId',
+          'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.invoiceId == invoiceId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 40
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.invoiceType in ['CONSULTATION_FEE', 'RETAINER', 'LEGAL_FEES', 'INSTALLMENT_PLAN', 'CASE_EXPENSE']
+        && data.status in ['DRAFT', 'ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'VOID', 'REFUNDED']
+        && data.currencyUnit in ['IRR', 'IRT']
+        && data.subtotalAmount is int && data.subtotalAmount >= 1 && data.subtotalAmount <= 1000000000000
+        && data.discountAmount is int && data.discountAmount >= 0 && data.discountAmount < data.subtotalAmount
+        && data.taxAmount is int && data.taxAmount >= 0 && data.taxAmount <= 1000000000000
+        && data.totalAmount is int
+        && data.totalAmount == (data.subtotalAmount - data.discountAmount + data.taxAmount)
+        && data.totalAmount >= 1 && data.totalAmount <= 1000000000000
+        && data.paidAmount is int && data.paidAmount >= 0 && data.paidAmount <= data.totalAmount
+        && data.refundedAmount is int && data.refundedAmount >= 0 && data.refundedAmount <= data.paidAmount
+        && data.lineItems is list && data.lineItems.size() >= 1 && data.lineItems.size() <= 20
+        && data.lineItems[0] is map
+        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 140
+        && data.clientVisible is bool
+        && data.issuedDateJalali is string && data.issuedDateJalali.size() == 10 && data.issuedDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
+        && data.dueDateGregorian is string && data.dueDateGregorian.size() == 10 && data.dueDateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.dueDateJalali is string && data.dueDateJalali.size() == 10 && data.dueDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && (!('consultationId' in data) || isValidId(data.consultationId))
+        && (!('clientId' in data) || isValidId(data.clientId))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() >= 1 && data.linkedClientPortalUid.size() <= 128))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('lastPaymentId' in data) || isValidId(data.lastPaymentId))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+    }
+
+    function isValidInvoiceInstallment(data, firmId, installmentId) {
+      return data.keys().hasAll([
+          'installmentId', 'firmId', 'firmOwnerUid', 'invoiceId', 'invoiceNumber',
+          'installmentNumber', 'title', 'amount', 'paidAmount', 'currencyUnit',
+          'dueDateGregorian', 'dueDateJalali', 'status', 'clientVisible',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'installmentId', 'firmId', 'firmOwnerUid', 'invoiceId', 'invoiceNumber',
+          'installmentNumber', 'title', 'amount', 'paidAmount', 'currencyUnit',
+          'dueDateGregorian', 'dueDateJalali', 'status', 'matterId',
+          'linkedClientPortalUid', 'clientVisible', 'paidAtIso', 'lastPaymentId',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.installmentId == installmentId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isValidId(data.invoiceId)
+        && data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 40
+        && data.installmentNumber is int && data.installmentNumber >= 1 && data.installmentNumber <= 24
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000000
+        && data.paidAmount is int && data.paidAmount >= 0 && data.paidAmount <= data.amount
+        && data.currencyUnit in ['IRR', 'IRT']
+        && data.dueDateGregorian is string && data.dueDateGregorian.size() == 10 && data.dueDateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.dueDateJalali is string && data.dueDateJalali.size() == 10 && data.dueDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
+        && data.status in ['PENDING', 'PAID', 'OVERDUE', 'WAIVED']
+        && data.clientVisible is bool
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() >= 1 && data.linkedClientPortalUid.size() <= 128))
+        && (!('paidAtIso' in data) || (data.paidAtIso is string && data.paidAtIso.size() <= 40))
+        && (!('lastPaymentId' in data) || isValidId(data.lastPaymentId))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidPaymentRecord(data, firmId, paymentId) {
+      return data.keys().hasAll([
+          'paymentId', 'firmId', 'firmOwnerUid', 'invoiceId', 'invoiceNumber',
+          'entryKind', 'paymentMethod', 'gatewayMode', 'gatewayName', 'status',
+          'amount', 'currencyUnit', 'clientName', 'clientVisible', 'trackingRef',
+          'paidDateJalali', 'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'paymentId', 'firmId', 'firmOwnerUid', 'invoiceId', 'invoiceNumber',
+          'installmentId', 'matterId', 'entryKind', 'paymentMethod', 'gatewayMode',
+          'gatewayName', 'status', 'amount', 'currencyUnit', 'clientName',
+          'linkedClientPortalUid', 'clientVisible', 'trackingRef', 'paidDateJalali',
+          'notes', 'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt'
+        ])
+        && data.paymentId == paymentId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isValidId(data.invoiceId)
+        && data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 40
+        && (!('installmentId' in data) || isValidId(data.installmentId))
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && data.entryKind in ['PAYMENT', 'REFUND']
+        && data.paymentMethod in ['SANDBOX_GATEWAY', 'BANK_TRANSFER', 'CARD_POS', 'CASH']
+        && data.gatewayMode in ['SANDBOX', 'MANUAL']
+        && data.gatewayName is string && data.gatewayName.size() >= 2 && data.gatewayName.size() <= 120
+        && data.status in ['VERIFIED', 'REFUNDED', 'FAILED']
+        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000000
+        && data.currencyUnit in ['IRR', 'IRT']
+        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 140
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() >= 1 && data.linkedClientPortalUid.size() <= 128))
+        && data.clientVisible is bool
+        && data.trackingRef is string && data.trackingRef.size() >= 3 && data.trackingRef.size() <= 80
+        && data.paidDateJalali is string && data.paidDateJalali.size() == 10 && data.paidDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+    }
+
+    function isValidCaseExpense(data, firmId, expenseId) {
+      return data.keys().hasAll([
+          'expenseId', 'firmId', 'firmOwnerUid', 'title', 'category', 'amount',
+          'currencyUnit', 'isBillableToClient', 'expenseDateGregorian',
+          'expenseDateJalali', 'status', 'staffAccessUids', 'createdByUid',
+          'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'expenseId', 'firmId', 'firmOwnerUid', 'matterId', 'matterInternalRef',
+          'matterTitle', 'title', 'category', 'amount', 'currencyUnit',
+          'isBillableToClient', 'billedInvoiceId', 'expenseDateGregorian',
+          'expenseDateJalali', 'status', 'notes', 'staffAccessUids',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.expenseId == expenseId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.category in ['COURT_FEE', 'EXPERT_FEE', 'TRANSLATION', 'TRAVEL', 'ADMINISTRATIVE', 'OTHER']
+        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000000
+        && data.currencyUnit in ['IRR', 'IRT']
+        && data.isBillableToClient is bool
+        && (!('billedInvoiceId' in data) || isValidId(data.billedInvoiceId))
+        && data.expenseDateGregorian is string && data.expenseDateGregorian.size() == 10 && data.expenseDateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.expenseDateJalali is string && data.expenseDateJalali.size() == 10 && data.expenseDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
+        && data.status in ['RECORDED', 'BILLED', 'REIMBURSED', 'VOID']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+    }
+
+    function isValidLedgerEntry(data, firmId, entryId) {
+      return data.keys().hasAll([
+          'entryId', 'firmId', 'firmOwnerUid', 'entryType', 'direction', 'amount',
+          'currencyUnit', 'clientVisible', 'gatewayMode', 'occurredDateJalali',
+          'summary', 'actorUid', 'actorName', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'entryId', 'firmId', 'firmOwnerUid', 'entryType', 'direction', 'amount',
+          'currencyUnit', 'invoiceId', 'paymentId', 'expenseId', 'matterId',
+          'matterInternalRef', 'clientName', 'linkedClientPortalUid',
+          'clientVisible', 'gatewayMode', 'occurredDateJalali', 'summary',
+          'actorUid', 'actorName', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.entryId == entryId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.entryType in ['INVOICE_ISSUED', 'PAYMENT_RECEIVED', 'REFUND_ISSUED', 'EXPENSE_RECORDED', 'INVOICE_VOIDED']
+        && data.direction in ['DEBIT', 'CREDIT']
+        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000000
+        && data.currencyUnit in ['IRR', 'IRT']
+        && (!('invoiceId' in data) || isValidId(data.invoiceId))
+        && (!('paymentId' in data) || isValidId(data.paymentId))
+        && (!('expenseId' in data) || isValidId(data.expenseId))
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 140))
+        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() >= 1 && data.linkedClientPortalUid.size() <= 128))
+        && data.clientVisible is bool
+        && data.gatewayMode in ['SANDBOX', 'MANUAL', 'NONE']
+        && data.occurredDateJalali is string && data.occurredDateJalali.size() == 10 && data.occurredDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
+        && data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 240
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    // --- Validation Blueprints (Phase 9: AI Governance, Assistant & Audit) ---
+    function isValidAiGovernancePolicy(data, firmId, policyId) {
+      return data.keys().hasAll([
+          'policyId', 'firmId', 'firmOwnerUid', 'aiEnabled', 'requireMatterConsent',
+          'requireLawyerApproval', 'allowPrivateFirmContext', 'allowOfficialLegalSources',
+          'allowInternetSources', 'retentionPolicy', 'consentNoticeFa',
+          'updatedByUid', 'staffAccessUids', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'policyId', 'firmId', 'firmOwnerUid', 'aiEnabled', 'requireMatterConsent',
+          'requireLawyerApproval', 'allowPrivateFirmContext', 'allowOfficialLegalSources',
+          'allowInternetSources', 'retentionPolicy', 'consentNoticeFa',
+          'updatedByUid', 'staffAccessUids', 'updatedAt'
+        ])
+        && policyId == 'default'
+        && data.policyId == policyId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.aiEnabled is bool
+        && data.requireMatterConsent is bool
+        && data.requireLawyerApproval == true
+        && data.allowPrivateFirmContext is bool
+        && data.allowOfficialLegalSources is bool
+        && data.allowInternetSources is bool
+        && (data.allowPrivateFirmContext || data.allowOfficialLegalSources || data.allowInternetSources)
+        && data.retentionPolicy in ['ZERO_DATA_RETENTION', 'FIRM_AUDIT_ONLY', 'STANDARD_90_DAYS']
+        && data.consentNoticeFa is string && data.consentNoticeFa.size() >= 10 && data.consentNoticeFa.size() <= 400
+        && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
+        && isValidStaffAccessList(data.staffAccessUids);
+    }
+
+    function isValidAiAssistantSession(data, firmId, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'firmId', 'firmOwnerUid', 'title', 'taskMode', 'enabledSources',
+          'consentAcknowledged', 'messageCount', 'staffAccessUids',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'firmId', 'firmOwnerUid', 'title', 'taskMode', 'matterId',
+          'matterInternalRef', 'matterTitle', 'enabledSources', 'consentAcknowledged',
+          'lastModelName', 'messageCount', 'staffAccessUids',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.sessionId == sessionId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.taskMode in ['LEGAL_QNA', 'MATTER_SUMMARY', 'DOCUMENT_ANALYSIS', 'DRAFT_OUTLINE']
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && data.enabledSources is list
+        && data.enabledSources.size() >= 1 && data.enabledSources.size() <= 3
+        && data.enabledSources.hasOnly(['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'])
+        && data.consentAcknowledged == true
+        && (!('lastModelName' in data) || (data.lastModelName is string && data.lastModelName.size() <= 80))
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 500
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+    }
+
+    function isValidAiAssistantMessage(data, firmId, sessionId, messageId) {
+      return data.keys().hasAll([
+          'messageId', 'sessionId', 'firmId', 'firmOwnerUid', 'senderType',
+          'authorUid', 'authorName', 'taskMode', 'enabledSources', 'promptText',
+          'answerText', 'citations', 'riskCaveats', 'recommendedNextSteps',
+          'needsHumanReview', 'reviewStatus', 'staffAccessUids',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'messageId', 'sessionId', 'firmId', 'firmOwnerUid', 'senderType',
+          'authorUid', 'authorName', 'taskMode', 'enabledSources', 'promptText',
+          'answerText', 'citations', 'riskCaveats', 'recommendedNextSteps',
+          'modelName', 'needsHumanReview', 'reviewStatus', 'reviewNote',
+          'reviewedByUid', 'reviewedByName', 'reviewedAt',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.messageId == messageId
+        && data.sessionId == sessionId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.senderType in ['USER', 'ASSISTANT']
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
+        && data.taskMode in ['LEGAL_QNA', 'MATTER_SUMMARY', 'DOCUMENT_ANALYSIS', 'DRAFT_OUTLINE']
+        && data.enabledSources is list
+        && data.enabledSources.size() >= 1 && data.enabledSources.size() <= 3
+        && data.enabledSources.hasOnly(['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'])
+        && data.promptText is string && data.promptText.size() >= 1 && data.promptText.size() <= 4000
+        && data.answerText is string && data.answerText.size() <= 24000
+        && data.citations is list && data.citations.size() <= 25
+        && data.riskCaveats is list && data.riskCaveats.size() <= 20
+        && data.recommendedNextSteps is list && data.recommendedNextSteps.size() <= 20
+        && (!('modelName' in data) || (data.modelName is string && data.modelName.size() <= 80))
+        && data.needsHumanReview is bool
+        && data.reviewStatus in ['PENDING_LAWYER_REVIEW', 'APPROVED', 'NEEDS_REVISION', 'REJECTED']
+        && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 500))
+        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() >= 1 && data.reviewedByUid.size() <= 128))
+        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() >= 2 && data.reviewedByName.size() <= 120))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidAiUsageLog(data, firmId, logId) {
+      return data.keys().hasAll([
+          'logId', 'firmId', 'firmOwnerUid', 'sessionId', 'messageId',
+          'taskMode', 'enabledSources', 'modelName', 'consentAcknowledged',
+          'contextItemCount', 'promptCharCount', 'actorUid', 'actorName',
+          'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'logId', 'firmId', 'firmOwnerUid', 'sessionId', 'messageId',
+          'matterId', 'matterInternalRef', 'taskMode', 'enabledSources',
+          'modelName', 'consentAcknowledged', 'contextItemCount', 'promptCharCount',
+          'actorUid', 'actorName', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.logId == logId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isValidId(data.sessionId)
+        && isValidId(data.messageId)
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && data.taskMode in ['LEGAL_QNA', 'MATTER_SUMMARY', 'DOCUMENT_ANALYSIS', 'DRAFT_OUTLINE']
+        && data.enabledSources is list
+        && data.enabledSources.size() >= 1 && data.enabledSources.size() <= 3
+        && data.enabledSources.hasOnly(['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'])
+        && data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 80
+        && data.consentAcknowledged == true
+        && data.contextItemCount is int && data.contextItemCount >= 0 && data.contextItemCount <= 20
+        && data.promptCharCount is int && data.promptCharCount >= 1 && data.promptCharCount <= 20000
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    // --- Validation Blueprints (Phase 10: Legal Knowledge Base & RAG) ---
+    function isValidKnowledgeSource(data, firmId, sourceId) {
+      return data.keys().hasAll([
+          'sourceId', 'firmId', 'firmOwnerUid', 'title', 'sourceType', 'sourceCategory',
+          'verificationStatus', 'chunkCount', 'charCount', 'embeddingModel',
+          'embeddingDimensions', 'isActive', 'staffAccessUids',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sourceId', 'firmId', 'firmOwnerUid', 'title', 'sourceType', 'sourceCategory',
+          'verificationStatus', 'citationRef', 'matterId', 'matterInternalRef',
+          'matterTitle', 'linkedDocumentId', 'chunkCount', 'charCount',
+          'embeddingModel', 'embeddingDimensions', 'isActive',
+          'verifiedByUid', 'verifiedByName', 'verifiedAt',
+          'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.sourceId == sourceId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.sourceType in ['STATUTE', 'JUDICIAL_PRECEDENT', 'FIRM_TEMPLATE', 'MATTER_MEMO', 'DOCTRINE']
+        && data.sourceCategory in ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH']
+        && data.verificationStatus in ['PENDING_VERIFICATION', 'VERIFIED_FIRM_PRECEDENT', 'VERIFIED_OFFICIAL_STATUTE', 'UNVERIFIED_EXTERNAL']
+        && (!('citationRef' in data) || (data.citationRef is string && data.citationRef.size() <= 180))
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && (!('linkedDocumentId' in data) || isValidId(data.linkedDocumentId))
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 25
+        && data.charCount is int && data.charCount >= 20 && data.charCount <= 35000
+        && data.embeddingModel is string && data.embeddingModel.size() >= 2 && data.embeddingModel.size() <= 80
+        && data.embeddingDimensions is int && data.embeddingDimensions >= 1 && data.embeddingDimensions <= 4096
+        && data.isActive is bool
+        && (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() >= 1 && data.verifiedByUid.size() <= 128))
+        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() >= 2 && data.verifiedByName.size() <= 120))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+    }
+
+    function isValidKnowledgeChunk(data, firmId, chunkId) {
+      return data.keys().hasAll([
+          'chunkId', 'sourceId', 'firmId', 'firmOwnerUid', 'chunkIndex', 'sourceTitle',
+          'sourceType', 'sourceCategory', 'verificationStatus', 'textContent',
+          'normalizedKeywords', 'tokenEstimate', 'embeddingModel',
+          'embeddingDimensions', 'embeddingVector', 'isActive',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'chunkId', 'sourceId', 'firmId', 'firmOwnerUid', 'chunkIndex', 'sourceTitle',
+          'sourceType', 'sourceCategory', 'verificationStatus', 'citationRef',
+          'matterId', 'matterInternalRef', 'textContent', 'normalizedKeywords',
+          'tokenEstimate', 'embeddingModel', 'embeddingDimensions', 'embeddingVector',
+          'isActive', 'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.chunkId == chunkId
+        && isValidId(data.sourceId)
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 24
+        && data.sourceTitle is string && data.sourceTitle.size() >= 3 && data.sourceTitle.size() <= 180
+        && data.sourceType in ['STATUTE', 'JUDICIAL_PRECEDENT', 'FIRM_TEMPLATE', 'MATTER_MEMO', 'DOCTRINE']
+        && data.sourceCategory in ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH']
+        && data.verificationStatus in ['PENDING_VERIFICATION', 'VERIFIED_FIRM_PRECEDENT', 'VERIFIED_OFFICIAL_STATUTE', 'UNVERIFIED_EXTERNAL']
+        && (!('citationRef' in data) || (data.citationRef is string && data.citationRef.size() <= 180))
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && data.textContent is string && data.textContent.size() >= 1 && data.textContent.size() <= 2500
+        && data.normalizedKeywords is list && data.normalizedKeywords.size() <= 25
+        && (data.normalizedKeywords.size() == 0 || data.normalizedKeywords[0] is string)
+        && data.tokenEstimate is int && data.tokenEstimate >= 1 && data.tokenEstimate <= 2000
+        && data.embeddingModel is string && data.embeddingModel.size() >= 2 && data.embeddingModel.size() <= 80
+        && data.embeddingDimensions is int && data.embeddingDimensions >= 1 && data.embeddingDimensions <= 4096
+        && data.embeddingVector is list && data.embeddingVector.size() >= 1 && data.embeddingVector.size() <= 4096
+        && (data.embeddingVector[0] is float || data.embeddingVector[0] is int)
+        && data.isActive is bool
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    // --- Validation Blueprints (Phase 11: AI Document Analysis & Legal Drafting) ---
+    function isValidAiDraft(data, firmId, draftId) {
+      return data.keys().hasAll([
+          'draftId', 'firmId', 'firmOwnerUid', 'title', 'documentType',
+          'status', 'currentVersionNumber', 'currentVersionId', 'currentContent',
+          'enabledSources', 'modelName', 'needsHumanReview',
+          'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'draftId', 'firmId', 'firmOwnerUid', 'title', 'documentType',
+          'matterId', 'matterInternalRef', 'matterTitle', 'linkedDocumentId',
+          'status', 'currentVersionNumber', 'currentVersionId', 'currentContent',
+          'enabledSources', 'modelName', 'needsHumanReview',
+          'reviewNote', 'reviewedByUid', 'reviewedByName', 'reviewedAt',
+          'finalizedByUid', 'finalizedByName', 'finalizedAt',
+          'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.draftId == draftId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.documentType in ['PETITION', 'DEFENSE_BRIEF', 'APPEAL_BRIEF', 'CONTRACT', 'LEGAL_NOTICE', 'CLIENT_ADVISORY_LETTER']
+        && (!('matterId' in data) || isValidId(data.matterId))
+        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && (!('linkedDocumentId' in data) || isValidId(data.linkedDocumentId))
+        && data.status in ['PENDING_LAWYER_REVIEW', 'APPROVED', 'NEEDS_REVISION', 'REJECTED', 'FINALIZED']
+        && data.currentVersionNumber is int && data.currentVersionNumber >= 1 && data.currentVersionNumber <= 200
+        && isValidId(data.currentVersionId)
+        && data.currentContent is string && data.currentContent.size() >= 20 && data.currentContent.size() <= 30000
+        && data.enabledSources is list && data.enabledSources.size() >= 1 && data.enabledSources.size() <= 3
+        && data.enabledSources.hasOnly(['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'])
+        && data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 80
+        && data.needsHumanReview == true
+        && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 500))
+        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() >= 1 && data.reviewedByUid.size() <= 128))
+        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() >= 2 && data.reviewedByName.size() <= 120))
+        && (!('finalizedByUid' in data) || (data.finalizedByUid is string && data.finalizedByUid.size() >= 1 && data.finalizedByUid.size() <= 128))
+        && (!('finalizedByName' in data) || (data.finalizedByName is string && data.finalizedByName.size() >= 2 && data.finalizedByName.size() <= 120))
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+    }
+
+    function isValidAiDraftVersion(data, firmId, draftId, versionId) {
+      return data.keys().hasAll([
+          'versionId', 'draftId', 'firmId', 'firmOwnerUid', 'versionNumber',
+          'changeOrigin', 'changeSummaryFa', 'content', 'citations', 'riskCaveats',
+          'authorUid', 'authorName', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'versionId', 'draftId', 'firmId', 'firmOwnerUid', 'versionNumber',
+          'changeOrigin', 'changeSummaryFa', 'content', 'citations', 'riskCaveats',
+          'modelName', 'authorUid', 'authorName', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.versionId == versionId
+        && data.draftId == draftId
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 200
+        && data.changeOrigin in ['AI_GENERATED', 'AI_REGENERATED', 'LAWYER_MANUAL_EDIT']
+        && data.changeSummaryFa is string && data.changeSummaryFa.size() >= 3 && data.changeSummaryFa.size() <= 240
+        && data.content is string && data.content.size() >= 20 && data.content.size() <= 30000
+        && data.citations is list && data.citations.size() <= 20
+        && data.riskCaveats is list && data.riskCaveats.size() <= 15
+        && (data.riskCaveats.size() == 0 || data.riskCaveats[0] is string)
+        && (!('modelName' in data) || (data.modelName is string && data.modelName.size() <= 80))
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidTrashEntry(data, firmId, trashId) {
+      return data.keys().hasOnly([
+          'trashId', 'firmId', 'firmOwnerUid', 'resourceType', 'collectionPath',
+          'originalId', 'title', 'subtitle', 'isTestData', 'payloadJson',
+          'deletedByUid', 'deletedByName', 'staffAccessUids', 'createdByUid', 'deletedAt'
+        ])
+        && data.trashId == trashId && data.firmId == firmId
+        && data.firmOwnerUid is string && isValidId(data.originalId)
+        && data.resourceType is string && data.collectionPath is string
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.isTestData is bool
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 750000
+        && isValidStaffAccessList(data.staffAccessUids)
+        && data.createdByUid == data.deletedByUid;
+    }
+
+    function isValidFirmBackup(data, firmId, backupId) {
+      return data.keys().hasOnly([
+          'backupId', 'firmId', 'firmOwnerUid', 'label', 'backupKind',
+          'storageTarget', 'includeTestData', 'totalRecords', 'totalChunks',
+          'totalBytes', 'checksumSha256', 'collectionCountsJson', 'createdAtJalali',
+          'createdByUid', 'createdByName', 'staffAccessUids', 'createdAt'
+        ])
+        && data.backupId == backupId && data.firmId == firmId
+        && data.firmOwnerUid is string && data.label is string
+        && data.backupKind in ['MANUAL', 'PRE_RESET', 'PRE_RESTORE', 'EXPORT_ONLY']
+        && data.storageTarget in ['CLOUD_VAULT', 'LOCAL_AND_CLOUD']
+        && data.includeTestData is bool
+        && data.totalRecords is int && data.totalChunks is int && data.totalBytes is int
+        && data.checksumSha256 is string && data.checksumSha256.size() == 64
+        && data.collectionCountsJson is string && data.createdAtJalali is string
+        && isValidStaffAccessList(data.staffAccessUids);
+    }
+
+    function isValidFirmBackupChunk(data, firmId, backupId, chunkId) {
+      return data.keys().hasOnly([
+          'chunkId', 'backupId', 'firmId', 'firmOwnerUid', 'chunkIndex',
+          'totalChunks', 'payloadPart', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.chunkId == chunkId && data.backupId == backupId && data.firmId == firmId
+        && data.chunkIndex is int && data.totalChunks is int
+        && data.payloadPart is string && data.payloadPart.size() >= 1 && data.payloadPart.size() <= 500000
+        && isValidStaffAccessList(data.staffAccessUids);
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().accountStatus == 'ACTIVE'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().accountStatus == existing().accountStatus
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'workspacePreference', 'updatedAt']);
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isVerifiedUser() && isOwner(userId) && docId == 'info';
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().email == request.auth.token.email
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['mobile', 'nationalId', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /sessions/{sessionId} {
+        allow get: if isVerifiedUser() && isOwner(userId) && isValidId(sessionId);
+        allow list: if isVerifiedUser() && isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(sessionId)
+          && isValidUserSession(incoming(), userId, sessionId)
+          && incoming().status == 'ACTIVE'
+          && incoming().createdAt == request.time
+          && incoming().lastActiveAt == request.time;
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(sessionId)
+          && isValidUserSession(incoming(), userId, sessionId)
+          && existing().status != 'REVOKED'
+          && incoming().sessionId == existing().sessionId
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().deviceLabel == existing().deviceLabel
+          && incoming().lastActiveAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastActiveAt']);
+        allow delete: if false;
+      }
+
+      match /memberships/{firmId} {
+        allow get: if isVerifiedUser() && isOwner(userId) && isValidId(firmId);
+        allow list: if isVerifiedUser() && isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(firmId)
+          && isValidUserFirmLink(incoming(), userId, firmId)
+          && (
+            (isOwner(userId) && getAfter(/databases/$(database)/documents/firms/$(firmId)/memberships/$(userId)).data.status == 'ACTIVE'
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/memberships/$(userId)).data.roles == incoming().roles)
+            || isFirmAdmin(firmId)
+          );
+        allow update: if isVerifiedUser()
+          && isValidId(firmId)
+          && isValidUserFirmLink(incoming(), userId, firmId)
+          && isFirmAdmin(firmId)
+          && incoming().uid == existing().uid
+          && incoming().firmId == existing().firmId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['roles', 'status', 'firmName']);
+        allow delete: if false;
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isVerifiedUser() && isOwner(userId) && isValidId(logId);
+        allow list: if isVerifiedUser() && isOwner(userId) && resource.data.actorUid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(logId)
+          && isValidAuditLog(incoming(), logId)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    match /firms/{firmId} {
+      allow get: if isValidId(firmId) && isActiveFirmMember(firmId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(firmId)
+        && isValidFirm(incoming(), firmId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'ACTIVE'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/firms/$(firmId)/memberships/$(request.auth.uid));
+      allow update: if isValidId(firmId)
+        && isFirmAdmin(firmId)
+        && existing().status == 'ACTIVE'
+        && isValidFirm(incoming(), firmId)
+        && incoming().firmId == existing().firmId
+        && incoming().slug == existing().slug
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'firmType', 'currencyUnit', 'updatedAt']);
+      allow delete: if false;
+
+      match /memberships/{memberUid} {
+        allow get: if isValidId(firmId) && isValidId(memberUid) && isActiveFirmMember(firmId);
+        allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || resource.data.firmOwnerUid == request.auth.uid);
+        allow create: if isVerifiedUser()
+          && isValidId(firmId)
+          && isValidId(memberUid)
+          && memberUid == request.auth.uid
+          && isValidFirmMembership(incoming(), firmId, memberUid)
+          && incoming().status == 'ACTIVE'
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (
+              incoming().roles == ['FIRM_OWNER']
+              && incoming().firmOwnerUid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)).data.ownerUid == request.auth.uid
+            )
+            ||
+            (
+              'invitationId' in incoming()
+              && exists(/databases/$(database)/documents/invitations/$(incoming().invitationId))
+              && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.status == 'PENDING'
+              && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.firmId == firmId
+              && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.inviteeEmail == request.auth.token.email
+              && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.roles == incoming().roles
+              && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.firmOwnerUid == incoming().firmOwnerUid
+              && getAfter(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.status == 'ACCEPTED'
+            )
+          );
+        allow update: if isValidId(firmId)
+          && isValidId(memberUid)
+          && isFirmAdmin(firmId)
+          && isValidFirmMembership(incoming(), firmId, memberUid)
+          && incoming().uid == existing().uid
+          && incoming().firmId == existing().firmId
+          && incoming().firmOwnerUid == existing().firmOwnerUid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().memberEmail == existing().memberEmail
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['roles', 'status', 'updatedAt'])
+          && (
+            (memberUid != existing().firmOwnerUid && !incoming().roles.hasAny(['FIRM_OWNER']))
+            || (
+              memberUid == existing().firmOwnerUid
+              && isFirmOwner(firmId)
+              && 'FIRM_OWNER' in incoming().roles
+              && incoming().status == 'ACTIVE'
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(firmId) && isValidId(logId) && isFirmAdmin(firmId);
+        allow list: if isVerifiedUser() && (resource.data.firmOwnerUid == request.auth.uid || resource.data.actorUid == request.auth.uid);
+        allow create: if isValidId(firmId)
+          && isValidId(logId)
+          && isValidAuditLog(incoming(), logId)
+          && 'firmId' in incoming()
+          && 'firmOwnerUid' in incoming()
+          && incoming().firmId == firmId
+          && incoming().createdAt == request.time
+          && (
+            (
+              isActiveFirmMember(firmId)
+              && exists(/databases/$(database)/documents/firms/$(firmId))
+              && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            )
+            || (
+              isVerifiedUser()
+              && existsAfter(/databases/$(database)/documents/firms/$(firmId))
+              && existsAfter(/databases/$(database)/documents/firms/$(firmId)/memberships/$(request.auth.uid))
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/memberships/$(request.auth.uid)).data.status == 'ACTIVE'
+              && incoming().firmOwnerUid == getAfter(/databases/$(database)/documents/firms/$(firmId)).data.ownerUid
+            )
+          );
+        allow update, delete: if false;
+      }
+
+      // --- Phase 3: Practice Settings, Departments & Holidays ---
+      match /settings/{docId} {
+        allow get: if docId == 'practice' && isStaffFirmMember(firmId);
+        allow list: if false;
+        allow create: if docId == 'practice'
+          && isFirmAdmin(firmId)
+          && isValidFirmPracticeConfig(incoming(), firmId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().updatedAt == request.time;
+        allow update: if docId == 'practice'
+          && isFirmAdmin(firmId)
+          && isValidFirmPracticeConfig(incoming(), firmId)
+          && incoming().firmId == existing().firmId
+          && incoming().firmOwnerUid == existing().firmOwnerUid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'specialties', 'startHour', 'endHour', 'workingDays',
+            'defaultConsultationFee', 'conflictMatchThreshold',
+            'onboardingCompleted', 'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      match /departments/{departmentId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(departmentId)
+          && isFirmAdmin(firmId)
+          && isValidFirmDepartment(incoming(), firmId, departmentId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().createdByUid == request.auth.uid
+          && incoming().status == 'ACTIVE'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isFirmAdmin(firmId)
+          && isValidFirmDepartment(incoming(), firmId, departmentId)
+          && incoming().departmentId == existing().departmentId
+          && incoming().firmId == existing().firmId
+          && incoming().firmOwnerUid == existing().firmOwnerUid
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'status', 'staffAccessUids', 'updatedAt']);
+        allow delete: if isFirmAdmin(firmId);
+      }
+
+      match /holidays/{holidayId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(holidayId)
+          && isFirmAdmin(firmId)
+          && isValidFirmHoliday(incoming(), firmId, holidayId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isFirmAdmin(firmId);
+      }
+
+      // --- Phase 3: Staff-Only Client CRM, Inquiries, Opposing Parties, Conflicts & Consultations ---
+      match /clients/{clientId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(clientId)
+          && canWriteCrm(firmId)
+          && isValidClientRecord(incoming(), firmId, clientId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canWriteCrm(firmId)
+          && isValidClientRecord(incoming(), firmId, clientId)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'clientType', 'nationalId', 'mobile', 'email',
+            'organizationName', 'address', 'category', 'lifecycleStage',
+            'assignedLawyerUid', 'assignedLawyerName', 'internalNotes',
+            'followUpDateJalali', 'conflictCheckStatus',
+            'onboardingIdentityVerified', 'onboardingConflictCleared',
+            'onboardingContactConfirmed', 'onboardingEngagementSigned',
+            'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canWriteCrm(firmId);
+      }
+
+      match /inquiries/{inquiryId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(inquiryId)
+          && canWriteCrm(firmId)
+          && isValidClientInquiry(incoming(), firmId, inquiryId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && ((incoming().createdByUid == request.auth.uid && incoming().status == 'NEW') || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canWriteCrm(firmId)
+          && isValidClientInquiry(incoming(), firmId, inquiryId)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'assignedLawyerUid', 'assignedLawyerName',
+            'conflictCheckId', 'convertedClientId', 'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canWriteCrm(firmId);
+      }
+
+      match /opposingParties/{partyId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(partyId)
+          && canWriteCrm(firmId)
+          && isValidOpposingParty(incoming(), firmId, partyId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if canWriteCrm(firmId);
+      }
+
+      match /conflictChecks/{checkId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(checkId)
+          && canWriteCrm(firmId)
+          && isValidConflictCheck(incoming(), firmId, checkId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && ((incoming().createdByUid == request.auth.uid && incoming().reviewStatus == 'PENDING_HUMAN_REVIEW') || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canReviewConflict(firmId)
+          && isValidConflictCheck(incoming(), firmId, checkId)
+          && (existing().reviewStatus == 'PENDING_HUMAN_REVIEW' || isAdminRoleOnly(firmId))
+          && incoming().reviewStatus in ['CLEARED', 'CONFIRMED_CONFLICT']
+          && incoming().reviewedByUid == request.auth.uid
+          && incoming().reviewedAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'reviewStatus', 'reviewNotes', 'reviewedByUid', 'reviewedByName', 'reviewedAt', 'updatedAt'
+          ]);
+        allow delete: if canWriteCrm(firmId) && (isAdminRoleOnly(firmId) || existing().reviewStatus == 'PENDING_HUMAN_REVIEW');
+      }
+
+      match /consultations/{consultationId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(consultationId)
+          && canWriteCrm(firmId)
+          && isValidConsultation(incoming(), firmId, consultationId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canWriteCrm(firmId)
+          && isValidConsultation(incoming(), firmId, consultationId)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'paymentStatus', 'notes', 'assignedLawyerUid',
+            'assignedLawyerName', 'scheduledAtIso', 'durationMinutes',
+            'feeAmount', 'postConsultationAction', 'convertedClientId',
+            'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canWriteCrm(firmId);
+      }
+
+      // --- Phase 4: Legal Matters, Proceedings, CaseReferences, Parties, Events & Staff-Only Notes ---
+      match /matters/{matterId} {
+        allow get: if isStaffFirmMember(firmId)
+          || (
+            isActiveFirmMember(firmId)
+            && existing().clientPortalVisible == true
+            && existing().linkedClientPortalUid == request.auth.uid
+          );
+        allow list: if canListFirmMatterDoc();
+        allow create: if isValidId(matterId)
+          && canWriteMatter(firmId)
+          && isValidMatter(incoming(), firmId, matterId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && ((incoming().createdByUid == request.auth.uid && incoming().status in ['DRAFT', 'INTAKE', 'UNDER_REVIEW', 'ACTIVE']) || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canWriteMatter(firmId)
+          && isValidMatter(incoming(), firmId, matterId)
+          && incoming().updatedAt == request.time
+          && (existing().isTemporary == true || incoming().isTemporary == false)
+          && (incoming().isTemporary == existing().isTemporary || canTransitionMatter(firmId))
+          && (
+            incoming().status == existing().status
+            || (
+              canTransitionMatter(firmId)
+              && isAllowedMatterTransition(existing().status, incoming().status)
+              && (
+                !requiresMatterTransitionReason(existing().status, incoming().status)
+                || ('lastTransitionReason' in incoming() && incoming().lastTransitionReason is string && incoming().lastTransitionReason.size() >= 5)
+              )
+            )
+          )
+          && (
+            canManageDocumentVisibility(firmId)
+            || !incoming().diff(existing()).affectedKeys().hasAny(['clientPortalVisible', 'linkedClientPortalUid'])
+          )
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'isTemporary', 'title', 'category', 'status', 'priority',
+            'jurisdiction', 'departmentName', 'description',
+            'leadLawyerUid', 'leadLawyerName', 'assignedLawyerUids',
+            'assignedLawyerNames', 'lastTransitionReason',
+            'clientPortalVisible', 'linkedClientPortalUid',
+            'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canWriteMatter(firmId) && (existing().createdByUid == request.auth.uid || isAdminRoleOnly(firmId));
+
+        match /proceedings/{proceedingId} {
+          allow get: if isStaffFirmMember(firmId)
+            || (
+              isActiveFirmMember(firmId)
+              && existing().clientVisible == true
+              && existing().linkedClientPortalUid == request.auth.uid
+            );
+          allow list: if canListClientVisibleMatterChild();
+          allow create: if isValidId(proceedingId)
+            && canWriteMatter(firmId)
+            && isValidMatterProceeding(incoming(), firmId, matterId, proceedingId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if canWriteMatter(firmId)
+            && isValidMatterProceeding(incoming(), firmId, matterId, proceedingId)
+            && incoming().updatedAt == request.time
+            && (
+              canManageDocumentVisibility(firmId)
+              || !incoming().diff(existing()).affectedKeys().hasAny(['clientVisible', 'linkedClientPortalUid'])
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'stage', 'title', 'courtName', 'branchName', 'city',
+              'status', 'clientVisible', 'linkedClientPortalUid',
+              'staffAccessUids', 'updatedAt'
+            ]);
+          allow delete: if canWriteMatter(firmId);
+        }
+
+        match /caseReferences/{referenceId} {
+          allow get: if isStaffFirmMember(firmId)
+            || (
+              isActiveFirmMember(firmId)
+              && existing().clientVisible == true
+              && existing().linkedClientPortalUid == request.auth.uid
+            );
+          allow list: if canListClientVisibleMatterChild();
+          allow create: if isValidId(referenceId)
+            && canWriteMatter(firmId)
+            && isValidCaseReference(incoming(), firmId, matterId, referenceId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+            && incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if canWriteMatter(firmId);
+        }
+
+        match /parties/{partyId} {
+          allow get: if isStaffFirmMember(firmId);
+          allow list: if canListFirmStaffDoc();
+          allow create: if isValidId(partyId)
+            && canWriteMatter(firmId)
+            && isValidMatterParty(incoming(), firmId, matterId, partyId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+            && incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if canWriteMatter(firmId);
+        }
+
+        match /events/{eventId} {
+          allow get: if isStaffFirmMember(firmId)
+            || (
+              isActiveFirmMember(firmId)
+              && existing().clientVisible == true
+              && existing().linkedClientPortalUid == request.auth.uid
+            );
+          allow list: if canListClientVisibleMatterChild();
+          allow create: if isValidId(eventId)
+            && canWriteMatter(firmId)
+            && isValidMatterEvent(incoming(), firmId, matterId, eventId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+            && incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isFirmAdmin(firmId);
+        }
+
+        match /notes/{noteId} {
+          allow get: if isStaffFirmMember(firmId);
+          allow list: if canListFirmStaffDoc();
+          allow create: if isValidId(noteId)
+            && canWriteMatter(firmId)
+            && isValidMatterInternalNote(incoming(), firmId, matterId, noteId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && ((incoming().authorUid == request.auth.uid && incoming().createdByUid == request.auth.uid) || isAdminRoleOnly(firmId))
+            && incoming().visibility == 'INTERNAL_STAFF_ONLY'
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if canWriteMatter(firmId)
+            && isValidMatterInternalNote(incoming(), firmId, matterId, noteId)
+            && (existing().authorUid == request.auth.uid || isAdminRoleOnly(firmId))
+            && incoming().visibility == 'INTERNAL_STAFF_ONLY'
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'isPinned', 'staffAccessUids', 'updatedAt']);
+          allow delete: if canWriteMatter(firmId) && (existing().authorUid == request.auth.uid || isAdminRoleOnly(firmId));
+        }
+      }
+
+      // --- Phase 5: Tasks, Legal Deadlines & Jalali Calendar ---
+      match /tasks/{taskId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(taskId)
+          && canWriteTask(firmId)
+          && isValidMatterTask(incoming(), firmId, taskId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canWriteTask(firmId)
+          && isValidMatterTask(incoming(), firmId, taskId)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'priority', 'dueDateGregorian', 'dueDateJalali',
+            'dueTime', 'assigneeUid', 'assigneeName', 'overdueEscalated',
+            'completedAtIso', 'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canWriteTask(firmId);
+      }
+
+      match /deadlines/{deadlineId} {
+        allow get: if isStaffFirmMember(firmId)
+          || (
+            isActiveFirmMember(firmId)
+            && existing().clientVisible == true
+            && existing().linkedClientPortalUid == request.auth.uid
+          );
+        allow list: if canListClientVisibleMatterChild();
+        allow create: if isValidId(deadlineId)
+          && canWriteSchedule(firmId)
+          && isValidLegalDeadline(incoming(), firmId, deadlineId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && ((incoming().createdByUid == request.auth.uid && (incoming().sourceType != 'CALCULATED' || incoming().isVerified == false)) || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canWriteSchedule(firmId)
+          && isValidLegalDeadline(incoming(), firmId, deadlineId)
+          && incoming().updatedAt == request.time
+          && (
+            (
+              incoming().isVerified == existing().isVerified
+              && !incoming().diff(existing()).affectedKeys().hasAny(['verifiedByUid', 'verifiedByName', 'verifiedAt'])
+            )
+            || (
+              canVerifyDeadline(firmId)
+              && incoming().isVerified == true
+              && incoming().verifiedByUid == request.auth.uid
+              && incoming().verifiedAt == request.time
+            )
+          )
+          && (
+            canManageDocumentVisibility(firmId)
+            || !incoming().diff(existing()).affectedKeys().hasAny(['clientVisible', 'linkedClientPortalUid'])
+          )
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'notes', 'isVerified', 'verifiedByUid', 'verifiedByName',
+            'verifiedAt', 'clientVisible', 'linkedClientPortalUid',
+            'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canWriteSchedule(firmId);
+      }
+
+      match /calendarEvents/{eventId} {
+        allow get: if isStaffFirmMember(firmId)
+          || (
+            isActiveFirmMember(firmId)
+            && existing().clientVisible == true
+            && existing().linkedClientPortalUid == request.auth.uid
+          );
+        allow list: if canListClientVisibleMatterChild();
+        allow create: if isValidId(eventId)
+          && canWriteSchedule(firmId)
+          && isValidCalendarEvent(incoming(), firmId, eventId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canWriteSchedule(firmId)
+          && isValidCalendarEvent(incoming(), firmId, eventId)
+          && incoming().updatedAt == request.time
+          && (
+            canManageDocumentVisibility(firmId)
+            || !incoming().diff(existing()).affectedKeys().hasAny(['clientVisible', 'linkedClientPortalUid'])
+          )
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'dateGregorian', 'dateJalali', 'startTime', 'endTime',
+            'location', 'notes', 'assignedLawyerUid', 'assignedLawyerName',
+            'clientVisible', 'linkedClientPortalUid', 'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canWriteSchedule(firmId);
+      }
+
+      // --- Phase 6: Private Document Vault, Versioning, Chunked Payloads & OCR ---
+      match /documents/{docId} {
+        allow get: if isStaffFirmMember(firmId)
+          || (
+            isActiveFirmMember(firmId)
+            && existing().clientVisible == true
+            && existing().linkedClientPortalUid == request.auth.uid
+          );
+        allow list: if canListClientVisibleMatterChild();
+        allow create: if isValidId(docId)
+          && canWriteDocuments(firmId)
+          && isValidFirmDocument(incoming(), firmId, docId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && (canManageDocumentVisibility(firmId) || (incoming().confidentiality != 'CLIENT_PORTAL' && incoming().clientVisible == false))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidFirmDocument(incoming(), firmId, docId)
+          && incoming().updatedAt == request.time
+          && (
+            (
+              canWriteDocuments(firmId)
+              && (
+                canManageDocumentVisibility(firmId)
+                || (
+                  incoming().confidentiality == existing().confidentiality
+                  && incoming().clientVisible == existing().clientVisible
+                  && (!('linkedClientPortalUid' in incoming()) || ('linkedClientPortalUid' in existing() && incoming().linkedClientPortalUid == existing().linkedClientPortalUid))
+                )
+              )
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'description', 'category', 'confidentiality', 'clientVisible',
+                'linkedClientPortalUid', 'currentVersionNumber', 'currentVersionId',
+                'latestFileName', 'latestMimeType', 'latestSizeBytes', 'latestSha256',
+                'ocrStatus', 'ocrSummary', 'extractedTextPreview', 'portalRequestStatus',
+                'staffAccessUids', 'updatedAt'
+              ])
+            )
+            ||
+            (
+              isActiveFirmMember(firmId)
+              && existing().isPortalUploadRequest == true
+              && existing().portalRequestStatus == 'REQUESTED'
+              && existing().linkedClientPortalUid == request.auth.uid
+              && incoming().portalRequestStatus == 'UPLOADED'
+              && incoming().currentVersionNumber == existing().currentVersionNumber + 1
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'currentVersionNumber', 'currentVersionId', 'latestFileName',
+                'latestMimeType', 'latestSizeBytes', 'latestSha256',
+                'portalRequestStatus', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if canWriteDocuments(firmId);
+
+        match /versions/{versionId} {
+          allow get: if isStaffFirmMember(firmId)
+            || (
+              isActiveFirmMember(firmId)
+              && get(/databases/$(database)/documents/firms/$(firmId)/documents/$(docId)).data.clientVisible == true
+              && get(/databases/$(database)/documents/firms/$(firmId)/documents/$(docId)).data.linkedClientPortalUid == request.auth.uid
+            );
+          allow list: if canListClientVisibleMatterChild();
+          allow create: if isValidId(versionId)
+            && isActiveFirmMember(firmId)
+            && isValidDocumentVersion(incoming(), firmId, docId, versionId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && (incoming().uploadedByUid == request.auth.uid || isAdminRoleOnly(firmId))
+            && incoming().uploadedAt == request.time
+            && (
+              isAdminRoleOnly(firmId)
+              || (
+                canWriteDocuments(firmId)
+                && (canManageDocumentVisibility(firmId) || incoming().clientVisible == false)
+              )
+              || (
+                get(/databases/$(database)/documents/firms/$(firmId)/documents/$(docId)).data.isPortalUploadRequest == true
+                && get(/databases/$(database)/documents/firms/$(firmId)/documents/$(docId)).data.linkedClientPortalUid == request.auth.uid
+                && incoming().clientVisible == true
+                && incoming().linkedClientPortalUid == request.auth.uid
+              )
+            );
+          allow update: if false;
+          allow delete: if isFirmAdmin(firmId);
+
+          match /chunks/{chunkId} {
+            allow get: if isStaffFirmMember(firmId)
+              || (
+                isActiveFirmMember(firmId)
+                && get(/databases/$(database)/documents/firms/$(firmId)/documents/$(docId)).data.clientVisible == true
+                && get(/databases/$(database)/documents/firms/$(firmId)/documents/$(docId)).data.linkedClientPortalUid == request.auth.uid
+              );
+            allow list: if canListFirmStaffDoc();
+            allow create: if isValidId(chunkId)
+              && isActiveFirmMember(firmId)
+              && isValidDocumentChunk(incoming(), firmId, docId, versionId, chunkId)
+              && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+              && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+              && incoming().createdAt == request.time
+              && (
+                isAdminRoleOnly(firmId)
+                || (
+                  canWriteDocuments(firmId)
+                  && (canManageDocumentVisibility(firmId) || incoming().clientVisible == false)
+                )
+                || (
+                  get(/databases/$(database)/documents/firms/$(firmId)/documents/$(docId)).data.isPortalUploadRequest == true
+                  && get(/databases/$(database)/documents/firms/$(firmId)/documents/$(docId)).data.linkedClientPortalUid == request.auth.uid
+                  && incoming().clientVisible == true
+                  && incoming().linkedClientPortalUid == request.auth.uid
+                )
+              );
+            allow update: if false;
+            allow delete: if isFirmAdmin(firmId);
+          }
+        }
+
+        match /ocrRecords/{ocrId} {
+          allow get: if isStaffFirmMember(firmId);
+          allow list: if canListFirmStaffDoc();
+          allow create: if isValidId(ocrId)
+            && canRunDocumentOcr(firmId)
+            && isValidDocumentOcrRecord(incoming(), firmId, docId, ocrId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+            && incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isFirmAdmin(firmId);
+        }
+      }
+
+      // --- Phase 7: Secure Messaging, Read Receipts, Notifications & Preferences ---
+      match /threads/{threadId} {
+        allow get: if (
+            isStaffFirmMember(firmId)
+            && (existing().channelType == 'INTERNAL_STAFF' || canAccessClientMessages(firmId))
+          )
+          || (
+            isActiveFirmMember(firmId)
+            && existing().channelType == 'CLIENT_PORTAL'
+            && existing().clientVisible == true
+            && existing().linkedClientPortalUid == request.auth.uid
+          );
+        allow list: if canListClientVisibleMatterChild();
+        allow create: if isValidId(threadId)
+          && isActiveFirmMember(firmId)
+          && isValidMessageThread(incoming(), firmId, threadId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && ((incoming().createdByUid == request.auth.uid && incoming().messageCount == 1) || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().channelType == 'INTERNAL_STAFF' && canWriteInternalMessages(firmId))
+            || (incoming().channelType == 'CLIENT_PORTAL' && canAccessClientMessages(firmId))
+            || (
+              incoming().channelType == 'CLIENT_PORTAL'
+              && incoming().clientVisible == true
+              && incoming().linkedClientPortalUid == request.auth.uid
+            )
+          );
+        allow update: if isValidMessageThread(incoming(), firmId, threadId)
+          && incoming().updatedAt == request.time
+          && (
+            (
+              (
+                (existing().channelType == 'INTERNAL_STAFF' && canWriteInternalMessages(firmId))
+                || (existing().channelType == 'CLIENT_PORTAL' && canAccessClientMessages(firmId))
+              )
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'lastMessagePreview', 'lastSenderName',
+                'messageCount', 'staffAccessUids', 'updatedAt'
+              ])
+            )
+            ||
+            (
+              isActiveFirmMember(firmId)
+              && existing().channelType == 'CLIENT_PORTAL'
+              && existing().clientVisible == true
+              && existing().linkedClientPortalUid == request.auth.uid
+              && existing().status != 'CLOSED'
+              && incoming().linkedClientPortalUid == existing().linkedClientPortalUid
+              && incoming().messageCount == existing().messageCount + 1
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'lastMessagePreview', 'lastSenderName', 'messageCount', 'status', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if (existing().channelType == 'INTERNAL_STAFF' && canWriteInternalMessages(firmId)) || (existing().channelType == 'CLIENT_PORTAL' && canAccessClientMessages(firmId));
+
+        match /messages/{messageId} {
+          allow get: if (
+              isStaffFirmMember(firmId)
+              && (existing().channelType == 'INTERNAL_STAFF' || canAccessClientMessages(firmId))
+            )
+            || (
+              isActiveFirmMember(firmId)
+              && existing().channelType == 'CLIENT_PORTAL'
+              && existing().clientVisible == true
+              && existing().linkedClientPortalUid == request.auth.uid
+            );
+          allow list: if canListClientVisibleMatterChild();
+          allow create: if isValidId(messageId)
+            && isActiveFirmMember(firmId)
+            && isValidThreadMessage(incoming(), firmId, threadId, messageId)
+            && existsAfter(/databases/$(database)/documents/firms/$(firmId)/threads/$(threadId))
+            && getAfter(/databases/$(database)/documents/firms/$(firmId)/threads/$(threadId)).data.channelType == incoming().channelType
+            && getAfter(/databases/$(database)/documents/firms/$(firmId)/threads/$(threadId)).data.clientVisible == incoming().clientVisible
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && incoming().createdAt == request.time
+            && (
+              isAdminRoleOnly(firmId)
+              || (
+                incoming().senderUid == request.auth.uid
+                && request.auth.uid in incoming().readByUids
+                && (
+                  (
+                    incoming().senderRoleType == 'STAFF'
+                    && (
+                      (incoming().channelType == 'INTERNAL_STAFF' && canWriteInternalMessages(firmId))
+                      || (incoming().channelType == 'CLIENT_PORTAL' && canAccessClientMessages(firmId))
+                    )
+                  )
+                  || (
+                    incoming().senderRoleType == 'CLIENT'
+                    && incoming().channelType == 'CLIENT_PORTAL'
+                    && incoming().clientVisible == true
+                    && incoming().linkedClientPortalUid == request.auth.uid
+                    && getAfter(/databases/$(database)/documents/firms/$(firmId)/threads/$(threadId)).data.linkedClientPortalUid == request.auth.uid
+                  )
+                )
+              )
+            );
+          allow update: if isValidThreadMessage(incoming(), firmId, threadId, messageId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['readByUids'])
+            && incoming().readByUids.hasAll(existing().readByUids)
+            && incoming().readByUids.size() <= existing().readByUids.size() + 1
+            && request.auth.uid in incoming().readByUids
+            && (
+              (
+                isStaffFirmMember(firmId)
+                && (existing().channelType == 'INTERNAL_STAFF' || canAccessClientMessages(firmId))
+              )
+              || (
+                isActiveFirmMember(firmId)
+                && existing().channelType == 'CLIENT_PORTAL'
+                && existing().clientVisible == true
+                && existing().linkedClientPortalUid == request.auth.uid
+              )
+            );
+          allow delete: if isActiveFirmMember(firmId) && (isAdminRoleOnly(firmId) || existing().senderUid == request.auth.uid);
+        }
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isActiveFirmMember(firmId)
+          && (existing().recipientUid == request.auth.uid || existing().firmOwnerUid == request.auth.uid);
+        allow list: if isVerifiedUser() && resource.data.recipientUid == request.auth.uid;
+        allow create: if isValidId(notificationId)
+          && isActiveFirmMember(firmId)
+          && isValidFirmNotification(incoming(), firmId, notificationId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && ((incoming().createdByUid == request.auth.uid && incoming().isRead == false) || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time;
+        allow update: if isActiveFirmMember(firmId)
+          && existing().recipientUid == request.auth.uid
+          && isValidFirmNotification(incoming(), firmId, notificationId)
+          && incoming().recipientUid == existing().recipientUid
+          && incoming().isRead == true
+          && incoming().readAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'readAt']);
+        allow delete: if isActiveFirmMember(firmId) && (existing().recipientUid == request.auth.uid || isAdminRoleOnly(firmId));
+      }
+
+      match /notificationPrefs/{prefUid} {
+        allow get: if isActiveFirmMember(firmId) && isOwner(prefUid);
+        allow list: if false;
+        allow create: if isActiveFirmMember(firmId)
+          && isOwner(prefUid)
+          && isValidNotificationPref(incoming(), firmId, prefUid)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().updatedAt == request.time;
+        allow update: if isActiveFirmMember(firmId)
+          && isOwner(prefUid)
+          && isValidNotificationPref(incoming(), firmId, prefUid)
+          && incoming().prefUid == existing().prefUid
+          && incoming().firmId == existing().firmId
+          && incoming().firmOwnerUid == existing().firmOwnerUid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'inAppEnabled', 'emailDigestEnabled', 'smsCriticalAlertsEnabled', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // --- Phase 8: Finance, Invoicing, Expenses, Immutable Ledger & Sandbox Payments ---
+      match /invoices/{invoiceId} {
+        allow get: if canReadFinance(firmId)
+          || (
+            isActiveFirmMember(firmId)
+            && existing().clientVisible == true
+            && existing().linkedClientPortalUid == request.auth.uid
+          );
+        allow list: if canListClientVisibleMatterChild();
+        allow create: if isValidId(invoiceId)
+          && canManageFinance(firmId)
+          && isValidInvoice(incoming(), firmId, invoiceId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().currencyUnit == firmDoc(firmId).data.currencyUnit
+          && (
+            (incoming().status in ['DRAFT', 'ISSUED'] && incoming().paidAmount == 0 && incoming().refundedAmount == 0 && incoming().createdByUid == request.auth.uid)
+            || isAdminRoleOnly(firmId)
+          )
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidInvoice(incoming(), firmId, invoiceId)
+          && incoming().updatedAt == request.time
+          && (
+            (
+              canManageFinance(firmId)
+              && incoming().paidAmount >= existing().paidAmount
+              && incoming().refundedAmount >= existing().refundedAmount
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'clientVisible', 'paidAmount', 'refundedAmount',
+                'lastPaymentId', 'staffAccessUids', 'updatedAt'
+              ])
+            )
+            || (
+              isActiveFirmMember(firmId)
+              && existing().clientVisible == true
+              && existing().linkedClientPortalUid == request.auth.uid
+              && existing().status in ['ISSUED', 'PARTIALLY_PAID', 'OVERDUE']
+              && 'lastPaymentId' in incoming()
+              && isValidId(incoming().lastPaymentId)
+              && existsAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId))
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.invoiceId == invoiceId
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.entryKind == 'PAYMENT'
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.paymentMethod == 'SANDBOX_GATEWAY'
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.status == 'VERIFIED'
+              && incoming().paidAmount == existing().paidAmount + getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.amount
+              && (
+                (incoming().paidAmount == existing().totalAmount && incoming().status == 'PAID')
+                || (incoming().paidAmount < existing().totalAmount && incoming().status == 'PARTIALLY_PAID')
+              )
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paidAmount', 'status', 'lastPaymentId', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if canManageFinance(firmId) && (existing().paidAmount == 0 || isAdminRoleOnly(firmId));
+      }
+
+      match /installments/{installmentId} {
+        allow get: if canReadFinance(firmId)
+          || (
+            isActiveFirmMember(firmId)
+            && existing().clientVisible == true
+            && existing().linkedClientPortalUid == request.auth.uid
+          );
+        allow list: if canListClientVisibleMatterChild();
+        allow create: if isValidId(installmentId)
+          && canManageFinance(firmId)
+          && isValidInvoiceInstallment(incoming(), firmId, installmentId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().currencyUnit == firmDoc(firmId).data.currencyUnit
+          && ((incoming().paidAmount == 0 && incoming().status == 'PENDING' && incoming().createdByUid == request.auth.uid) || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidInvoiceInstallment(incoming(), firmId, installmentId)
+          && incoming().updatedAt == request.time
+          && (
+            (
+              canManageFinance(firmId)
+              && incoming().paidAmount >= existing().paidAmount
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paidAmount', 'status', 'clientVisible', 'paidAtIso',
+                'lastPaymentId', 'staffAccessUids', 'updatedAt'
+              ])
+            )
+            || (
+              isActiveFirmMember(firmId)
+              && existing().clientVisible == true
+              && existing().linkedClientPortalUid == request.auth.uid
+              && existing().status in ['PENDING', 'OVERDUE']
+              && incoming().paidAmount == existing().amount
+              && incoming().status == 'PAID'
+              && 'lastPaymentId' in incoming()
+              && isValidId(incoming().lastPaymentId)
+              && existsAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId))
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.invoiceId == existing().invoiceId
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.paymentMethod == 'SANDBOX_GATEWAY'
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.amount == existing().amount
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paidAmount', 'status', 'paidAtIso', 'lastPaymentId', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if canManageFinance(firmId) && (existing().paidAmount == 0 || isAdminRoleOnly(firmId));
+      }
+
+      match /payments/{paymentId} {
+        allow get: if canReadFinance(firmId)
+          || (
+            isActiveFirmMember(firmId)
+            && existing().clientVisible == true
+            && existing().linkedClientPortalUid == request.auth.uid
+          );
+        allow list: if canListClientVisibleMatterChild();
+        allow create: if isValidId(paymentId)
+          && isActiveFirmMember(firmId)
+          && isValidPaymentRecord(incoming(), firmId, paymentId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().currencyUnit == firmDoc(firmId).data.currencyUnit
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && (
+            canManageFinance(firmId)
+            || (
+              incoming().entryKind == 'PAYMENT'
+              && incoming().paymentMethod == 'SANDBOX_GATEWAY'
+              && incoming().gatewayMode == 'SANDBOX'
+              && incoming().status == 'VERIFIED'
+              && incoming().clientVisible == true
+              && incoming().linkedClientPortalUid == request.auth.uid
+              && exists(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId))
+              && get(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.clientVisible == true
+              && get(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.linkedClientPortalUid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.lastPaymentId == paymentId
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.paidAmount
+                == get(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.paidAmount + incoming().amount
+            )
+          );
+        allow update: if false;
+        allow delete: if isFirmAdmin(firmId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if canReadFinance(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(expenseId)
+          && canManageFinance(firmId)
+          && isValidCaseExpense(incoming(), firmId, expenseId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().currencyUnit == firmDoc(firmId).data.currencyUnit
+          && ((incoming().status == 'RECORDED' && incoming().createdByUid == request.auth.uid) || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canManageFinance(firmId)
+          && isValidCaseExpense(incoming(), firmId, expenseId)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'billedInvoiceId', 'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canManageFinance(firmId) && (!(existing().status in ['BILLED', 'REIMBURSED']) || isAdminRoleOnly(firmId));
+      }
+
+      match /ledger/{entryId} {
+        allow get: if canReadFinance(firmId)
+          || (
+            isActiveFirmMember(firmId)
+            && existing().clientVisible == true
+            && existing().linkedClientPortalUid == request.auth.uid
+          );
+        allow list: if canListClientVisibleMatterChild();
+        allow create: if isValidId(entryId)
+          && isActiveFirmMember(firmId)
+          && isValidLedgerEntry(incoming(), firmId, entryId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().currencyUnit == firmDoc(firmId).data.currencyUnit
+          && ((incoming().actorUid == request.auth.uid && incoming().createdByUid == request.auth.uid) || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && (
+            canManageFinance(firmId)
+            || (
+              incoming().entryType == 'PAYMENT_RECEIVED'
+              && incoming().direction == 'CREDIT'
+              && incoming().gatewayMode == 'SANDBOX'
+              && incoming().clientVisible == true
+              && incoming().linkedClientPortalUid == request.auth.uid
+              && 'invoiceId' in incoming()
+              && 'paymentId' in incoming()
+              && existsAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().paymentId))
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().paymentId)).data.invoiceId == incoming().invoiceId
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().paymentId)).data.paymentMethod == 'SANDBOX_GATEWAY'
+              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().paymentId)).data.amount == incoming().amount
+            )
+          );
+        allow update: if false;
+        allow delete: if isFirmAdmin(firmId);
+      }
+
+      // --- Phase 9: AI Legal Assistant, Governance & Usage Audit ---
+      match /aiPolicies/{policyId} {
+        allow get: if policyId == 'default' && canUseAiAssistant(firmId);
+        allow list: if false;
+        allow create: if policyId == 'default'
+          && canManageAiConfig(firmId)
+          && isValidAiGovernancePolicy(incoming(), firmId, policyId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if policyId == 'default'
+          && canManageAiConfig(firmId)
+          && isValidAiGovernancePolicy(incoming(), firmId, policyId)
+          && incoming().policyId == existing().policyId
+          && incoming().firmId == existing().firmId
+          && incoming().firmOwnerUid == existing().firmOwnerUid
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'aiEnabled', 'requireMatterConsent', 'requireLawyerApproval',
+            'allowPrivateFirmContext', 'allowOfficialLegalSources',
+            'allowInternetSources', 'retentionPolicy', 'consentNoticeFa',
+            'updatedByUid', 'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      match /aiSessions/{sessionId} {
+        allow get: if canUseAiAssistant(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(sessionId)
+          && canUseAiAssistant(firmId)
+          && (isAiEnabledForFirm(firmId) || isAdminRoleOnly(firmId))
+          && isValidAiAssistantSession(incoming(), firmId, sessionId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if canUseAiAssistant(firmId)
+          && isAiEnabledForFirm(firmId)
+          && isValidAiAssistantSession(incoming(), firmId, sessionId)
+          && incoming().updatedAt == request.time
+          && incoming().messageCount >= existing().messageCount
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'enabledSources', 'lastModelName', 'messageCount',
+            'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canUseAiAssistant(firmId);
+
+        match /messages/{messageId} {
+          allow get: if canUseAiAssistant(firmId);
+          allow list: if canListFirmStaffDoc();
+          allow create: if isValidId(messageId)
+            && canUseAiAssistant(firmId)
+            && (isAiEnabledForFirm(firmId) || isAdminRoleOnly(firmId))
+            && isValidAiAssistantMessage(incoming(), firmId, sessionId, messageId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && incoming().needsHumanReview == true
+            && ((incoming().authorUid == request.auth.uid && incoming().createdByUid == request.auth.uid && incoming().reviewStatus == 'PENDING_LAWYER_REVIEW' && !('reviewedByUid' in incoming()) && !('reviewedAt' in incoming())) || isAdminRoleOnly(firmId))
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if canApproveAiDraft(firmId)
+            && isValidAiAssistantMessage(incoming(), firmId, sessionId, messageId)
+            && existing().senderType == 'ASSISTANT'
+            && incoming().needsHumanReview == true
+            && incoming().reviewStatus in ['APPROVED', 'NEEDS_REVISION', 'REJECTED']
+            && incoming().reviewedByUid == request.auth.uid
+            && incoming().reviewedAt == request.time
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'reviewStatus', 'reviewNote', 'reviewedByUid',
+              'reviewedByName', 'reviewedAt', 'updatedAt'
+            ]);
+          allow delete: if canUseAiAssistant(firmId);
+        }
+      }
+
+      match /aiUsageLogs/{logId} {
+        allow get: if canUseAiAssistant(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(logId)
+          && canUseAiAssistant(firmId)
+          && (isAiEnabledForFirm(firmId) || isAdminRoleOnly(firmId))
+          && isValidAiUsageLog(incoming(), firmId, logId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && ((incoming().actorUid == request.auth.uid && incoming().createdByUid == request.auth.uid) || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isFirmAdmin(firmId);
+      }
+
+      // --- Phase 10: Legal Knowledge Base & Grounded RAG ---
+      match /knowledgeSources/{sourceId} {
+        allow get: if canUseAiAssistant(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(sourceId)
+          && canUseAiAssistant(firmId)
+          && isValidKnowledgeSource(incoming(), firmId, sourceId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            incoming().verificationStatus in ['PENDING_VERIFICATION', 'UNVERIFIED_EXTERNAL']
+            || canVerifyKnowledge(firmId)
+          );
+        allow update: if canVerifyKnowledge(firmId)
+          && isValidKnowledgeSource(incoming(), firmId, sourceId)
+          && incoming().verifiedByUid == request.auth.uid
+          && incoming().verifiedAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'verificationStatus', 'isActive', 'verifiedByUid',
+            'verifiedByName', 'verifiedAt', 'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canUseAiAssistant(firmId) && (isAdminRoleOnly(firmId) || existing().createdByUid == request.auth.uid || canVerifyKnowledge(firmId));
+      }
+
+      match /knowledgeChunks/{chunkId} {
+        allow get: if canUseAiAssistant(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(chunkId)
+          && canUseAiAssistant(firmId)
+          && isValidKnowledgeChunk(incoming(), firmId, chunkId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (incoming().createdByUid == request.auth.uid || isAdminRoleOnly(firmId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            incoming().verificationStatus in ['PENDING_VERIFICATION', 'UNVERIFIED_EXTERNAL']
+            || canVerifyKnowledge(firmId)
+          );
+        allow update: if canVerifyKnowledge(firmId)
+          && isValidKnowledgeChunk(incoming(), firmId, chunkId)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'verificationStatus', 'isActive', 'staffAccessUids', 'updatedAt'
+          ]);
+        allow delete: if canUseAiAssistant(firmId);
+      }
+
+      // --- Phase 11: AI Legal Drafting & Immutable Version History ---
+      match /aiDrafts/{draftId} {
+        allow get: if canUseAiAssistant(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(draftId)
+          && canUseAiAssistant(firmId)
+          && (isAiEnabledForFirm(firmId) || isAdminRoleOnly(firmId))
+          && isValidAiDraft(incoming(), firmId, draftId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && (
+            (
+              incoming().createdByUid == request.auth.uid
+              && incoming().status == 'PENDING_LAWYER_REVIEW'
+              && incoming().currentVersionNumber == 1
+              && !('reviewedByUid' in incoming())
+              && !('finalizedByUid' in incoming())
+              && existsAfter(/databases/$(database)/documents/firms/$(firmId)/aiDrafts/$(draftId)/versions/$(incoming().currentVersionId))
+            )
+            || isAdminRoleOnly(firmId)
+          )
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidAiDraft(incoming(), firmId, draftId)
+          && existing().status != 'FINALIZED'
+          && incoming().updatedAt == request.time
+          && (
+            (
+              canUseAiAssistant(firmId)
+              && isAiEnabledForFirm(firmId)
+              && incoming().status == 'PENDING_LAWYER_REVIEW'
+              && incoming().currentVersionNumber == existing().currentVersionNumber + 1
+              && existsAfter(/databases/$(database)/documents/firms/$(firmId)/aiDrafts/$(draftId)/versions/$(incoming().currentVersionId))
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'currentVersionNumber', 'currentVersionId', 'currentContent',
+                'enabledSources', 'modelName', 'status', 'staffAccessUids', 'updatedAt'
+              ])
+            )
+            ||
+            (
+              canApproveAiDraft(firmId)
+              && incoming().status in ['APPROVED', 'NEEDS_REVISION', 'REJECTED']
+              && incoming().reviewedByUid == request.auth.uid
+              && incoming().reviewedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'reviewNote', 'reviewedByUid', 'reviewedByName', 'reviewedAt', 'updatedAt'
+              ])
+            )
+            ||
+            (
+              canApproveAiDraft(firmId)
+              && existing().status == 'APPROVED'
+              && incoming().status == 'FINALIZED'
+              && incoming().finalizedByUid == request.auth.uid
+              && incoming().finalizedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'finalizedByUid', 'finalizedByName', 'finalizedAt', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if canUseAiAssistant(firmId) && (existing().status != 'FINALIZED' || isAdminRoleOnly(firmId));
+
+        match /versions/{versionId} {
+          allow get: if canUseAiAssistant(firmId);
+          allow list: if canListFirmStaffDoc();
+          allow create: if isValidId(versionId)
+            && canUseAiAssistant(firmId)
+            && (isAiEnabledForFirm(firmId) || isAdminRoleOnly(firmId))
+            && isValidAiDraftVersion(incoming(), firmId, draftId, versionId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && ((incoming().authorUid == request.auth.uid && incoming().createdByUid == request.auth.uid && getAfter(/databases/$(database)/documents/firms/$(firmId)/aiDrafts/$(draftId)).data.currentVersionId == versionId) || isAdminRoleOnly(firmId))
+            && incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isFirmAdmin(firmId);
+        }
+      }
+
+      // --- Data Lifecycle: Recoverable Trash & Full Firm Backup Vault ---
+      match /trash/{trashId} {
+        allow get: if isStaffFirmMember(firmId) && (existing().deletedByUid == request.auth.uid || isAdminRoleOnly(firmId));
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(trashId)
+          && isStaffFirmMember(firmId)
+          && isValidTrashEntry(incoming(), firmId, trashId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().deletedByUid == request.auth.uid
+          && incoming().createdByUid == request.auth.uid
+          && incoming().deletedAt == request.time;
+        allow update: if false;
+        allow delete: if isStaffFirmMember(firmId) && (existing().deletedByUid == request.auth.uid || isAdminRoleOnly(firmId));
+      }
+
+      match /backups/{backupId} {
+        allow get: if isFirmAdmin(firmId);
+        allow list: if canListFirmStaffDoc();
+        allow create: if isValidId(backupId)
+          && isFirmAdmin(firmId)
+          && isValidFirmBackup(incoming(), firmId, backupId)
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isFirmAdmin(firmId);
+
+        match /chunks/{chunkId} {
+          allow get: if isFirmAdmin(firmId);
+          allow list: if canListFirmStaffDoc();
+          allow create: if isValidId(chunkId)
+            && isFirmAdmin(firmId)
+            && isValidFirmBackupChunk(incoming(), firmId, backupId, chunkId)
+            && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+            && incoming().createdByUid == request.auth.uid
+            && incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isFirmAdmin(firmId);
+        }
+      }
+    }
+
+    match /invitations/{invitationId} {
+      allow get: if isVerifiedUser()
+        && isValidId(invitationId)
+        && (
+          existing().inviteeEmail == request.auth.token.email
+          || isFirmAdmin(existing().firmId)
+        );
+      allow list: if isVerifiedUser()
+        && (
+          resource.data.inviteeEmail == request.auth.token.email
+          || resource.data.invitedByUid == request.auth.uid
+          || resource.data.firmOwnerUid == request.auth.uid
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(invitationId)
+        && isValidInvitation(incoming(), invitationId)
+        && isFirmAdmin(incoming().firmId)
+        && incoming().invitedByUid == request.auth.uid
+        && incoming().firmOwnerUid == firmDoc(incoming().firmId).data.ownerUid
+        && incoming().status == 'PENDING'
+        && !incoming().roles.hasAny(['FIRM_OWNER'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(invitationId)
+        && isValidInvitation(incoming(), invitationId)
+        && existing().status == 'PENDING'
+        && incoming().invitationId == existing().invitationId
+        && incoming().firmId == existing().firmId
+        && incoming().firmName == existing().firmName
+        && incoming().firmOwnerUid == existing().firmOwnerUid
+        && incoming().inviteeEmail == existing().inviteeEmail
+        && incoming().invitedByUid == existing().invitedByUid
+        && incoming().roles == existing().roles
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().inviteeEmail == request.auth.token.email
+            && incoming().status == 'ACCEPTED'
+            && incoming().acceptedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/firms/$(existing().firmId)/memberships/$(request.auth.uid))
+          )
+          ||
+          (
+            isFirmAdmin(existing().firmId)
+            && incoming().status == 'REVOKED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(invitationId) && isFirmAdmin(existing().firmId);
+    }
+  }
+}

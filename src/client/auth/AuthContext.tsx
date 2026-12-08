@@ -1,0 +1,416 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  where,
+} from 'firebase/firestore';
+import { auth, db, googleAuthProvider, testFirestoreConnection } from '../lib/firebase.ts';
+import { handleFirestoreError, OperationType } from '../lib/firestoreErrors.ts';
+import {
+  revokeSession,
+  syncUserOnLogin,
+  type AuditLogDoc,
+  type FirmDoc,
+  type FirmMembershipDoc,
+  type InvitationDoc,
+  type UserFirmLinkDoc,
+  type UserPrivateInfoDoc,
+  type UserProfileDoc,
+  type UserSessionDoc,
+} from '../modules/identity/identityService.ts';
+
+interface ServerSessionStatus {
+  verified: boolean;
+  uid: string | null;
+  traceId: string | null;
+}
+
+interface AuthContextValue {
+  authReady: boolean;
+  user: User | null;
+  idToken: string | null;
+  serverSession: ServerSessionStatus | null;
+  profile: UserProfileDoc | null;
+  privateInfo: UserPrivateInfoDoc | null;
+  sessions: UserSessionDoc[];
+  currentSessionId: string | null;
+  personalAuditLogs: AuditLogDoc[];
+  userFirmLinks: UserFirmLinkDoc[];
+  pendingInvitations: InvitationDoc[];
+  activeFirmId: string | null;
+  setActiveFirmId: (firmId: string) => void;
+  activeFirm: FirmDoc | null;
+  activeMembership: FirmMembershipDoc | null;
+  firmMemberships: FirmMembershipDoc[];
+  firmInvitations: InvitationDoc[];
+  firmAuditLogs: AuditLogDoc[];
+  signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  registerWithEmail: (displayName: string, email: string, password: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  signOutUser: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [idToken, setIdToken] = useState<string | null>(null);
+  const [serverSession, setServerSession] = useState<ServerSessionStatus | null>(null);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+
+  const [profile, setProfile] = useState<UserProfileDoc | null>(null);
+  const [privateInfo, setPrivateInfo] = useState<UserPrivateInfoDoc | null>(null);
+  const [sessions, setSessions] = useState<UserSessionDoc[]>([]);
+  const [personalAuditLogs, setPersonalAuditLogs] = useState<AuditLogDoc[]>([]);
+  const [userFirmLinks, setUserFirmLinks] = useState<UserFirmLinkDoc[]>([]);
+  const [pendingInvitations, setPendingInvitations] = useState<InvitationDoc[]>([]);
+
+  const [activeFirmId, setActiveFirmId] = useState<string | null>(null);
+  const [activeFirm, setActiveFirm] = useState<FirmDoc | null>(null);
+  const [firmMemberships, setFirmMemberships] = useState<FirmMembershipDoc[]>([]);
+  const [firmInvitations, setFirmInvitations] = useState<InvitationDoc[]>([]);
+  const [firmAuditLogs, setFirmAuditLogs] = useState<AuditLogDoc[]>([]);
+
+  useEffect(() => {
+    void testFirestoreConnection();
+
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      if (!nextUser) {
+        setIdToken(null);
+        setServerSession(null);
+        setCurrentSessionId(null);
+        setProfile(null);
+        setPrivateInfo(null);
+        setSessions([]);
+        setPersonalAuditLogs([]);
+        setUserFirmLinks([]);
+        setPendingInvitations([]);
+        setActiveFirmId(null);
+        setActiveFirm(null);
+        setFirmMemberships([]);
+        setFirmInvitations([]);
+        setFirmAuditLogs([]);
+        setAuthReady(true);
+        return;
+      }
+
+      try {
+        // Hold ID token strictly in React memory (never localStorage)
+        const token = await nextUser.getIdToken();
+        setIdToken(token);
+
+        if (nextUser.emailVerified) {
+          const res = await fetch('/api/v1/auth/session', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (res.ok) {
+            const verifiedData = (await res.json()) as ServerSessionStatus;
+            setServerSession(verifiedData);
+          }
+
+          const sessionId = await syncUserOnLogin(nextUser);
+          setCurrentSessionId(sessionId);
+        }
+      } catch (err) {
+        console.error('Auth state initialization warning:', err);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // User-scoped Firestore listeners (only attached when authenticated & email verified)
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) {
+      return;
+    }
+
+    const email = (user.email ?? '').trim().toLowerCase();
+
+    const unsubProfile = onSnapshot(
+      doc(db, 'users', user.uid),
+      (snap) => {
+        setProfile(snap.exists() ? (snap.data() as UserProfileDoc) : null);
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `users/${user.uid}`),
+    );
+
+    const unsubPrivate = onSnapshot(
+      doc(db, 'users', user.uid, 'private', 'info'),
+      (snap) => {
+        setPrivateInfo(snap.exists() ? (snap.data() as UserPrivateInfoDoc) : null);
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `users/${user.uid}/private/info`),
+    );
+
+    const unsubSessions = onSnapshot(
+      query(collection(db, 'users', user.uid, 'sessions'), where('uid', '==', user.uid), limit(25)),
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as UserSessionDoc);
+        list.sort((a, b) => (b.lastActiveAt?.toMillis() ?? 0) - (a.lastActiveAt?.toMillis() ?? 0));
+        setSessions(list);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/sessions`),
+    );
+
+    const unsubPersonalAudit = onSnapshot(
+      query(collection(db, 'users', user.uid, 'auditLogs'), where('actorUid', '==', user.uid), limit(50)),
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as AuditLogDoc);
+        list.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+        setPersonalAuditLogs(list.slice(0, 30));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/auditLogs`),
+    );
+
+    const unsubLinks = onSnapshot(
+      query(collection(db, 'users', user.uid, 'memberships'), where('uid', '==', user.uid), limit(30)),
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (snap.metadata.hasPendingWrites) {
+          return;
+        }
+        const list = snap.docs
+          .map((d) => d.data() as UserFirmLinkDoc)
+          .filter((link) => link.status === 'ACTIVE');
+        setUserFirmLinks(list);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/memberships`),
+    );
+
+    const unsubInvites = email
+      ? onSnapshot(
+          query(collection(db, 'invitations'), where('inviteeEmail', '==', email), limit(30)),
+          (snap) => {
+            const list = snap.docs
+              .map((d) => d.data() as InvitationDoc)
+              .filter((inv) => inv.status === 'PENDING');
+            setPendingInvitations(list);
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'invitations'),
+        )
+      : () => {};
+
+    return () => {
+      unsubProfile();
+      unsubPrivate();
+      unsubSessions();
+      unsubPersonalAudit();
+      unsubLinks();
+      unsubInvites();
+    };
+  }, [authReady, user]);
+
+  // Select default activeFirmId when userFirmLinks change
+  useEffect(() => {
+    if (userFirmLinks.length === 0) {
+      setActiveFirmId(null);
+      return;
+    }
+    if (!activeFirmId || !userFirmLinks.some((l) => l.firmId === activeFirmId)) {
+      setActiveFirmId(userFirmLinks[0].firmId);
+    }
+  }, [userFirmLinks, activeFirmId]);
+
+  // Firm-scoped Firestore listeners (strictly scoped to activeFirmId)
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !activeFirmId) {
+      setActiveFirm(null);
+      setFirmMemberships([]);
+      setFirmInvitations([]);
+      setFirmAuditLogs([]);
+      return;
+    }
+
+    setActiveFirm(null);
+    setFirmMemberships([]);
+
+    const unsubFirm = onSnapshot(
+      doc(db, 'firms', activeFirmId),
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (snap.metadata.hasPendingWrites) {
+          return;
+        }
+        setActiveFirm(snap.exists() ? (snap.data() as FirmDoc) : null);
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `firms/${activeFirmId}`),
+    );
+
+    return () => {
+      unsubFirm();
+    };
+  }, [authReady, user, activeFirmId]);
+
+  // Secondary firm subcollection listeners once activeFirm metadata is loaded
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !activeFirm) {
+      return;
+    }
+
+    const isOwner = activeFirm.ownerUid === user.uid;
+
+    const memberQuery = isOwner
+      ? query(
+          collection(db, 'firms', activeFirm.firmId, 'memberships'),
+          where('firmOwnerUid', '==', user.uid),
+          limit(100),
+        )
+      : query(
+          collection(db, 'firms', activeFirm.firmId, 'memberships'),
+          where('uid', '==', user.uid),
+          limit(20),
+        );
+
+    const unsubMembers = onSnapshot(
+      memberQuery,
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (snap.metadata.hasPendingWrites) {
+          return;
+        }
+        const list = snap.docs.map((d) => d.data() as FirmMembershipDoc);
+        setFirmMemberships(list);
+      },
+      (error) =>
+        handleFirestoreError(error, OperationType.LIST, `firms/${activeFirm.firmId}/memberships`),
+    );
+
+    const invQuery = isOwner
+      ? query(collection(db, 'invitations'), where('firmOwnerUid', '==', user.uid), limit(100))
+      : query(collection(db, 'invitations'), where('invitedByUid', '==', user.uid), limit(100));
+
+    const unsubFirmInvites = onSnapshot(
+      invQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as InvitationDoc)
+          .filter((inv) => inv.firmId === activeFirm.firmId);
+        list.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+        setFirmInvitations(list);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'invitations'),
+    );
+
+    const auditQuery = isOwner
+      ? query(
+          collection(db, 'firms', activeFirm.firmId, 'auditLogs'),
+          where('firmOwnerUid', '==', user.uid),
+          limit(100),
+        )
+      : query(
+          collection(db, 'firms', activeFirm.firmId, 'auditLogs'),
+          where('actorUid', '==', user.uid),
+          limit(100),
+        );
+
+    const unsubAudit = onSnapshot(
+      auditQuery,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as AuditLogDoc);
+        list.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+        setFirmAuditLogs(list.slice(0, 50));
+      },
+      (error) =>
+        handleFirestoreError(error, OperationType.LIST, `firms/${activeFirm.firmId}/auditLogs`),
+    );
+
+    return () => {
+      unsubMembers();
+      unsubFirmInvites();
+      unsubAudit();
+    };
+  }, [authReady, user, activeFirm]);
+
+  const activeMembership = useMemo(() => {
+    if (!user || !activeFirmId) return null;
+    return firmMemberships.find((m) => m.uid === user.uid && m.firmId === activeFirmId) ?? null;
+  }, [firmMemberships, user, activeFirmId]);
+
+  const signInWithGoogle = useCallback(async () => {
+    await signInWithPopup(auth, googleAuthProvider);
+  }, []);
+
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+  }, []);
+
+  const registerWithEmail = useCallback(
+    async (displayName: string, email: string, password: string) => {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+      await updateProfile(cred.user, { displayName: displayName.trim() });
+      await sendEmailVerification(cred.user);
+    },
+    [],
+  );
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    await sendPasswordResetEmail(auth, email.trim().toLowerCase());
+  }, []);
+
+  const signOutUser = useCallback(async () => {
+    if (user && currentSessionId) {
+      try {
+        await revokeSession(user.uid, currentSessionId);
+      } catch {
+        // Proceed with local signOut even if session revocation fails
+      }
+    }
+    await signOut(auth);
+  }, [user, currentSessionId]);
+
+  const value: AuthContextValue = {
+    authReady,
+    user,
+    idToken,
+    serverSession,
+    profile,
+    privateInfo,
+    sessions,
+    currentSessionId,
+    personalAuditLogs,
+    userFirmLinks,
+    pendingInvitations,
+    activeFirmId,
+    setActiveFirmId,
+    activeFirm,
+    activeMembership,
+    firmMemberships,
+    firmInvitations,
+    firmAuditLogs,
+    signInWithGoogle,
+    signInWithEmail,
+    registerWithEmail,
+    sendPasswordReset,
+    signOutUser,
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used within AuthProvider');
+  }
+  return ctx;
+}

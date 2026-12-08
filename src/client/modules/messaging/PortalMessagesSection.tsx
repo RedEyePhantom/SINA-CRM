@@ -1,0 +1,625 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Bell,
+  CheckCheck,
+  Download,
+  MessageSquare,
+  Plus,
+  Send,
+} from 'lucide-react';
+import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import {
+  NOTIFICATION_CATEGORY_LABELS_FA,
+  THREAD_STATUS_LABELS_FA,
+  createThreadSchema,
+  sendMessageSchema,
+  type ThreadStatus,
+} from '../../../shared/messaging/messagingTypes.ts';
+import { useAuth } from '../../auth/AuthContext.tsx';
+import { Button } from '../../design-system/Button.tsx';
+import { Dialog } from '../../design-system/Dialog.tsx';
+import { Input, Select, Textarea } from '../../design-system/Input.tsx';
+import { EmptyState, LoadingState } from '../../design-system/States.tsx';
+import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
+import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
+import { useToast } from '../../design-system/ToastProvider.tsx';
+import { downloadPrivateDocumentVersion } from '../documents/documentService.ts';
+import { useFirmDocuments } from '../documents/useFirmDocuments.ts';
+import { useFirmMatters } from '../matters/useFirmMatters.ts';
+import {
+  createMessageThread,
+  markAllNotificationsRead,
+  markNotificationRead,
+  markThreadMessagesRead,
+  saveNotificationPreferences,
+  sendThreadReply,
+} from './messagingService.ts';
+import { useFirmMessaging, useFirmNotifications } from './useFirmMessaging.ts';
+
+function threadTone(status: ThreadStatus): StatusTone {
+  if (status === 'OPEN') return 'info';
+  if (status === 'WAITING_CLIENT') return 'warning';
+  return 'neutral';
+}
+
+interface PortalMessagesSectionProps {
+  initialTab?: 'messages' | 'notifications';
+}
+
+export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessagesSectionProps) {
+  const { user, profile, activeFirm, activeMembership, firmMemberships } = useAuth();
+  const { matters } = useFirmMatters(null, 'portal');
+  const { documents } = useFirmDocuments(null, 'portal');
+  const { notify } = useToast();
+
+  const [tab, setTab] = useState<'messages' | 'notifications'>(initialTab);
+  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
+  const { loadingThreads, loadingMessages, threads, messages } = useFirmMessaging(
+    selectedThreadId,
+    'portal',
+  );
+  const {
+    loading: loadingNotifs,
+    notifications,
+    unreadCount,
+    preferences,
+  } = useFirmNotifications();
+
+  const [replyBody, setReplyBody] = useState('');
+  const [replyDocId, setReplyDocId] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [savingThread, setSavingThread] = useState(false);
+  const [newMatterId, setNewMatterId] = useState('');
+  const [newSubject, setNewSubject] = useState('');
+  const [newBody, setNewBody] = useState('');
+
+  const [inAppEnabled, setInAppEnabled] = useState(true);
+  const [emailDigestEnabled, setEmailDigestEnabled] = useState(true);
+  const [smsCriticalAlertsEnabled, setSmsCriticalAlertsEnabled] = useState(false);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (preferences) {
+      setInAppEnabled(preferences.inAppEnabled);
+      setEmailDigestEnabled(preferences.emailDigestEnabled);
+      setSmsCriticalAlertsEnabled(preferences.smsCriticalAlertsEnabled);
+    }
+  }, [preferences]);
+
+  const activeThread = useMemo(
+    () => threads.find((t) => t.threadId === selectedThreadId) ?? null,
+    [threads, selectedThreadId],
+  );
+
+  useEffect(() => {
+    if (!user || !activeFirm || !activeThread || messages.length === 0) return;
+    const hasUnread = messages.some((m) => !m.readByUids.includes(user.uid));
+    if (hasUnread) {
+      void markThreadMessagesRead(activeFirm.firmId, activeThread.threadId, user.uid, messages);
+    }
+  }, [user, activeFirm, activeThread, messages]);
+
+  if (!user || !activeFirm || !activeMembership) {
+    return null;
+  }
+
+  const actorName = profile?.displayName ?? activeMembership.memberDisplayName;
+
+  const handleOpenNew = () => {
+    setNewMatterId(matters[0]?.matterId ?? '');
+    setNewSubject('');
+    setNewBody('');
+    setNewModalOpen(true);
+  };
+
+  const handleCreatePortalThread = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const matter = matters.find((m) => m.matterId === newMatterId);
+    if (!matter) {
+      notify({
+        tone: 'error',
+        title: 'ابتدا باید یک پرونده متصل به حساب شما وجود داشته باشد',
+      });
+      return;
+    }
+
+    const parsed = createThreadSchema.safeParse({
+      matterId: matter.matterId,
+      channelType: 'CLIENT_PORTAL',
+      subject: newSubject,
+      initialBody: newBody,
+    });
+    if (!parsed.success) {
+      notify({
+        tone: 'error',
+        title: 'اطلاعات پیام معتبر نیست',
+        description: parsed.error.issues[0]?.message,
+      });
+      return;
+    }
+
+    setSavingThread(true);
+    try {
+      const { threadId } = await createMessageThread(
+        activeFirm,
+        firmMemberships,
+        user.uid,
+        actorName,
+        activeMembership.roles,
+        {
+          matter,
+          channelType: 'CLIENT_PORTAL',
+          subject: parsed.data.subject,
+          initialBody: parsed.data.initialBody,
+        },
+      );
+      setNewModalOpen(false);
+      setSelectedThreadId(threadId);
+      notify({ tone: 'success', title: 'پیام شما برای وکیل پرونده ارسال شد' });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: 'خطا در ارسال پیام',
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setSavingThread(false);
+    }
+  };
+
+  const handleReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeThread) return;
+
+    const parsed = sendMessageSchema.safeParse({
+      threadId: activeThread.threadId,
+      body: replyBody,
+      attachedDocId: replyDocId || undefined,
+    });
+    if (!parsed.success) {
+      notify({
+        tone: 'error',
+        title: 'متن پاسخ معتبر نیست',
+        description: parsed.error.issues[0]?.message,
+      });
+      return;
+    }
+
+    setSendingReply(true);
+    try {
+      const attachedDoc = documents.find((d) => d.docId === parsed.data.attachedDocId) ?? null;
+      await sendThreadReply(
+        activeFirm,
+        firmMemberships,
+        user.uid,
+        actorName,
+        activeMembership.roles,
+        activeThread,
+        {
+          body: parsed.data.body,
+          attachedDoc,
+        },
+      );
+      setReplyBody('');
+      setReplyDocId('');
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: 'خطا در ارسال پاسخ',
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const handleDownloadAttachment = async (docId: string) => {
+    const docItem = documents.find((d) => d.docId === docId);
+    if (!docItem?.currentVersionId) {
+      notify({ tone: 'warning', title: 'دسترسی به این فایل در دسترس نیست' });
+      return;
+    }
+    await downloadPrivateDocumentVersion(activeFirm.firmId, docItem.docId, docItem.currentVersionId);
+  };
+
+  const handleSavePrefs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPrefs(true);
+    try {
+      await saveNotificationPreferences(activeFirm, user.uid, {
+        inAppEnabled,
+        emailDigestEnabled,
+        smsCriticalAlertsEnabled,
+      });
+      notify({ tone: 'success', title: 'تنظیمات اطلاع‌رسانی ذخیره شد' });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: 'خطا در ذخیره تنظیمات',
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#FAF9F6] dark:bg-[#0D131F] border border-[#E6E4DD] dark:border-[#1F293D]">
+          <button
+            type="button"
+            onClick={() => setTab('messages')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+              tab === 'messages'
+                ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F5F2EB] border border-[#E6E4DD] dark:border-[#1F293D]'
+                : 'text-[#6B7280] dark:text-[#94A3B8]'
+            }`}
+          >
+            مکاتبات با تیم حقوقی ({toPersianDigits(threads.length)})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('notifications')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+              tab === 'notifications'
+                ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F5F2EB] border border-[#E6E4DD] dark:border-[#1F293D]'
+                : 'text-[#6B7280] dark:text-[#94A3B8]'
+            }`}
+          >
+            <span>اعلان‌های من</span>
+            {unreadCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-[#B42318] text-white text-[10px] font-mono">
+                {toPersianDigits(unreadCount)}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {tab === 'messages' && matters.length > 0 && (
+          <Button
+            size="sm"
+            icon={<Plus className="h-4 w-4" aria-hidden="true" />}
+            onClick={handleOpenNew}
+          >
+            ارسال پیام جدید به وکیل
+          </Button>
+        )}
+      </div>
+
+      {tab === 'messages' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <section className="lg:col-span-5 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-3 min-w-0">
+            <h2 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+              گفتگوهای پرونده‌های من
+            </h2>
+            {loadingThreads ? (
+              <LoadingState label="در حال بارگذاری گفتگوها..." />
+            ) : threads.length === 0 ? (
+              <EmptyState
+                icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
+                title="پیامی در پورتال ثبت نشده است"
+                description="برای پرسش درباره روند پرونده یا پاسخ به تیم حقوقی، یک پیام جدید ارسال کنید."
+              />
+            ) : (
+              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                {threads.map((t) => (
+                  <button
+                    key={t.threadId}
+                    type="button"
+                    onClick={() => setSelectedThreadId(t.threadId)}
+                    className={`text-start px-3 py-3 transition-colors cursor-pointer ${
+                      t.threadId === selectedThreadId
+                        ? 'border-s-2 border-[#A87B2D] dark:border-[#CFA55B] bg-[#FAF7F0] dark:bg-[#161F30]'
+                        : 'hover:bg-[#FAF9F6] dark:hover:bg-[#0D131F]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] truncate">
+                          {t.subject}
+                        </span>
+                        <TestDataBadge id={t.threadId} />
+                      </div>
+                      <StatusBadge tone={threadTone(t.status)} label={THREAD_STATUS_LABELS_FA[t.status]} />
+                    </div>
+                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] line-clamp-2">
+                      {t.lastSenderName}: {t.lastMessagePreview}
+                    </p>
+                    <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                      {t.matterInternalRef} — {t.matterTitle}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="lg:col-span-7 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6 flex flex-col gap-4 min-w-0">
+            {!activeThread ? (
+              <EmptyState
+                icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
+                title="یک گفتگو را برای مشاهده انتخاب کنید"
+                description="تمام مکاتبات امن شما با تیم حقوقی پرونده به همراه وضعیت مشاهده در این بخش نگهداری می‌شوند."
+              />
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+                  <div className="min-w-0">
+                    <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                      {activeThread.subject}
+                    </h3>
+                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                      پرونده {activeThread.matterInternalRef} — {activeThread.matterTitle}
+                    </p>
+                  </div>
+                  <StatusBadge
+                    tone={threadTone(activeThread.status)}
+                    label={THREAD_STATUS_LABELS_FA[activeThread.status]}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-3 max-h-[400px] overflow-y-auto pe-1">
+                  {loadingMessages && messages.length === 0 ? (
+                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">در حال دریافت پیام‌ها...</p>
+                  ) : (
+                    messages.map((msg) => {
+                      const staffReadCount = msg.readByUids.filter((u) => u !== user.uid).length;
+                      return (
+                        <div
+                          key={msg.messageId}
+                          className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
+                            msg.senderRoleType === 'CLIENT'
+                              ? 'border-[#D9C7A3] dark:border-[#4A3B1F] bg-[#FAF7F0] dark:bg-[#17150F]'
+                              : 'border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                              {msg.senderName} ({msg.senderRoleType === 'CLIENT' ? 'شما' : 'تیم حقوقی'})
+                            </span>
+                            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                              {msg.createdAt ? formatJalaliDateTime(msg.createdAt.toDate()) : ''}
+                            </span>
+                          </div>
+                          <p className="text-sm text-[#111827] dark:text-[#E5E9F0] whitespace-pre-wrap leading-relaxed">
+                            {msg.body}
+                          </p>
+                          {msg.attachedDocId && (
+                            <div>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                                onClick={() => void handleDownloadAttachment(msg.attachedDocId!)}
+                              >
+                                دریافت فایل پیوست: {msg.attachedDocTitle ?? msg.attachedDocId}
+                              </Button>
+                            </div>
+                          )}
+                          {msg.senderRoleType === 'CLIENT' && (
+                            <div className="flex items-center justify-end gap-1 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                              <CheckCheck
+                                className={`h-3.5 w-3.5 ${
+                                  staffReadCount > 0 ? 'text-[#0F766E] dark:text-[#5EEAD4]' : ''
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {staffReadCount > 0
+                                  ? 'مشاهده‌شده توسط تیم حقوقی'
+                                  : 'در انتظار بررسی وکیل'}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {activeThread.status !== 'CLOSED' && (
+                  <form
+                    onSubmit={handleReply}
+                    className="pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-col gap-3"
+                  >
+                    <Textarea
+                      label="پاسخ به تیم حقوقی"
+                      required
+                      placeholder="پیام خود را بنویسید..."
+                      value={replyBody}
+                      onChange={(e) => setReplyBody(e.target.value)}
+                    />
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <div className="w-full sm:w-64">
+                        <Select
+                          label="پیوست مدرک پورتال (اختیاری)"
+                          value={replyDocId}
+                          onChange={(e) => setReplyDocId(e.target.value)}
+                          options={[
+                            { value: '', label: 'بدون پیوست' },
+                            ...documents
+                              .filter((d) => Boolean(d.currentVersionId))
+                              .map((d) => ({ value: d.docId, label: d.title })),
+                          ]}
+                        />
+                      </div>
+                      <Button
+                        type="submit"
+                        loading={sendingReply}
+                        icon={<Send className="h-4 w-4" aria-hidden="true" />}
+                      >
+                        ارسال پاسخ
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <section className="lg:col-span-7 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+              <div className="flex items-center gap-2">
+                <Bell className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                  اعلان‌های پورتال من ({toPersianDigits(notifications.length)})
+                </h2>
+              </div>
+              {unreadCount > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void markAllNotificationsRead(activeFirm.firmId, notifications)}
+                >
+                  علامت‌گذاری همه به‌عنوان خوانده‌شده
+                </Button>
+              )}
+            </div>
+
+            {loadingNotifs ? (
+              <LoadingState label="در حال دریافت اعلان‌ها..." />
+            ) : notifications.length === 0 ? (
+              <EmptyState
+                icon={<Bell className="h-5 w-5" aria-hidden="true" />}
+                title="اعلان جدیدی ندارید"
+                description="پیام‌های جدید وکیل، جلسات دادگاه و درخواست‌های ارسال مدرک اینجا نمایش داده می‌شوند."
+              />
+            ) : (
+              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                {notifications.map((n) => (
+                  <button
+                    key={n.notificationId}
+                    type="button"
+                    onClick={async () => {
+                      if (!n.isRead) {
+                        await markNotificationRead(activeFirm.firmId, n.notificationId);
+                      }
+                      if (n.threadId) {
+                        setTab('messages');
+                        setSelectedThreadId(n.threadId);
+                      }
+                    }}
+                    className={`py-3 text-start flex flex-col gap-1 cursor-pointer ${
+                      n.isRead ? 'opacity-75' : 'bg-[#FAF7F0] dark:bg-[#161F30] px-3 rounded-lg'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                          {n.title}
+                        </span>
+                        <TestDataBadge id={n.notificationId} />
+                      </div>
+                      <StatusBadge
+                        tone={n.isRead ? 'neutral' : 'warning'}
+                        label={n.isRead ? 'خوانده‌شده' : NOTIFICATION_CATEGORY_LABELS_FA[n.category]}
+                      />
+                    </div>
+                    <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1]">{n.body}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="lg:col-span-5 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6 h-fit min-w-0">
+            <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB] mb-3">
+              تنظیمات دریافت اعلان
+            </h3>
+            <form onSubmit={handleSavePrefs} className="flex flex-col gap-3 text-xs">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#4B5563] dark:text-[#CBD5E1]">
+                <input
+                  type="checkbox"
+                  checked={inAppEnabled}
+                  onChange={(e) => setInAppEnabled(e.target.checked)}
+                  className="rounded border-[#D5D1C8]"
+                />
+                <span>نمایش اعلان در پورتال موکل</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#4B5563] dark:text-[#CBD5E1]">
+                <input
+                  type="checkbox"
+                  checked={emailDigestEnabled}
+                  onChange={(e) => setEmailDigestEnabled(e.target.checked)}
+                  className="rounded border-[#D5D1C8]"
+                />
+                <span>دریافت اعلان ایمیلی برای پیام‌های جدید وکیل</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#4B5563] dark:text-[#CBD5E1]">
+                <input
+                  type="checkbox"
+                  checked={smsCriticalAlertsEnabled}
+                  onChange={(e) => setSmsCriticalAlertsEnabled(e.target.checked)}
+                  className="rounded border-[#D5D1C8]"
+                />
+                <span>دریافت پیامک یادآور جلسات دادگاه</span>
+              </label>
+              <div className="pt-2">
+                <Button type="submit" size="sm" loading={savingPrefs}>
+                  ذخیره تنظیمات
+                </Button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      <Dialog
+        open={newModalOpen}
+        onClose={() => setNewModalOpen(false)}
+        title="ارسال پیام جدید به وکیل پرونده"
+        description="پیام شما مستقیماً در صندوق اختصاصی پرونده برای تیم حقوقی مسئول ثبت می‌شود."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setNewModalOpen(false)}>
+              انصراف
+            </Button>
+            <Button type="submit" form="portal-new-thread-form" loading={savingThread}>
+              ارسال پیام
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="portal-new-thread-form"
+          onSubmit={handleCreatePortalThread}
+          className="flex flex-col gap-4"
+        >
+          <Select
+            label="انتخاب پرونده"
+            required
+            value={newMatterId}
+            onChange={(e) => setNewMatterId(e.target.value)}
+            options={matters.map((m) => ({
+              value: m.matterId,
+              label: `${m.internalRef} — ${m.title}`,
+            }))}
+          />
+          <Input
+            label="موضوع پیام"
+            required
+            placeholder="مثلاً: پرسش درباره زمان جلسه رسیدگی"
+            value={newSubject}
+            onChange={(e) => setNewSubject(e.target.value)}
+          />
+          <Textarea
+            label="متن پیام"
+            required
+            placeholder="توضیحات یا سوال خود را بنویسید..."
+            value={newBody}
+            onChange={(e) => setNewBody(e.target.value)}
+          />
+        </form>
+      </Dialog>
+    </div>
+  );
+}
