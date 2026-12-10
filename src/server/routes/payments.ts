@@ -37,7 +37,11 @@ export function createPaymentsRouter(
   authorizationStore: TrustedAuthorizationStore = createFirestoreRestAuthorizationStore(),
 ): Router {
   const router = Router();
-  const requireFirebaseAuth = createRequireFirebaseAuth(verifyToken, revocationStore);
+  const requireFirebaseAuth = createRequireFirebaseAuth(
+    verifyToken,
+    revocationStore,
+    authorizationStore,
+  );
 
   router.post(
     '/payments/sandbox/checkout',

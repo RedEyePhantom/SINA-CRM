@@ -2,7 +2,10 @@ import request from 'supertest';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
-import { createSimpleFirmAuthStore } from './helpers/testAuthStore.ts';
+import {
+  createSimpleFirmAuthStore,
+  InMemoryPersistentSessionRevocationStore,
+} from './helpers/testAuthStore.ts';
 
 function mockDecodedUser(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -43,6 +46,7 @@ describe('POST /api/v1/ocr/extract', () => {
   it('rejects disallowed MIME types such as text/html or image/svg+xml', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'uid_lawyer_1',
         firmId: 'firm_demo_1',
@@ -80,6 +84,7 @@ describe('POST /api/v1/ocr/extract', () => {
   it('returns structured OCR output when authenticated and verified', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'uid_lawyer_1',
         firmId: 'firm_demo_1',
@@ -121,6 +126,7 @@ describe('POST /api/v1/ocr/extract', () => {
     try {
       const app = createApiApp({
         verifyToken: async () => mockDecodedUser(),
+        revocationStore: new InMemoryPersistentSessionRevocationStore(),
         authorizationStore: createSimpleFirmAuthStore({
           uid: 'uid_lawyer_1',
           firmId: 'firm_demo_1',

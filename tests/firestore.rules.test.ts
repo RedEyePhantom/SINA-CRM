@@ -18,6 +18,7 @@ describe('Firebase Blueprint and Firestore Security Rules Invariants', () => {
       '/users/{userId}',
       '/users/{userId}/private/{docId}',
       '/users/{userId}/sessions/{sessionId}',
+      '/users/{userId}/revocations/{revocationId}',
       '/users/{userId}/memberships/{firmId}',
       '/users/{userId}/auditLogs/{logId}',
       '/firms/{firmId}',
@@ -71,6 +72,8 @@ describe('Firebase Blueprint and Firestore Security Rules Invariants', () => {
     expect(rulesText).toContain('match /users/{userId}');
     expect(rulesText).toContain('match /private/{docId}');
     expect(rulesText).toContain('match /sessions/{sessionId}');
+    expect(rulesText).toContain('match /revocations/{revocationId}');
+    expect(rulesText).toContain('isValidUserRevocation(');
     expect(rulesText).toContain('match /memberships/{firmId}');
     expect(rulesText).toContain('match /auditLogs/{logId}');
     expect(rulesText).toContain('match /firms/{firmId}');

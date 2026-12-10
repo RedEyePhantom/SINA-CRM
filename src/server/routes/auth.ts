@@ -6,6 +6,9 @@ import {
 } from '../lib/serverAuthorization.ts';
 import {
   defaultSessionRevocationStore,
+  resolveTokenIssuedAtSec,
+  SessionRevocationStoreUnavailableError,
+  type SessionRevocationScope,
   type SessionRevocationStore,
 } from '../lib/sessionRevocation.ts';
 import { asyncRouteHandler } from '../middleware/authorizeFirmOperation.ts';
@@ -17,7 +20,7 @@ import {
 } from '../middleware/requireFirebaseAuth.ts';
 
 const revokeSessionSchema = z.object({
-  scope: z.enum(['CURRENT_TOKEN', 'ALL_SESSIONS']).default('CURRENT_TOKEN'),
+  scope: z.enum(['SINGLE_SESSION', 'CURRENT_TOKEN', 'ALL_SESSIONS']).default('SINGLE_SESSION'),
 });
 
 export function createAuthRouter(
@@ -26,7 +29,7 @@ export function createAuthRouter(
   authorizationStore: TrustedAuthorizationStore = createFirestoreRestAuthorizationStore(),
 ): Router {
   const router = Router();
-  const requireAuth = createRequireFirebaseAuth(verifyToken, revocationStore);
+  const requireAuth = createRequireFirebaseAuth(verifyToken, revocationStore, authorizationStore);
 
   router.get(
     '/auth/session',
@@ -69,41 +72,94 @@ export function createAuthRouter(
     }),
   );
 
-  router.post('/auth/session/revoke', requireAuth, (req: AuthenticatedRequest, res) => {
-    const parsed = revokeSessionSchema.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      res.status(400).json({
-        error: {
-          code: 'INVALID_REVOKE_REQUEST',
-          message: 'درخواست لغو نشست نامعتبر است.',
-          traceId: req.traceId ?? 'unknown',
-        },
-      });
-      return;
-    }
+  router.post(
+    '/auth/session/revoke',
+    requireAuth,
+    asyncRouteHandler<AuthenticatedRequest>(async (req, res) => {
+      const parsed = revokeSessionSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            code: 'INVALID_REVOKE_REQUEST',
+            message: 'درخواست لغو نشست نامعتبر است.',
+            traceId: req.traceId ?? 'unknown',
+          },
+        });
+        return;
+      }
 
-    const uid = req.authUser?.uid ?? '';
-    const token = req.rawToken ?? '';
-    const tokenExpMs =
-      typeof req.authUser?.exp === 'number' && Number.isFinite(req.authUser.exp)
-        ? Math.max(req.authUser.exp * 1000, Date.now() + 60_000)
-        : Date.now() + 2 * 60 * 60 * 1000;
+      const uid = req.authUser?.uid?.trim() ?? '';
+      const token = req.rawToken?.trim() ?? '';
+      if (!uid || !token) {
+        res.status(401).json({
+          error: {
+            code: 'UNAUTHORIZED_INVALID_TOKEN',
+            message: 'اطلاعات نشست احرازشده کامل نیست.',
+            traceId: req.traceId ?? 'unknown',
+          },
+        });
+        return;
+      }
 
-    if (token) {
-      revocationStore.revokeToken(token, tokenExpMs);
-    }
-    if (parsed.data.scope === 'ALL_SESSIONS' && uid) {
-      revocationStore.revokeAllForUid(uid);
-    }
+      if (process.env.NODE_ENV === 'production' && !revocationStore.isPersistent) {
+        throw new AppHttpError(
+          503,
+          'SESSION_REVOCATION_STORE_UNAVAILABLE',
+          'ذخیره‌ساز پایدار ابطال نشست در محیط تولید فعال نیست.',
+        );
+      }
 
-    res.status(200).json({
-      revoked: true,
-      scope: parsed.data.scope,
-      uid: uid || null,
-      revokedAtIso: new Date().toISOString(),
-      traceId: req.traceId ?? null,
-    });
-  });
+      const tokenExpMs =
+        typeof req.authUser?.exp === 'number' && Number.isFinite(req.authUser.exp)
+          ? Math.max(req.authUser.exp * 1000, Date.now() + 60_000)
+          : Date.now() + 2 * 60 * 60 * 1000;
+
+      const effectiveScope: SessionRevocationScope =
+        parsed.data.scope === 'ALL_SESSIONS' ? 'ALL_SESSIONS' : 'SINGLE_SESSION';
+
+      try {
+        await revocationStore.revokeToken({
+          rawToken: token,
+          uid,
+          expiresAtMs: tokenExpMs,
+        });
+
+        let tokensValidAfterSec: number | undefined;
+        let sessionVersion: number | undefined;
+        if (effectiveScope === 'ALL_SESSIONS') {
+          const nowSec = Math.floor(Date.now() / 1000);
+          const tokenIatSec = req.authUser ? resolveTokenIssuedAtSec(req.authUser) : 0;
+          const accountState = await revocationStore.revokeAllForUid({
+            uid,
+            rawToken: token,
+            revokedAtSec: Math.max(nowSec, tokenIatSec),
+          });
+          tokensValidAfterSec = accountState.tokensValidAfterSec;
+          sessionVersion = accountState.sessionVersion;
+        }
+
+        res.status(200).json({
+          revoked: true,
+          scope: parsed.data.scope,
+          effectiveScope,
+          uid,
+          ...(tokensValidAfterSec !== undefined ? { tokensValidAfterSec } : {}),
+          ...(sessionVersion !== undefined ? { sessionVersion } : {}),
+          revokedAtIso: new Date().toISOString(),
+          traceId: req.traceId ?? null,
+        });
+      } catch (err) {
+        if (err instanceof SessionRevocationStoreUnavailableError) {
+          throw new AppHttpError(503, err.code, err.message);
+        }
+        throw new AppHttpError(
+          503,
+          'SESSION_REVOCATION_STORE_UNAVAILABLE',
+          'ثبت پایدار ابطال نشست با خطا مواجه شد.',
+        );
+      }
+    }),
+  );
 
   return router;
 }

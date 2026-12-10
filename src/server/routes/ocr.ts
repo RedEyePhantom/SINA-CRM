@@ -27,7 +27,11 @@ export function createOcrRouter(
   authorizationStore: TrustedAuthorizationStore = createFirestoreRestAuthorizationStore(),
 ): Router {
   const router = Router();
-  const requireFirebaseAuth = createRequireFirebaseAuth(verifyToken, revocationStore);
+  const requireFirebaseAuth = createRequireFirebaseAuth(
+    verifyToken,
+    revocationStore,
+    authorizationStore,
+  );
 
   router.post(
     '/ocr/extract',

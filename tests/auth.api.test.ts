@@ -3,7 +3,10 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
 import type { TokenVerifier } from '../src/server/middleware/requireFirebaseAuth.ts';
-import { InMemoryAuthorizationStore } from './helpers/testAuthStore.ts';
+import {
+  InMemoryAuthorizationStore,
+  InMemoryPersistentSessionRevocationStore,
+} from './helpers/testAuthStore.ts';
 
 function buildDecodedToken(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -79,6 +82,7 @@ describe('GET /api/v1/auth/session', () => {
 
   it('returns 200 with verified user identity when ID token is valid and verified', async () => {
     const app = createApiApp({
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: new InMemoryAuthorizationStore({
         users: [{ uid: 'uid-firm-owner-1', accountStatus: 'ACTIVE' }],
       }),
@@ -104,6 +108,7 @@ describe('GET /api/v1/auth/session', () => {
 
   it('returns 403 USER_ACCOUNT_INACTIVE when user account is suspended in trusted store', async () => {
     const app = createApiApp({
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: new InMemoryAuthorizationStore({
         users: [{ uid: 'uid-suspended-1', accountStatus: 'SUSPENDED' }],
       }),
@@ -124,9 +129,8 @@ describe('GET /api/v1/auth/session', () => {
   });
 
   it('revokes current Bearer token and all sessions for UID via POST /api/v1/auth/session/revoke', async () => {
-    const { SessionRevocationStore } = await import('../src/server/lib/sessionRevocation.ts');
-    const revocationStore = new SessionRevocationStore();
-    let currentIat = Math.floor(Date.now() / 1000) - 30;
+    const revocationStore = new InMemoryPersistentSessionRevocationStore();
+    const currentIat = Math.floor(Date.now() / 1000) - 30;
     const app = createApiApp({
       revocationStore,
       authorizationStore: new InMemoryAuthorizationStore({

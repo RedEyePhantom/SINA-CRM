@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
 import { buildIsolatedLegalPrompt, sanitizeUntrustedContextText } from '../src/shared/ai/aiTypes.ts';
 import { buildCsvDocument } from '../src/shared/reports/reportTypes.ts';
-import { createSimpleFirmAuthStore } from './helpers/testAuthStore.ts';
+import {
+  createSimpleFirmAuthStore,
+  InMemoryPersistentSessionRevocationStore,
+} from './helpers/testAuthStore.ts';
 
 function mockDecodedUser(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -77,6 +80,7 @@ describe('Phase 13 Security Hardening Audit Regression Suite', () => {
       const secretInternalErr = new Error('ECONNREFUSED 10.24.8.12:443 internal-token=abc123');
       const app = createApiApp({
         verifyToken: async () => mockDecodedUser(),
+        revocationStore: new InMemoryPersistentSessionRevocationStore(),
         authorizationStore: createSimpleFirmAuthStore({
           uid: 'uid_security_audit_1',
           firmId: 'firm_demo_1',
@@ -259,6 +263,7 @@ describe('Phase 13 Security Hardening Audit Regression Suite', () => {
     const app = createApiApp({
       rateLimitMaxPerMinute: 2,
       verifyToken: async () => mockDecodedUser(),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'uid_security_audit_1',
         firmId: 'firm_demo_1',

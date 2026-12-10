@@ -34,7 +34,11 @@ export function createRagRouter(
   authorizationStore: TrustedAuthorizationStore = createFirestoreRestAuthorizationStore(),
 ): Router {
   const router = Router();
-  const requireFirebaseAuth = createRequireFirebaseAuth(verifyToken, revocationStore);
+  const requireFirebaseAuth = createRequireFirebaseAuth(
+    verifyToken,
+    revocationStore,
+    authorizationStore,
+  );
 
   router.post(
     '/rag/embed',

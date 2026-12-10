@@ -47,6 +47,25 @@
       },
       "required": ["sessionId", "uid", "deviceLabel", "status", "createdAt", "lastActiveAt"]
     },
+    "UserSessionRevocation": {
+      "title": "UserSessionRevocation",
+      "description": "Persistent cross-instance token revocation and user session cutoff record.",
+      "type": "object",
+      "properties": {
+        "revocationId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["SINGLE_SESSION", "ALL_SESSIONS", "ACCOUNT_STATE"] },
+        "tokenHash": { "type": "string", "maxLength": 64 },
+        "tokensValidAfterSec": { "type": "integer" },
+        "sessionVersion": { "type": "integer" },
+        "accountSuspended": { "type": "boolean" },
+        "expiresAtMs": { "type": "integer" },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "revokedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["revocationId", "uid", "scope", "updatedAt"]
+    },
     "Firm": {
       "title": "Firm",
       "description": "Multi-tenant law firm or solo legal practice workspace.",
@@ -1317,6 +1336,10 @@
     "/users/{userId}/sessions/{sessionId}": {
       "schema": { "$ref": "#/entities/UserSession" },
       "description": "User device/session history with revocation support."
+    },
+    "/users/{userId}/revocations/{revocationId}": {
+      "schema": { "$ref": "#/entities/UserSessionRevocation" },
+      "description": "Persistent cross-instance token revocation markers and monotonic user session cutoffs."
     },
     "/users/{userId}/memberships/{firmId}": {
       "schema": { "$ref": "#/entities/UserFirmLink" },

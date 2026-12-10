@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type {
   ConsumePaymentSessionResult,
@@ -6,6 +7,16 @@ import type {
   PaymentSessionRecord,
   PaymentSessionStore,
 } from '../../src/server/lib/paymentGateway.ts';
+import type {
+  RevocationCheckReason,
+  RevokedTokenRecord,
+  SessionRevocationStore,
+  UserRevocationState,
+} from '../../src/server/lib/sessionRevocation.ts';
+import {
+  resolveTokenIssuedAtSec,
+  SessionRevocationStoreUnavailableError,
+} from '../../src/server/lib/sessionRevocation.ts';
 import type {
   StoreLookupResult,
   TrustedAiDraftRecord,
@@ -406,5 +417,168 @@ export class InMemoryAtomicPaymentSessionStore implements PaymentSessionStore {
     };
     this.sessions.set(k, updated);
     return { status: 'CONSUMED', session: { ...updated } };
+  }
+}
+
+export interface InMemoryPersistentSessionRevocationStoreOptions {
+  isPersistent?: boolean;
+  unavailable?: boolean;
+  yieldBeforeMutate?: boolean;
+}
+
+/**
+ * Test-only shared persistent session revocation store simulating atomic CAS
+ * writes, monotonic cutoff timestamps, multi-instance consistency, and fail-closed errors.
+ */
+export class InMemoryPersistentSessionRevocationStore implements SessionRevocationStore {
+  public readonly isPersistent: boolean;
+  public unavailable: boolean;
+  public readonly yieldBeforeMutate: boolean;
+  public readonly revokedTokens = new Map<string, RevokedTokenRecord>();
+  public readonly accountStates = new Map<string, UserRevocationState>();
+
+  constructor(options: InMemoryPersistentSessionRevocationStoreOptions = {}) {
+    this.isPersistent = options.isPersistent ?? true;
+    this.unavailable = options.unavailable ?? false;
+    this.yieldBeforeMutate = options.yieldBeforeMutate ?? true;
+  }
+
+  private hashToken(rawToken: string): string {
+    return crypto.createHash('sha256').update(rawToken.trim()).digest('hex');
+  }
+
+  async revokeToken(params: {
+    rawToken: string;
+    uid: string;
+    expiresAtMs?: number;
+  }): Promise<RevokedTokenRecord> {
+    if (this.unavailable) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    const clean = params.rawToken.trim();
+    if (!clean || !params.uid.trim()) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    if (this.yieldBeforeMutate) {
+      await Promise.resolve();
+    }
+    if (this.unavailable) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    const tokenHash = this.hashToken(clean);
+    const revocationId = `tok_${tokenHash.slice(0, 56)}`;
+    const existing = this.revokedTokens.get(`${params.uid}:${revocationId}`);
+    if (existing) {
+      return { ...existing };
+    }
+    const safeExpMs = Math.max(
+      Math.floor(params.expiresAtMs ?? Date.now() + 2 * 60 * 60 * 1000),
+      Date.now() + 60_000,
+    );
+    const rec: RevokedTokenRecord = {
+      revocationId,
+      tokenHash,
+      uid: params.uid,
+      scope: 'SINGLE_SESSION',
+      expiresAtMs: safeExpMs,
+      expiresAtIso: new Date(safeExpMs).toISOString(),
+    };
+    this.revokedTokens.set(`${params.uid}:${revocationId}`, rec);
+    return { ...rec };
+  }
+
+  async revokeAllForUid(params: {
+    uid: string;
+    rawToken: string;
+    revokedAtSec?: number;
+    accountSuspended?: boolean;
+  }): Promise<UserRevocationState> {
+    if (this.unavailable) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    if (this.yieldBeforeMutate) {
+      await Promise.resolve();
+    }
+    if (this.unavailable) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    const prev = this.accountStates.get(params.uid);
+    const requested = Math.max(0, Math.floor(params.revokedAtSec ?? Math.floor(Date.now() / 1000)));
+    const next: UserRevocationState = {
+      uid: params.uid,
+      tokensValidAfterSec: Math.max(prev?.tokensValidAfterSec ?? 0, requested),
+      sessionVersion: (prev?.sessionVersion ?? 0) + 1,
+      accountSuspended:
+        params.accountSuspended !== undefined
+          ? prev?.accountSuspended
+            ? true
+            : params.accountSuspended
+          : Boolean(prev?.accountSuspended),
+      updatedAtIso: new Date().toISOString(),
+    };
+    this.accountStates.set(params.uid, next);
+    return { ...next };
+  }
+
+  async markAccountSuspended(params: {
+    uid: string;
+    rawToken: string;
+    suspended: boolean;
+    revokedAtSec?: number;
+  }): Promise<UserRevocationState> {
+    if (this.unavailable) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    if (this.yieldBeforeMutate) {
+      await Promise.resolve();
+    }
+    if (this.unavailable) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    const prev = this.accountStates.get(params.uid);
+    const requested = Math.max(0, Math.floor(params.revokedAtSec ?? Math.floor(Date.now() / 1000)));
+    const next: UserRevocationState = {
+      uid: params.uid,
+      tokensValidAfterSec: Math.max(prev?.tokensValidAfterSec ?? 0, requested),
+      sessionVersion: (prev?.sessionVersion ?? 0) + 1,
+      accountSuspended: params.suspended,
+      updatedAtIso: new Date().toISOString(),
+    };
+    this.accountStates.set(params.uid, next);
+    return { ...next };
+  }
+
+  async inspectRevocationReason(
+    rawToken: string,
+    decoded: DecodedIdToken,
+  ): Promise<RevocationCheckReason> {
+    if (this.unavailable) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    if (this.yieldBeforeMutate) {
+      await Promise.resolve();
+    }
+    if (this.unavailable) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    const tokenHash = this.hashToken(rawToken);
+    const tokDoc = this.revokedTokens.get(`${decoded.uid}:tok_${tokenHash.slice(0, 56)}`);
+    if (tokDoc && tokDoc.expiresAtMs > Date.now()) {
+      return 'SINGLE_SESSION_REVOKED';
+    }
+    const state = this.accountStates.get(decoded.uid);
+    if (state) {
+      if (state.accountSuspended) {
+        return 'ACCOUNT_SUSPENDED';
+      }
+      if (resolveTokenIssuedAtSec(decoded) <= state.tokensValidAfterSec) {
+        return 'ALL_SESSIONS_REVOKED';
+      }
+    }
+    return 'ACTIVE';
+  }
+
+  async isRevoked(rawToken: string, decoded: DecodedIdToken): Promise<boolean> {
+    return (await this.inspectRevocationReason(rawToken, decoded)) !== 'ACTIVE';
   }
 }

@@ -2,7 +2,10 @@ import request from 'supertest';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
-import { createSimpleFirmAuthStore } from './helpers/testAuthStore.ts';
+import {
+  createSimpleFirmAuthStore,
+  InMemoryPersistentSessionRevocationStore,
+} from './helpers/testAuthStore.ts';
 
 function mockDecodedUser(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -49,6 +52,7 @@ describe('Phase 11 AI Document Analysis & Legal Drafting Endpoints', () => {
   it('validates payloads and returns 400 when consent or required text is invalid', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'uid_lawyer_1',
         firmId: 'firm_1',
@@ -88,6 +92,7 @@ describe('Phase 11 AI Document Analysis & Legal Drafting Endpoints', () => {
   it('returns structured deep analysis and structured legal draft outputs when authenticated', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'uid_lawyer_1',
         firmId: 'firm_demo_1',
@@ -180,6 +185,7 @@ describe('Phase 11 AI Document Analysis & Legal Drafting Endpoints', () => {
     try {
       const app = createApiApp({
         verifyToken: async () => mockDecodedUser(),
+        revocationStore: new InMemoryPersistentSessionRevocationStore(),
         authorizationStore: createSimpleFirmAuthStore({
           uid: 'uid_lawyer_1',
           firmId: 'firm_demo_1',

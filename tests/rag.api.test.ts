@@ -2,7 +2,10 @@ import request from 'supertest';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
-import { createSimpleFirmAuthStore } from './helpers/testAuthStore.ts';
+import {
+  createSimpleFirmAuthStore,
+  InMemoryPersistentSessionRevocationStore,
+} from './helpers/testAuthStore.ts';
 
 function mockDecodedUser(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -49,6 +52,7 @@ describe('Phase 10 RAG Embedding API routes (/api/v1/rag/*)', () => {
   it('validates payloads with 400 and returns structured chunk & query embeddings when authenticated', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'uid_lawyer_1',
         firmId: 'firm_demo_1',
@@ -121,6 +125,7 @@ describe('Phase 10 RAG Embedding API routes (/api/v1/rag/*)', () => {
     try {
       const app = createApiApp({
         verifyToken: async () => mockDecodedUser(),
+        revocationStore: new InMemoryPersistentSessionRevocationStore(),
         authorizationStore: createSimpleFirmAuthStore({
           uid: 'uid_lawyer_1',
           firmId: 'firm_demo_1',

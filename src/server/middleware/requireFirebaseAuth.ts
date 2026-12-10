@@ -1,6 +1,7 @@
 import type { NextFunction, Response } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
+import type { TrustedAuthorizationStore } from '../lib/serverAuthorization.ts';
 import {
   defaultSessionRevocationStore,
   type SessionRevocationStore,
@@ -17,6 +18,7 @@ export type TokenVerifier = (token: string) => Promise<DecodedIdToken>;
 export function createRequireFirebaseAuth(
   verifyToken: TokenVerifier = (token) => adminAuth.verifyIdToken(token),
   revocationStore: SessionRevocationStore = defaultSessionRevocationStore,
+  authorizationStore?: TrustedAuthorizationStore,
 ) {
   return async (
     req: AuthenticatedRequest,
@@ -47,20 +49,55 @@ export function createRequireFirebaseAuth(
       return;
     }
 
+    if (process.env.NODE_ENV === 'production' && !revocationStore.isPersistent) {
+      res.status(503).json({
+        error: {
+          code: 'SESSION_REVOCATION_STORE_UNAVAILABLE',
+          message: 'ذخیره‌ساز پایدار ابطال نشست در محیط تولید فعال نیست. دسترسی متوقف شد.',
+          traceId: req.traceId ?? 'unknown',
+        },
+      });
+      return;
+    }
+
+    let decoded: DecodedIdToken;
     try {
-      const decoded = await verifyToken(token);
-      if (!decoded.email_verified) {
+      decoded = await verifyToken(token);
+    } catch {
+      res.status(401).json({
+        error: {
+          code: 'UNAUTHORIZED_INVALID_TOKEN',
+          message: 'نشست کاربری معتبر نیست یا منقضی شده است.',
+          traceId: req.traceId ?? 'unknown',
+        },
+      });
+      return;
+    }
+
+    if (!decoded.email_verified) {
+      res.status(403).json({
+        error: {
+          code: 'EMAIL_NOT_VERIFIED',
+          message: 'نشانی ایمیل حساب کاربری تایید نشده است.',
+          traceId: req.traceId ?? 'unknown',
+        },
+      });
+      return;
+    }
+
+    try {
+      const revocationStatus = await revocationStore.inspectRevocationReason(token, decoded);
+      if (revocationStatus === 'ACCOUNT_SUSPENDED') {
         res.status(403).json({
           error: {
-            code: 'EMAIL_NOT_VERIFIED',
-            message: 'نشانی ایمیل حساب کاربری تایید نشده است.',
+            code: 'USER_ACCOUNT_INACTIVE',
+            message: 'حساب کاربری شما غیرفعال یا مسدود شده است.',
             traceId: req.traceId ?? 'unknown',
           },
         });
         return;
       }
-
-      if (revocationStore.isRevoked(token, decoded)) {
+      if (revocationStatus !== 'ACTIVE') {
         res.status(401).json({
           error: {
             code: 'TOKEN_REVOKED',
@@ -70,18 +107,64 @@ export function createRequireFirebaseAuth(
         });
         return;
       }
-
-      req.authUser = decoded;
-      req.rawToken = token;
-      next();
     } catch {
-      res.status(401).json({
+      res.status(503).json({
         error: {
-          code: 'UNAUTHORIZED_INVALID_TOKEN',
-          message: 'نشست کاربری معتبر نیست یا منقضی شده است.',
+          code: 'SESSION_REVOCATION_STORE_UNAVAILABLE',
+          message: 'سرویس بررسی وضعیت ابطال نشست در دسترس نیست. درخواست به صورت ایمن رد شد.',
           traceId: req.traceId ?? 'unknown',
         },
       });
+      return;
     }
+
+    if (authorizationStore) {
+      try {
+        const userRes = await authorizationStore.getUser(token, decoded.uid);
+        if (userRes.status === 'UNAVAILABLE') {
+          res.status(503).json({
+            error: {
+              code: 'AUTHORIZATION_BACKEND_UNAVAILABLE',
+              message: 'سرویس بررسی وضعیت حساب کاربری موقتاً در دسترس نیست.',
+              traceId: req.traceId ?? 'unknown',
+            },
+          });
+          return;
+        }
+        if (userRes.status === 'PERMISSION_DENIED') {
+          res.status(403).json({
+            error: {
+              code: 'USER_ACCESS_DENIED',
+              message: 'دسترسی به اطلاعات حساب کاربری مجاز نیست.',
+              traceId: req.traceId ?? 'unknown',
+            },
+          });
+          return;
+        }
+        if (userRes.status === 'FOUND' && userRes.data.accountStatus !== 'ACTIVE') {
+          res.status(403).json({
+            error: {
+              code: 'USER_ACCOUNT_INACTIVE',
+              message: 'حساب کاربری شما غیرفعال یا مسدود شده است.',
+              traceId: req.traceId ?? 'unknown',
+            },
+          });
+          return;
+        }
+      } catch {
+        res.status(503).json({
+          error: {
+            code: 'AUTHORIZATION_BACKEND_UNAVAILABLE',
+            message: 'سرویس بررسی وضعیت حساب کاربری موقتاً در دسترس نیست.',
+            traceId: req.traceId ?? 'unknown',
+          },
+        });
+        return;
+      }
+    }
+
+    req.authUser = decoded;
+    req.rawToken = token;
+    next();
   };
 }

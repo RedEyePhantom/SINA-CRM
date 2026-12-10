@@ -11,6 +11,7 @@ import {
   buildTestDecodedToken,
   InMemoryAtomicPaymentSessionStore,
   InMemoryAuthorizationStore,
+  InMemoryPersistentSessionRevocationStore,
 } from './helpers/testAuthStore.ts';
 
 function setupMultiTenantHarness() {
@@ -139,7 +140,10 @@ function setupMultiTenantHarness() {
   const paymentSessionStore = new InMemoryAtomicPaymentSessionStore();
   const paymentGateway = createPaymentGateway({ sessionStore: paymentSessionStore });
 
+  const revocationStore = new InMemoryPersistentSessionRevocationStore();
+
   const app = createApiApp({
+    revocationStore,
     authorizationStore: store,
     paymentGateway,
     verifyToken: async (tok) => {

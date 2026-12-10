@@ -2,7 +2,10 @@ import request from 'supertest';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
-import { createSimpleFirmAuthStore } from './helpers/testAuthStore.ts';
+import {
+  createSimpleFirmAuthStore,
+  InMemoryPersistentSessionRevocationStore,
+} from './helpers/testAuthStore.ts';
 
 function mockDecodedUser(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -43,6 +46,7 @@ describe('POST /api/v1/ai/assistant', () => {
   it('rejects payloads missing explicit consent or enabled sources with 400', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'uid_lawyer_1',
         firmId: 'firm_demo_1',
@@ -71,6 +75,7 @@ describe('POST /api/v1/ai/assistant', () => {
   it('returns structured grounded citations and needsHumanReview=true when authenticated', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'uid_lawyer_1',
         firmId: 'firm_demo_1',
@@ -135,6 +140,7 @@ describe('POST /api/v1/ai/assistant', () => {
     try {
       const app = createApiApp({
         verifyToken: async () => mockDecodedUser(),
+        revocationStore: new InMemoryPersistentSessionRevocationStore(),
         authorizationStore: createSimpleFirmAuthStore({
           uid: 'uid_lawyer_1',
           firmId: 'firm_demo_1',

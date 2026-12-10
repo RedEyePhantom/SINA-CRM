@@ -27,7 +27,11 @@ export function createNotificationsRouter(
   authorizationStore: TrustedAuthorizationStore = createFirestoreRestAuthorizationStore(),
 ): Router {
   const router = Router();
-  const requireFirebaseAuth = createRequireFirebaseAuth(verifyToken, revocationStore);
+  const requireFirebaseAuth = createRequireFirebaseAuth(
+    verifyToken,
+    revocationStore,
+    authorizationStore,
+  );
 
   router.post(
     '/notifications/dispatch',

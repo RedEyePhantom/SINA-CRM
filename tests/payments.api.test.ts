@@ -12,6 +12,7 @@ import {
   createSimpleFirmAuthStore,
   InMemoryAtomicPaymentSessionStore,
   InMemoryAuthorizationStore,
+  InMemoryPersistentSessionRevocationStore,
 } from './helpers/testAuthStore.ts';
 
 function makeVerifier(uid: string, email: string): TokenVerifier {
@@ -35,13 +36,15 @@ function createPaymentHarness(options?: {
     linkedClientPortalUid: uid,
   });
   const sessionStore = options?.sessionStore ?? new InMemoryAtomicPaymentSessionStore();
+  const revocationStore = new InMemoryPersistentSessionRevocationStore();
   const gateway = createPaymentGateway({ sessionStore });
   const app = createApiApp({
     verifyToken: makeVerifier(uid, `${uid}@example.com`),
+    revocationStore,
     authorizationStore: authStore,
     paymentGateway: gateway,
   });
-  return { app, authStore, sessionStore, gateway };
+  return { app, authStore, sessionStore, revocationStore, gateway };
 }
 
 /**
@@ -265,13 +268,16 @@ describe('Execution Block 02 — Payment Sandbox Integrity, Atomic Replay Protec
       roles: ['CLIENT'],
       invoiceId: 'inv_demo',
     });
+    const sharedRevocationStore = new InMemoryPersistentSessionRevocationStore();
     const clientApp = createApiApp({
       verifyToken: makeVerifier('usr_client_1', 'client@example.com'),
+      revocationStore: sharedRevocationStore,
       authorizationStore: authStore,
       paymentGateway: sharedGateway,
     });
     const otherUserApp = createApiApp({
       verifyToken: makeVerifier('usr_attacker_2', 'attacker@example.com'),
+      revocationStore: sharedRevocationStore,
       authorizationStore: authStore,
       paymentGateway: sharedGateway,
     });
@@ -439,13 +445,16 @@ describe('Execution Block 02 — Payment Sandbox Integrity, Atomic Replay Protec
       installmentIds: ['inst_1', 'inst_2'],
     });
 
+    const sharedRevocationStore = new InMemoryPersistentSessionRevocationStore();
     const instance1 = createApiApp({
       verifyToken: makeVerifier('usr_client_1', 'client@example.com'),
+      revocationStore: sharedRevocationStore,
       authorizationStore: sharedAuthStore,
       paymentGateway: createPaymentGateway({ sessionStore: sharedSessionStore }),
     });
     const instance2 = createApiApp({
       verifyToken: makeVerifier('usr_client_1', 'client@example.com'),
+      revocationStore: sharedRevocationStore,
       authorizationStore: sharedAuthStore,
       paymentGateway: createPaymentGateway({ sessionStore: sharedSessionStore }),
     });
@@ -522,8 +531,10 @@ describe('Execution Block 02 — Payment Sandbox Integrity, Atomic Replay Protec
         installmentIds: ['inst_1', 'inst_2'],
       });
 
+      const persistentRevocationStore = new InMemoryPersistentSessionRevocationStore();
       const appBeforeRestart = createApiApp({
         verifyToken: makeVerifier('usr_client_1', 'client@example.com'),
+        revocationStore: persistentRevocationStore,
         authorizationStore: authStore,
         paymentGateway: createPaymentGateway({ sessionStore: persistentStore }),
       });
@@ -563,6 +574,7 @@ describe('Execution Block 02 — Payment Sandbox Integrity, Atomic Replay Protec
       // Instantiate a completely new Gateway + Express App simulating fresh process startup
       const appAfterRestart = createApiApp({
         verifyToken: makeVerifier('usr_client_1', 'client@example.com'),
+        revocationStore: persistentRevocationStore,
         authorizationStore: authStore,
         paymentGateway: createPaymentGateway({ sessionStore: persistentStore }),
       });
@@ -952,6 +964,7 @@ describe('Execution Block 02 — Payment Sandbox Integrity, Atomic Replay Protec
     const sessionStore = new InMemoryAtomicPaymentSessionStore();
     const app = createApiApp({
       verifyToken: makeVerifier('usr_client_1', 'client@example.com'),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: authStore,
       paymentGateway: createPaymentGateway({ sessionStore }),
     });

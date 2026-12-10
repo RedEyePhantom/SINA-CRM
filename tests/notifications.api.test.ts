@@ -3,7 +3,10 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
 import type { TokenVerifier } from '../src/server/middleware/requireFirebaseAuth.ts';
-import { createSimpleFirmAuthStore } from './helpers/testAuthStore.ts';
+import {
+  createSimpleFirmAuthStore,
+  InMemoryPersistentSessionRevocationStore,
+} from './helpers/testAuthStore.ts';
 
 const validVerifier: TokenVerifier = async (): Promise<DecodedIdToken> => ({
   aud: 'test-project',
@@ -34,6 +37,7 @@ describe('POST /api/v1/notifications/dispatch', () => {
   it('rejects invalid channels, missing firmId, or empty payloads with 400', async () => {
     const app = createApiApp({
       verifyToken: validVerifier,
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'usr_lawyer_1',
         firmId: 'firm_demo_1',
@@ -58,6 +62,7 @@ describe('POST /api/v1/notifications/dispatch', () => {
     delete process.env.SMS_PROVIDER_WEBHOOK_URL;
     const app = createApiApp({
       verifyToken: validVerifier,
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
       authorizationStore: createSimpleFirmAuthStore({
         uid: 'usr_lawyer_1',
         firmId: 'firm_demo_1',
@@ -93,6 +98,7 @@ describe('POST /api/v1/notifications/dispatch', () => {
       process.env.EMAIL_PROVIDER_WEBHOOK_URL = 'https://hooks.example.test/email';
       const app = createApiApp({
         verifyToken: validVerifier,
+        revocationStore: new InMemoryPersistentSessionRevocationStore(),
         authorizationStore: createSimpleFirmAuthStore({
           uid: 'usr_lawyer_1',
           firmId: 'firm_demo_1',
