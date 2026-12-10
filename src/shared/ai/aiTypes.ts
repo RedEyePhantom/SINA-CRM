@@ -215,6 +215,11 @@ export const aiAssistantRequestSchema = z.object({
     .refine((v) => v === true, {
       message: 'تایید آگاهانه و پذیرش الزام بازبینی وکیل پیش از ارسال ضروری است.',
     }),
+  matterId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه پرونده نامعتبر است.')
+    .optional(),
   matterTitle: z.string().trim().max(180).optional(),
   matterInternalRef: z.string().trim().max(40).optional(),
   contextSnippets: z.array(aiContextSnippetSchema).max(6).optional(),

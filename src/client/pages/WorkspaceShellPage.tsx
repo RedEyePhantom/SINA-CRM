@@ -128,35 +128,36 @@ const FirmReportsSection = lazy(() =>
 interface NavSectionItem {
   id: string;
   label: string;
+  labelEn: string;
   icon: React.ReactNode;
   description: string;
 }
 
 const LAWYER_NAV: NavSectionItem[] = [
-  { id: 'overview', label: 'نمای کلی', icon: <LayoutDashboard className="h-4 w-4" />, description: 'اولویت‌های روز، جلسات دادگاه و مهلت‌های فوری.' },
-  { id: 'matters', label: 'پرونده‌ها', icon: <Briefcase className="h-4 w-4" />, description: 'ایجاد پرونده موقت و رسمی، دادرسی‌ها، اصحاب دعوا و ماشین وضعیت حقوقی.' },
-  { id: 'clients', label: 'موکلین', icon: <Users className="h-4 w-4" />, description: 'پرونده ارتباطی موکل، مخاطبین، سوابق و مدیریت چرخه ۱۱ مرحله‌ای حیات موکل.' },
-  { id: 'intake', label: 'پذیرش و مشاوره‌ها', icon: <UserPlus className="h-4 w-4" />, description: 'تقاضاهای مشاوره، پایش تعارض منافع با بررسی انسانی و تبدیل به موکل رسمی.' },
-  { id: 'calendar', label: 'تقویم', icon: <Calendar className="h-4 w-4" />, description: 'تقویم جلالی وکیل و موسسه، جلسات دادگاه و تشخیص تداخل زمانی.' },
-  { id: 'tasks', label: 'وظایف و مهلت‌ها', icon: <CheckSquare className="h-4 w-4" />, description: 'وظایف ارجاعی، مهلت‌های قانونی تفکیک‌شده بر اساس منبع و تایید وکیل.' },
-  { id: 'documents', label: 'اسناد', icon: <FileText className="h-4 w-4" />, description: 'نگهداری خصوصی اسناد، نسخه‌بندی، سطح دسترسی موکل و استخراج متن.' },
-  { id: 'communication', label: 'ارتباطات', icon: <MessageSquare className="h-4 w-4" />, description: 'گفتگوهای پرونده‌محور با تفکیک کامل یادداشت‌های داخلی از پیام‌های موکل.' },
-  { id: 'finance', label: 'امور مالی', icon: <CreditCard className="h-4 w-4" />, description: 'صورتحساب، حق‌المشاوره، اقساط، هزینه‌ها و دفترکل ریال/تومان.' },
-  { id: 'ai-assistant', label: 'دستیار هوش مصنوعی', icon: <Bot className="h-4 w-4" />, description: 'دستیار حقوقی، تحلیل عمیق اسناد، پیش‌نویس‌سازی با تاریخچه نسخه و RAG با تایید وکیل.' },
-  { id: 'reports', label: 'گزارش‌ها', icon: <Activity className="h-4 w-4" />, description: 'گزارش بار کاری وکلا، وضعیت چرخه پرونده‌ها، خلاصه مالی، پایش هوش مصنوعی و ممیزی موسسه.' },
-  { id: 'team', label: 'تیم و مجوزها', icon: <Scale className="h-4 w-4" />, description: 'مدیریت همکاران، دعوت‌نامه‌ها، نقش‌ها و ماتریس مجوزهای موسسه.' },
-  { id: 'settings', label: 'تنظیمات موسسه', icon: <Settings className="h-4 w-4" />, description: 'پیکربندی موسسه، واحد پولی، پشتیبان‌گیری و مدیریت داده‌های آزمایشی.' },
-  { id: 'profile', label: 'حساب و نشست‌ها', icon: <UserCog className="h-4 w-4" />, description: 'مشخصات پروفایل، اطلاعات هویتی خصوصی و مدیریت نشست‌های فعال.' },
+  { id: 'overview', label: 'نمای کلی', labelEn: 'Overview', icon: <LayoutDashboard className="h-4 w-4" />, description: 'اولویت‌های روز، جلسات دادگاه و مهلت‌های فوری.' },
+  { id: 'matters', label: 'پرونده‌ها', labelEn: 'Matters', icon: <Briefcase className="h-4 w-4" />, description: 'ایجاد پرونده موقت و رسمی، دادرسی‌ها، اصحاب دعوا و ماشین وضعیت حقوقی.' },
+  { id: 'clients', label: 'موکلین', labelEn: 'Clients', icon: <Users className="h-4 w-4" />, description: 'پرونده ارتباطی موکل، مخاطبین، سوابق و مدیریت چرخه ۱۱ مرحله‌ای حیات موکل.' },
+  { id: 'intake', label: 'پذیرش و مشاوره‌ها', labelEn: 'Intake & Conflicts', icon: <UserPlus className="h-4 w-4" />, description: 'تقاضاهای مشاوره، پایش تعارض منافع با بررسی انسانی و تبدیل به موکل رسمی.' },
+  { id: 'calendar', label: 'تقویم', labelEn: 'Calendar', icon: <Calendar className="h-4 w-4" />, description: 'تقویم جلالی وکیل و موسسه، جلسات دادگاه و تشخیص تداخل زمانی.' },
+  { id: 'tasks', label: 'وظایف و مهلت‌ها', labelEn: 'Tasks & Deadlines', icon: <CheckSquare className="h-4 w-4" />, description: 'وظایف ارجاعی، مهلت‌های قانونی تفکیک‌شده بر اساس منبع و تایید وکیل.' },
+  { id: 'documents', label: 'اسناد', labelEn: 'Documents Vault', icon: <FileText className="h-4 w-4" />, description: 'نگهداری خصوصی اسناد، نسخه‌بندی، سطح دسترسی موکل و استخراج متن.' },
+  { id: 'communication', label: 'ارتباطات', labelEn: 'Communications', icon: <MessageSquare className="h-4 w-4" />, description: 'گفتگوهای پرونده‌محور با تفکیک کامل یادداشت‌های داخلی از پیام‌های موکل.' },
+  { id: 'finance', label: 'امور مالی', labelEn: 'Finance & Ledger', icon: <CreditCard className="h-4 w-4" />, description: 'صورتحساب، حق‌المشاوره، اقساط، هزینه‌ها و دفترکل ریال/تومان.' },
+  { id: 'ai-assistant', label: 'دستیار هوش مصنوعی', labelEn: 'AI Legal Assistant', icon: <Bot className="h-4 w-4" />, description: 'دستیار حقوقی، تحلیل عمیق اسناد، پیش‌نویس‌سازی با تاریخچه نسخه و RAG با تایید وکیل.' },
+  { id: 'reports', label: 'گزارش‌ها', labelEn: 'Reports & Audit', icon: <Activity className="h-4 w-4" />, description: 'گزارش بار کاری وکلا، وضعیت چرخه پرونده‌ها، خلاصه مالی، پایش هوش مصنوعی و ممیزی موسسه.' },
+  { id: 'team', label: 'تیم و مجوزها', labelEn: 'Team & RBAC', icon: <Scale className="h-4 w-4" />, description: 'مدیریت همکاران، دعوت‌نامه‌ها، نقش‌ها و ماتریس مجوزهای موسسه.' },
+  { id: 'settings', label: 'تنظیمات موسسه', labelEn: 'Firm Settings', icon: <Settings className="h-4 w-4" />, description: 'پیکربندی موسسه، واحد پولی، پشتیبان‌گیری و مدیریت داده‌های آزمایشی.' },
+  { id: 'profile', label: 'حساب و نشست‌ها', labelEn: 'Profile & Sessions', icon: <UserCog className="h-4 w-4" />, description: 'مشخصات پروفایل، اطلاعات هویتی خصوصی و مدیریت نشست‌های فعال.' },
 ];
 
 const PORTAL_NAV: NavSectionItem[] = [
-  { id: 'portal-overview', label: 'نمای کلی', icon: <LayoutDashboard className="h-4 w-4" />, description: 'وضعیت کلی و اقدام بعدی مورد نیاز موکل بر اساس پرونده‌های مجاز.' },
-  { id: 'portal-matters', label: 'پرونده‌های من', icon: <FolderKanban className="h-4 w-4" />, description: 'مشاهده پرونده‌ها، مراحل دادرسی و رویدادهای عمومی مجاز.' },
-  { id: 'portal-documents', label: 'اسناد من', icon: <FileText className="h-4 w-4" />, description: 'دریافت اسناد تاییدشده برای موکل و بارگذاری امن مدارک درخواستی.' },
-  { id: 'portal-appointments', label: 'نوبت‌ها و جلسات', icon: <Calendar className="h-4 w-4" />, description: 'مشاهده نوبت‌های مشاوره و زمان جلسات پیش‌رو.' },
-  { id: 'portal-messages', label: 'پیام‌ها', icon: <MessageSquare className="h-4 w-4" />, description: 'مکاتبه امن با تیم حقوقی مسئول پرونده.' },
-  { id: 'portal-invoices', label: 'صورتحساب‌ها و پرداخت', icon: <CreditCard className="h-4 w-4" />, description: 'مشاهده صورتحساب‌ها، رسیدها و پرداخت در درگاه مجاز.' },
-  { id: 'portal-profile', label: 'حساب کاربری', icon: <Settings className="h-4 w-4" />, description: 'اطلاعات تماس، نشست‌های فعال و تاریخچه امنیتی.' },
+  { id: 'portal-overview', label: 'نمای کلی', labelEn: 'Overview', icon: <LayoutDashboard className="h-4 w-4" />, description: 'وضعیت کلی و اقدام بعدی مورد نیاز موکل بر اساس پرونده‌های مجاز.' },
+  { id: 'portal-matters', label: 'پرونده‌های من', labelEn: 'My Matters', icon: <FolderKanban className="h-4 w-4" />, description: 'مشاهده پرونده‌ها، مراحل دادرسی و رویدادهای عمومی مجاز.' },
+  { id: 'portal-documents', label: 'اسناد من', labelEn: 'My Documents', icon: <FileText className="h-4 w-4" />, description: 'دریافت اسناد تاییدشده برای موکل و بارگذاری امن مدارک درخواستی.' },
+  { id: 'portal-appointments', label: 'نوبت‌ها و جلسات', labelEn: 'Hearings & Visits', icon: <Calendar className="h-4 w-4" />, description: 'مشاهده نوبت‌های مشاوره و زمان جلسات پیش‌رو.' },
+  { id: 'portal-messages', label: 'پیام‌ها', labelEn: 'Messages', icon: <MessageSquare className="h-4 w-4" />, description: 'مکاتبه امن با تیم حقوقی مسئول پرونده.' },
+  { id: 'portal-invoices', label: 'صورتحساب‌ها و پرداخت', labelEn: 'Invoices & Pay', icon: <CreditCard className="h-4 w-4" />, description: 'مشاهده صورتحساب‌ها، رسیدها و پرداخت در درگاه مجاز.' },
+  { id: 'portal-profile', label: 'حساب کاربری', labelEn: 'Account Security', icon: <Settings className="h-4 w-4" />, description: 'اطلاعات تماس، نشست‌های فعال و تاریخچه امنیتی.' },
 ];
 
 interface ModuleShowcaseRow {
@@ -218,7 +219,8 @@ export function WorkspaceShellPage({
     event: 0,
     task: 0,
   });
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, locale, toggleLocale } = useTheme();
+  const isEn = locale === 'en';
   const { notify } = useToast();
   const { unreadCount: unreadNotificationCount } = useFirmNotifications();
   const {
@@ -364,6 +366,7 @@ export function WorkspaceShellPage({
       ? {
           id: 'design-kit',
           label: 'آزمایشگاه نظام طراحی و اجزای پایه',
+          labelEn: 'Design System Lab',
           phase: 'زیرساخت فعال',
           description: 'بررسی تعاملی تمام اجزای پایه، تقویم جلالی و سلامت سرویس.',
         }
@@ -595,11 +598,15 @@ export function WorkspaceShellPage({
         <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
           <EmptyState
             icon={<Lock className="h-5 w-5" aria-hidden="true" />}
-            title="برای دسترسی به فضای کاری باید وارد شوید"
-            description="مسیرهای میز کار و پورتال موکل پس از احراز هویت و تایید عضویت در موسسه بارگذاری می‌شوند."
+            title={isEn ? 'Sign in required to access workspace' : 'برای دسترسی به فضای کاری باید وارد شوید'}
+            description={
+              isEn
+                ? 'Workspace and Client Portal modules unlock after user authentication and firm membership verification.'
+                : 'مسیرهای میز کار و پورتال موکل پس از احراز هویت و تایید عضویت در موسسه بارگذاری می‌شوند.'
+            }
             action={
               <Button onClick={() => setAuthModalOpen(true)}>
-                ورود به حساب کاربری
+                {isEn ? 'Sign In' : 'ورود به حساب کاربری'}
               </Button>
             }
           />
@@ -821,7 +828,7 @@ export function WorkspaceShellPage({
             htmlFor="firm-switcher"
             className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1.5"
           >
-            موسسه فعال
+            {isEn ? 'Active Firm' : 'موسسه فعال'}
           </label>
           <select
             id="firm-switcher"
@@ -852,7 +859,7 @@ export function WorkspaceShellPage({
                 : 'text-[#6B7280] dark:text-[#94A3B8]'
             }`}
           >
-            محیط وکیل
+            {isEn ? 'Workspace' : 'محیط وکیل'}
           </button>
           <button
             type="button"
@@ -866,12 +873,12 @@ export function WorkspaceShellPage({
                 : 'text-[#6B7280] dark:text-[#94A3B8]'
             }`}
           >
-            پورتال موکل
+            {isEn ? 'Client Portal' : 'پورتال موکل'}
           </button>
         </div>
       </div>
 
-      <nav aria-label="ناوبری فضای کار" className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-0.5">
+      <nav aria-label={isEn ? 'Workspace navigation' : 'ناوبری فضای کار'} className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-0.5">
         {navItems.map((item) => {
           const active = activeSection === item.id;
           const showUnread =
@@ -895,13 +902,13 @@ export function WorkspaceShellPage({
                 <span className={active ? 'text-[#A87B2D] dark:text-[#CFA55B]' : 'opacity-70'}>
                   {item.icon}
                 </span>
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">{isEn ? item.labelEn : item.label}</span>
               </span>
               {showUnread && (
                 <span
                   className="px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums shrink-0 bg-[#111827] text-white dark:bg-[#CFA55B] dark:text-[#0A0F18]"
                 >
-                  {toPersianDigits(unreadNotificationCount)}
+                  {isEn ? unreadNotificationCount : toPersianDigits(unreadNotificationCount)}
                 </span>
               )}
             </button>
@@ -924,7 +931,7 @@ export function WorkspaceShellPage({
         >
           <span className="inline-flex items-center gap-2.5 truncate">
             <Palette className="h-4 w-4 shrink-0 opacity-75" />
-            <span className="truncate">کیت نظام طراحی</span>
+            <span className="truncate">{isEn ? 'Design System Kit' : 'کیت نظام طراحی'}</span>
           </span>
         </button>
       </nav>
@@ -938,16 +945,16 @@ export function WorkspaceShellPage({
             <button
               type="button"
               onClick={() => void signOutUser()}
-              aria-label="خروج از حساب کاربری"
+              aria-label={isEn ? 'Sign out' : 'خروج از حساب کاربری'}
               className="text-xs text-[#B91C1C] dark:text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>خروج</span>
+              <span>{isEn ? 'Sign out' : 'خروج'}</span>
             </button>
           </div>
         ) : (
           <Button size="sm" className="w-full" onClick={() => setAuthModalOpen(true)}>
-            ورود به حساب
+            {isEn ? 'Sign In' : 'ورود به حساب'}
           </Button>
         )}
         <Button
@@ -957,7 +964,7 @@ export function WorkspaceShellPage({
           onClick={() => onNavigate('public')}
           icon={<Home className="h-4 w-4" aria-hidden="true" />}
         >
-          صفحه اصلی
+          {isEn ? 'Home' : 'صفحه اصلی'}
         </Button>
       </div>
     </div>
@@ -988,27 +995,42 @@ export function WorkspaceShellPage({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              aria-label="باز کردن منوی ناوبری"
+              aria-label={isEn ? 'Open navigation menu' : 'باز کردن منوی ناوبری'}
               className="lg:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F4F3EE] dark:text-[#CBD5E1] dark:hover:bg-[#172030] cursor-pointer"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="text-[#6B7280] dark:text-[#94A3B8] hidden sm:inline whitespace-nowrap">
-                {activeFirm ? activeFirm.name : mode === 'workspace' ? 'میز کار وکیل' : 'پورتال موکل'}
+                {activeFirm
+                  ? activeFirm.name
+                  : mode === 'workspace'
+                    ? isEn
+                      ? 'Firm Workspace'
+                      : 'میز کار وکیل'
+                    : isEn
+                      ? 'Client Portal'
+                      : 'پورتال موکل'}
               </span>
               <span className="text-[#9CA3AF] hidden sm:inline" aria-hidden="true">
                 /
               </span>
               <h1 className="font-semibold text-[#111827] dark:text-[#F8FAFC] truncate">
-                {currentItem.label}
+                {isEn ? currentItem.labelEn : currentItem.label}
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
             <span className="hidden md:inline text-xs text-[#6B7280] dark:text-[#94A3B8] whitespace-nowrap">
-              {formatJalaliDate(new Date())}
+              {isEn
+                ? new Intl.DateTimeFormat('en-US', {
+                    timeZone: 'Asia/Tehran',
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                  }).format(new Date())
+                : formatJalaliDate(new Date())}
             </span>
             {user && activeFirm && activeMembership && (
               <Button
@@ -1023,19 +1045,33 @@ export function WorkspaceShellPage({
                     setActiveSection('portal-messages');
                   }
                 }}
-                aria-label="مرکز اعلان‌ها"
+                aria-label={isEn ? 'Notification center' : 'مرکز اعلان‌ها'}
                 icon={<Bell className="h-4 w-4" aria-hidden="true" />}
               >
                 <span className="text-xs font-mono">
-                  {unreadNotificationCount > 0 ? toPersianDigits(unreadNotificationCount) : '۰'}
+                  {unreadNotificationCount > 0
+                    ? isEn
+                      ? unreadNotificationCount
+                      : toPersianDigits(unreadNotificationCount)
+                    : isEn
+                      ? '0'
+                      : '۰'}
                 </span>
               </Button>
             )}
             <Button
               variant="outline"
               size="sm"
+              onClick={toggleLocale}
+              aria-label={isEn ? 'Switch language to Persian' : 'تغییر زبان به انگلیسی'}
+            >
+              <span>{isEn ? 'فارسی' : 'EN'}</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={toggleTheme}
-              aria-label="تغییر پوسته روشن یا تیره"
+              aria-label={isEn ? 'Toggle light or dark theme' : 'تغییر پوسته روشن یا تیره'}
               icon={
                 theme === 'dark' ? (
                   <Sun className="h-4 w-4" aria-hidden="true" />
@@ -1044,13 +1080,15 @@ export function WorkspaceShellPage({
                 )
               }
             >
-              <span className="hidden sm:inline">{theme === 'dark' ? 'روشن' : 'تیره'}</span>
+              <span className="hidden sm:inline">
+                {theme === 'dark' ? (isEn ? 'Light' : 'روشن') : isEn ? 'Dark' : 'تیره'}
+              </span>
             </Button>
           </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
-          <Suspense fallback={<LoadingState label="در حال بارگذاری بخش..." />}>
+          <Suspense fallback={<LoadingState label={isEn ? 'Loading section...' : 'در حال بارگذاری بخش...'} />}>
             {renderMainBody()}
           </Suspense>
         </main>

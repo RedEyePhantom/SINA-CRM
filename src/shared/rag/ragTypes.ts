@@ -161,6 +161,16 @@ export const ragEmbedRequestSchema = z.object({
     .string()
     .trim()
     .regex(/^[a-zA-Z0-9_-]{3,128}$/, 'شناسه موسسه نامعتبر است.'),
+  matterId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه پرونده نامعتبر است.')
+    .optional(),
+  sourceId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه منبع دانش نامعتبر است.')
+    .optional(),
   title: nonEmptyPersianTextSchema(3, 180),
   rawText: nonEmptyPersianTextSchema(20, MAX_KNOWLEDGE_INGEST_CHARS),
 });
@@ -170,6 +180,11 @@ export const ragQueryEmbedRequestSchema = z.object({
     .string()
     .trim()
     .regex(/^[a-zA-Z0-9_-]{3,128}$/, 'شناسه موسسه نامعتبر است.'),
+  activeMatterId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه پرونده نامعتبر است.')
+    .optional(),
   queryText: nonEmptyPersianTextSchema(3, 2000),
 });
 

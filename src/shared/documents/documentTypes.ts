@@ -136,6 +136,15 @@ export const createPortalDocumentRequestSchema = z.object({
 });
 
 export const ocrExtractRequestSchema = z.object({
+  firmId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{3,128}$/, 'شناسه موسسه حقوقی نامعتبر است.'),
+  docId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه سند نامعتبر است.')
+    .optional(),
   fileName: z.string().trim().min(1).max(180),
   mimeType: z.enum(ALLOWED_DOCUMENT_MIME_TYPES, {
     message: 'نوع فایل برای پردازش OCR پشتیبانی نمی‌شود.',

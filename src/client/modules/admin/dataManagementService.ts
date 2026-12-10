@@ -528,8 +528,8 @@ async function collectAllFirmDataForBackup(
     totalRecords += 1;
   }
 
-  const aiPolicySnap = await getDoc(doc(db, 'firms', firm.firmId, 'aiPolicies', 'default')).catch(() => null);
-  if (aiPolicySnap && aiPolicySnap.exists()) {
+  const aiPolicySnap = await getDoc(doc(db, 'firms', firm.firmId, 'aiPolicies', 'default'));
+  if (aiPolicySnap.exists()) {
     collections.push({
       path: `firms/${firm.firmId}/aiPolicies`,
       documents: [{ id: 'default', data: serializeBackupRecord(aiPolicySnap.data()) }],
@@ -570,7 +570,7 @@ async function collectAllFirmDataForBackup(
     const colName = topCollections[idx]!;
     const pct = 10 + Math.round(((idx + 1) / topCollections.length) * 45);
     onProgress?.(pct, `جمع‌آوری مجموعه ${colName}...`);
-    const docs = await queryFirmCollectionDocs(['firms', firm.firmId, colName], actorUid, firm.ownerUid).catch(() => []);
+    const docs = await queryFirmCollectionDocs(['firms', firm.firmId, colName], actorUid, firm.ownerUid);
     const filtered = docs.filter((d) => filterDoc(d.id));
     collectedByName[colName] = filtered.map((d) => ({
       id: d.id,
@@ -593,7 +593,7 @@ async function collectAllFirmDataForBackup(
         ['firms', firm.firmId, 'matters', matter.id, subCol],
         actorUid,
         firm.ownerUid,
-      ).catch(() => []);
+      );
       const filtered = subDocs.filter((d) => filterDoc(d.id));
       if (filtered.length > 0) {
         collections.push({
@@ -612,7 +612,7 @@ async function collectAllFirmDataForBackup(
       ['firms', firm.firmId, 'documents', docItem.id, 'versions'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     if (versions.length > 0) {
       collections.push({
         path: `firms/${firm.firmId}/documents/${docItem.id}/versions`,
@@ -625,7 +625,7 @@ async function collectAllFirmDataForBackup(
           ['firms', firm.firmId, 'documents', docItem.id, 'versions', ver.id, 'chunks'],
           actorUid,
           firm.ownerUid,
-        ).catch(() => []);
+        );
         if (chunks.length > 0) {
           collections.push({
             path: `firms/${firm.firmId}/documents/${docItem.id}/versions/${ver.id}/chunks`,
@@ -640,7 +640,7 @@ async function collectAllFirmDataForBackup(
       ['firms', firm.firmId, 'documents', docItem.id, 'ocrRecords'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     if (ocrRecs.length > 0) {
       collections.push({
         path: `firms/${firm.firmId}/documents/${docItem.id}/ocrRecords`,
@@ -657,7 +657,7 @@ async function collectAllFirmDataForBackup(
       ['firms', firm.firmId, 'threads', thr.id, 'messages'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     if (msgs.length > 0) {
       collections.push({
         path: `firms/${firm.firmId}/threads/${thr.id}/messages`,
@@ -672,7 +672,7 @@ async function collectAllFirmDataForBackup(
       ['firms', firm.firmId, 'aiSessions', sess.id, 'messages'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     if (msgs.length > 0) {
       collections.push({
         path: `firms/${firm.firmId}/aiSessions/${sess.id}/messages`,
@@ -687,7 +687,7 @@ async function collectAllFirmDataForBackup(
       ['firms', firm.firmId, 'aiDrafts', draft.id, 'versions'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     if (vers.length > 0) {
       collections.push({
         path: `firms/${firm.firmId}/aiDrafts/${draft.id}/versions`,
@@ -700,15 +700,13 @@ async function collectAllFirmDataForBackup(
   // Firm invitations
   const invSnap = await getDocs(
     query(collection(db, 'invitations'), where('firmOwnerUid', '==', firm.ownerUid)),
-  ).catch(() => null);
-  if (invSnap) {
-    const firmInvs = invSnap.docs
-      .filter((d) => (d.data() as Record<string, unknown>).firmId === firm.firmId && filterDoc(d.id))
-      .map((d) => ({ id: d.id, data: serializeBackupRecord(d.data() as Record<string, unknown>) }));
-    if (firmInvs.length > 0) {
-      collections.push({ path: 'invitations', documents: firmInvs });
-      totalRecords += firmInvs.length;
-    }
+  );
+  const firmInvs = invSnap.docs
+    .filter((d) => (d.data() as Record<string, unknown>).firmId === firm.firmId && filterDoc(d.id))
+    .map((d) => ({ id: d.id, data: serializeBackupRecord(d.data() as Record<string, unknown>) }));
+  if (firmInvs.length > 0) {
+    collections.push({ path: 'invitations', documents: firmInvs });
+    totalRecords += firmInvs.length;
   }
 
   return { collections, totalRecords };
@@ -900,6 +898,12 @@ export async function loadBackupJsonFromVault(
   actorUid: string,
   backupId: string,
 ): Promise<string> {
+  const metaSnap = await getDoc(doc(db, 'firms', firm.firmId, 'backups', backupId));
+  if (!metaSnap.exists()) {
+    throw new Error('اطلاعات فهرست نسخه پشتیبان در خزانه یافت نشد.');
+  }
+  const metaData = metaSnap.data() as { totalChunks?: number };
+
   const chunksSnap = await getDocs(
     query(
       collection(db, 'firms', firm.firmId, 'backups', backupId, 'chunks'),
@@ -912,6 +916,11 @@ export async function loadBackupJsonFromVault(
   });
   if (chunks.length === 0) {
     throw new Error('قطعات فایل پشتیبان در خزانه یافت نشد.');
+  }
+  if (typeof metaData.totalChunks === 'number' && chunks.length !== metaData.totalChunks) {
+    throw new Error(
+      `نسخه پشتیبان ناقص است: ${chunks.length} از ${metaData.totalChunks} قطعه دریافت شد.`,
+    );
   }
   return reassembleChunks(chunks);
 }
@@ -957,14 +966,14 @@ async function purgeFirmOperationalCollections(
 
   onProgress?.(25, 'بررسی زیرمجموعه‌های پرونده‌ها، اسناد و نشست‌ها...');
   // Clean subcollections under matters
-  const matters = await queryFirmCollectionDocs(['firms', firm.firmId, 'matters'], actorUid, firm.ownerUid).catch(() => []);
+  const matters = await queryFirmCollectionDocs(['firms', firm.firmId, 'matters'], actorUid, firm.ownerUid);
   for (const m of matters) {
     for (const sub of ['proceedings', 'caseReferences', 'parties', 'events', 'notes'] as const) {
       const subDocs = await queryFirmCollectionDocs(
         ['firms', firm.firmId, 'matters', m.id, sub],
         actorUid,
         firm.ownerUid,
-      ).catch(() => []);
+      );
       for (const sd of subDocs) {
         if (shouldInclude(sd.id) || !opts.onlyTestData) {
           refsToDelete.push(sd.ref);
@@ -974,19 +983,19 @@ async function purgeFirmOperationalCollections(
   }
 
   // Clean subcollections under documents
-  const docs = await queryFirmCollectionDocs(['firms', firm.firmId, 'documents'], actorUid, firm.ownerUid).catch(() => []);
+  const docs = await queryFirmCollectionDocs(['firms', firm.firmId, 'documents'], actorUid, firm.ownerUid);
   for (const d of docs) {
     const versions = await queryFirmCollectionDocs(
       ['firms', firm.firmId, 'documents', d.id, 'versions'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     for (const v of versions) {
       const chunks = await queryFirmCollectionDocs(
         ['firms', firm.firmId, 'documents', d.id, 'versions', v.id, 'chunks'],
         actorUid,
         firm.ownerUid,
-      ).catch(() => []);
+      );
       for (const c of chunks) {
         if (shouldInclude(d.id) || shouldInclude(c.id)) refsToDelete.push(c.ref);
       }
@@ -996,44 +1005,44 @@ async function purgeFirmOperationalCollections(
       ['firms', firm.firmId, 'documents', d.id, 'ocrRecords'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     for (const o of ocrs) {
       if (shouldInclude(d.id) || shouldInclude(o.id)) refsToDelete.push(o.ref);
     }
   }
 
   // Clean subcollections under threads, aiSessions, aiDrafts
-  const threads = await queryFirmCollectionDocs(['firms', firm.firmId, 'threads'], actorUid, firm.ownerUid).catch(() => []);
+  const threads = await queryFirmCollectionDocs(['firms', firm.firmId, 'threads'], actorUid, firm.ownerUid);
   for (const t of threads) {
     const msgs = await queryFirmCollectionDocs(
       ['firms', firm.firmId, 'threads', t.id, 'messages'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     for (const msg of msgs) {
       if (shouldInclude(t.id) || shouldInclude(msg.id)) refsToDelete.push(msg.ref);
     }
   }
 
-  const aiSessions = await queryFirmCollectionDocs(['firms', firm.firmId, 'aiSessions'], actorUid, firm.ownerUid).catch(() => []);
+  const aiSessions = await queryFirmCollectionDocs(['firms', firm.firmId, 'aiSessions'], actorUid, firm.ownerUid);
   for (const s of aiSessions) {
     const msgs = await queryFirmCollectionDocs(
       ['firms', firm.firmId, 'aiSessions', s.id, 'messages'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     for (const msg of msgs) {
       if (shouldInclude(s.id) || shouldInclude(msg.id)) refsToDelete.push(msg.ref);
     }
   }
 
-  const aiDrafts = await queryFirmCollectionDocs(['firms', firm.firmId, 'aiDrafts'], actorUid, firm.ownerUid).catch(() => []);
+  const aiDrafts = await queryFirmCollectionDocs(['firms', firm.firmId, 'aiDrafts'], actorUid, firm.ownerUid);
   for (const dr of aiDrafts) {
     const vers = await queryFirmCollectionDocs(
       ['firms', firm.firmId, 'aiDrafts', dr.id, 'versions'],
       actorUid,
       firm.ownerUid,
-    ).catch(() => []);
+    );
     for (const v of vers) {
       if (shouldInclude(dr.id) || shouldInclude(v.id)) refsToDelete.push(v.ref);
     }
@@ -1076,7 +1085,7 @@ async function purgeFirmOperationalCollections(
 
   for (let i = 0; i < topNames.length; i += 1) {
     const col = topNames[i]!;
-    const found = await queryFirmCollectionDocs(['firms', firm.firmId, col], actorUid, firm.ownerUid).catch(() => []);
+    const found = await queryFirmCollectionDocs(['firms', firm.firmId, col], actorUid, firm.ownerUid);
     for (const item of found) {
       if (shouldInclude(item.id)) {
         topRefs.push(item.ref);
@@ -1088,12 +1097,10 @@ async function purgeFirmOperationalCollections(
   // Invitations for this firm
   const invSnap = await getDocs(
     query(collection(db, 'invitations'), where('firmOwnerUid', '==', firm.ownerUid)),
-  ).catch(() => null);
-  if (invSnap) {
-    for (const d of invSnap.docs) {
-      if ((d.data() as Record<string, unknown>).firmId === firm.firmId && shouldInclude(d.id)) {
-        topRefs.push(d.ref);
-      }
+  );
+  for (const d of invSnap.docs) {
+    if ((d.data() as Record<string, unknown>).firmId === firm.firmId && shouldInclude(d.id)) {
+      topRefs.push(d.ref);
     }
   }
 
@@ -1338,7 +1345,7 @@ export async function getTestDataSummary(firm: FirmDoc, actorUid: string): Promi
 
   await Promise.all(
     modules.map(async (m) => {
-      const docs = await queryFirmCollectionDocs(['firms', firm.firmId, m.key], actorUid, firm.ownerUid).catch(() => []);
+      const docs = await queryFirmCollectionDocs(['firms', firm.firmId, m.key], actorUid, firm.ownerUid);
       const count = docs.filter((d) => isTestDataId(d.id)).length;
       byModule[m.label] = count;
       totalTestRecords += count;

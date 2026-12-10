@@ -112,6 +112,62 @@ export function getJalaliPartsFromGregorian(gregorianYmd: string): JalaliParts {
   };
 }
 
+export function addJalaliMonths(gregorianYmd: string, months: number): string {
+  const delta = Math.trunc(months);
+  if (delta === 0) {
+    return gregorianYmd;
+  }
+
+  const start = getJalaliPartsFromGregorian(gregorianYmd);
+  const startMonthIndex = start.year * 12 + (start.month - 1);
+  const targetMonthIndex = startMonthIndex + delta;
+  const targetYear = Math.floor(targetMonthIndex / 12);
+  const targetMonth = (((targetMonthIndex % 12) + 12) % 12) + 1;
+
+  // Locate a Gregorian date inside the target Jalali year/month
+  let probe = addGregorianDays(gregorianYmd, Math.round(delta * 30.4375));
+  for (let i = 0; i < 24; i += 1) {
+    const p = getJalaliPartsFromGregorian(probe);
+    const pIndex = p.year * 12 + (p.month - 1);
+    if (pIndex === targetMonthIndex) {
+      break;
+    }
+    const diffMonths = targetMonthIndex - pIndex;
+    probe = addGregorianDays(probe, diffMonths * 29);
+  }
+
+  // Snap to Jalali day 1 of the target month
+  let day1Gregorian = probe;
+  for (let i = 0; i < 35; i += 1) {
+    const p = getJalaliPartsFromGregorian(day1Gregorian);
+    if (p.year === targetYear && p.month === targetMonth && p.day === 1) {
+      break;
+    }
+    const pIndex = p.year * 12 + (p.month - 1);
+    if (pIndex < targetMonthIndex) {
+      day1Gregorian = addGregorianDays(day1Gregorian, 1);
+    } else if (pIndex > targetMonthIndex) {
+      day1Gregorian = addGregorianDays(day1Gregorian, -p.day);
+    } else {
+      day1Gregorian = addGregorianDays(day1Gregorian, -(p.day - 1));
+    }
+  }
+
+  // Determine exact Jalali month length (29, 30, or 31 days)
+  const day30Candidate = addGregorianDays(day1Gregorian, 29);
+  const day30Parts = getJalaliPartsFromGregorian(day30Candidate);
+  let maxDaysInTargetMonth = 29;
+  if (day30Parts.year === targetYear && day30Parts.month === targetMonth) {
+    const day31Candidate = addGregorianDays(day1Gregorian, 30);
+    const day31Parts = getJalaliPartsFromGregorian(day31Candidate);
+    maxDaysInTargetMonth =
+      day31Parts.year === targetYear && day31Parts.month === targetMonth ? 31 : 30;
+  }
+
+  const clampedDay = Math.min(start.day, maxDaysInTargetMonth);
+  return addGregorianDays(day1Gregorian, clampedDay - 1);
+}
+
 export function isNonWorkingOrHoliday(
   gregorianYmd: string,
   holidays: readonly HolidayRuleInput[],
@@ -200,7 +256,7 @@ export function computeNextTaskDueGregorian(
 ): string | null {
   if (recurrence === 'WEEKLY') return addGregorianDays(currentGregorianYmd, 7);
   if (recurrence === 'BIWEEKLY') return addGregorianDays(currentGregorianYmd, 14);
-  if (recurrence === 'MONTHLY') return addGregorianDays(currentGregorianYmd, 30);
+  if (recurrence === 'MONTHLY') return addJalaliMonths(currentGregorianYmd, 1);
   return null;
 }
 

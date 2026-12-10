@@ -336,6 +336,7 @@ export function CommunicationsSection({
   const handleExternalDispatch = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = dispatchNotificationSchema.safeParse({
+      firmId: activeFirm.firmId,
       channel: dispatchChannel,
       recipientLabel: dispatchRecipient,
       subject: dispatchSubject,
@@ -356,7 +357,7 @@ export function CommunicationsSection({
       const res = await sendExternalChannelNotice(user, parsed.data);
       setDispatchOutcome({ status: res.status, detailFa: res.detailFa });
       notify({
-        tone: res.status === 'DISPATCHED' ? 'success' : 'info',
+        tone: res.status === 'ACCEPTED_BY_PROVIDER' ? 'success' : 'info',
         title: res.providerName,
         description: res.detailFa,
       });

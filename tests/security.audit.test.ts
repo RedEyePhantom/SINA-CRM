@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
 import { buildIsolatedLegalPrompt, sanitizeUntrustedContextText } from '../src/shared/ai/aiTypes.ts';
 import { buildCsvDocument } from '../src/shared/reports/reportTypes.ts';
+import { createSimpleFirmAuthStore } from './helpers/testAuthStore.ts';
 
 function mockDecodedUser(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -33,6 +34,8 @@ describe('Phase 13 Security Hardening Audit Regression Suite', () => {
     expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(res.headers['permissions-policy']).toBe('camera=(), microphone=(), geolocation=()');
     expect(res.headers['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
+    expect(res.headers['content-security-policy']).toContain("default-src 'self'");
+    expect(res.headers['content-security-policy']).toContain("object-src 'none'");
   });
 
   it('rejects malformed JSON bodies cleanly with 400 INVALID_JSON_BODY and traceId', async () => {
@@ -74,6 +77,11 @@ describe('Phase 13 Security Hardening Audit Regression Suite', () => {
       const secretInternalErr = new Error('ECONNREFUSED 10.24.8.12:443 internal-token=abc123');
       const app = createApiApp({
         verifyToken: async () => mockDecodedUser(),
+        authorizationStore: createSimpleFirmAuthStore({
+          uid: 'uid_security_audit_1',
+          firmId: 'firm_demo_1',
+          roles: ['LAWYER'],
+        }),
         aiAssistantRunner: async () => {
           throw secretInternalErr;
         },
@@ -143,6 +151,7 @@ describe('Phase 13 Security Hardening Audit Regression Suite', () => {
         .post('/api/v1/ocr/extract')
         .set('Authorization', 'Bearer valid-token')
         .send({
+          firmId: 'firm_demo_1',
           fileName: 'notice.txt',
           mimeType: 'text/plain',
           base64Data: Buffer.from('ابلاغیه دادگاه', 'utf8').toString('base64'),
@@ -244,5 +253,32 @@ describe('Phase 13 Security Hardening Audit Regression Suite', () => {
     expect(csv).toContain("'+1+1");
     expect(csv).toContain("'@SUM(A1:A2)");
     expect(csv).toContain("'-2+3");
+  });
+
+  it('enforces API sliding-window rate limiting with 429 RATE_LIMIT_EXCEEDED while keeping health probes exempt', async () => {
+    const app = createApiApp({
+      rateLimitMaxPerMinute: 2,
+      verifyToken: async () => mockDecodedUser(),
+      authorizationStore: createSimpleFirmAuthStore({
+        uid: 'uid_security_audit_1',
+        firmId: 'firm_demo_1',
+        roles: ['LAWYER'],
+      }),
+    });
+
+    // Two normal calls succeed
+    expect((await request(app).get('/api/v1/auth/session').set('Authorization', 'Bearer tok_rate_1')).status).toBe(200);
+    expect((await request(app).get('/api/v1/auth/session').set('Authorization', 'Bearer tok_rate_1')).status).toBe(200);
+
+    // Third call exceeds window
+    const throttled = await request(app)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer tok_rate_1');
+    expect(throttled.status).toBe(429);
+    expect(throttled.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+    expect(throttled.headers['retry-after']).toBeTruthy();
+
+    // Health endpoints stay exempt from throttling
+    expect((await request(app).get('/api/v1/health/live')).status).toBe(200);
   });
 });

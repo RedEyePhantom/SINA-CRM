@@ -61,6 +61,15 @@ export const updateNotificationPrefSchema = z.object({
 });
 
 export const dispatchNotificationSchema = z.object({
+  firmId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{3,128}$/, 'شناسه موسسه حقوقی نامعتبر است.'),
+  matterId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه پرونده نامعتبر است.')
+    .optional(),
   channel: z.enum(DELIVERY_CHANNELS),
   recipientLabel: nonEmptyPersianTextSchema(2, 120),
   subject: nonEmptyPersianTextSchema(2, 180),

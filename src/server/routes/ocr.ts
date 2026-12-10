@@ -5,23 +5,35 @@ import {
   type OcrExtractor,
 } from '../lib/gemini.ts';
 import {
+  createFirestoreRestAuthorizationStore,
+  verifyFirmDocumentAccess,
+  type TrustedAuthorizationStore,
+} from '../lib/serverAuthorization.ts';
+import { type SessionRevocationStore } from '../lib/sessionRevocation.ts';
+import {
+  asyncRouteHandler,
+  authorizeFirmRequest,
+  type FirmAuthorizedRequest,
+} from '../middleware/authorizeFirmOperation.ts';
+import {
   createRequireFirebaseAuth,
-  type AuthenticatedRequest,
   type TokenVerifier,
 } from '../middleware/requireFirebaseAuth.ts';
 
 export function createOcrRouter(
   verifyToken?: TokenVerifier,
   ocrExtractor: OcrExtractor = extractDocumentOcrWithGemini,
+  revocationStore?: SessionRevocationStore,
+  authorizationStore: TrustedAuthorizationStore = createFirestoreRestAuthorizationStore(),
 ): Router {
   const router = Router();
-  const requireFirebaseAuth = createRequireFirebaseAuth(verifyToken);
+  const requireFirebaseAuth = createRequireFirebaseAuth(verifyToken, revocationStore);
 
   router.post(
     '/ocr/extract',
     requireFirebaseAuth,
     express.json({ limit: '8mb' }),
-    async (req: AuthenticatedRequest, res) => {
+    asyncRouteHandler<FirmAuthorizedRequest>(async (req, res) => {
       const parsed = ocrExtractRequestSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({
@@ -34,6 +46,18 @@ export function createOcrRouter(
         return;
       }
 
+      const authCtx = await authorizeFirmRequest({
+        req,
+        store: authorizationStore,
+        firmId: parsed.data.firmId,
+        requiredAnyPermissions: ['documents.ocr.run'],
+        requireStaff: true,
+      });
+
+      if (parsed.data.docId) {
+        await verifyFirmDocumentAccess(authorizationStore, authCtx, parsed.data.docId);
+      }
+
       try {
         const result = await ocrExtractor({
           fileName: parsed.data.fileName,
@@ -44,7 +68,7 @@ export function createOcrRouter(
 
         res.json({
           ...result,
-          requestedByUid: req.authUser?.uid ?? null,
+          requestedByUid: authCtx.uid,
           traceId: req.traceId ?? null,
         });
       } catch (err) {
@@ -67,7 +91,7 @@ export function createOcrRouter(
           },
         });
       }
-    },
+    }),
   );
 
   return router;

@@ -1,3 +1,5 @@
+import { useTheme } from '../theme/ThemeProvider.tsx';
+
 interface BrandMarkProps {
   compact?: boolean;
   className?: string;
@@ -39,12 +41,13 @@ export function BrandLogoSvg({ className = 'h-8 w-8' }: { className?: string }) 
 }
 
 export function BrandMark({ compact = false, className = '' }: BrandMarkProps) {
+  const { locale } = useTheme();
   return (
     <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 ${className}`}>
       <BrandLogoSvg className="h-7 w-7 sm:h-8 sm:w-8 shrink-0" />
       {!compact && (
         <span className="text-[14px] sm:text-[15px] font-bold tracking-tight text-[#111827] dark:text-[#F8FAFC]">
-          اتوماسیون حقوقی سینا
+          {locale === 'en' ? 'Sina Legal Automation' : 'اتوماسیون حقوقی سینا'}
         </span>
       )}
     </span>

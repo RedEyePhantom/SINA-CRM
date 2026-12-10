@@ -530,6 +530,7 @@ export async function saveNotificationPreferences(
 export async function sendExternalChannelNotice(
   user: User,
   payload: {
+    firmId: string;
     channel: DeliveryChannel;
     recipientLabel: string;
     subject: string;
@@ -537,7 +538,7 @@ export async function sendExternalChannelNotice(
     matterRef?: string;
   },
 ): Promise<{
-  status: 'DISPATCHED' | 'NOT_CONFIGURED_SANDBOX';
+  status: 'ACCEPTED_BY_PROVIDER' | 'DELIVERY_FAILED' | 'NOT_CONFIGURED_SANDBOX';
   providerName: string;
   detailFa: string;
 }> {
@@ -552,7 +553,7 @@ export async function sendExternalChannelNotice(
   });
 
   const json = (await res.json()) as {
-    status?: 'DISPATCHED' | 'NOT_CONFIGURED_SANDBOX';
+    status?: 'ACCEPTED_BY_PROVIDER' | 'DELIVERY_FAILED' | 'NOT_CONFIGURED_SANDBOX';
     providerName?: string;
     detailFa?: string;
     error?: { message?: string };

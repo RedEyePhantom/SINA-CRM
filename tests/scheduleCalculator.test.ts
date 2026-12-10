@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addJalaliMonths,
   buildJalaliMonthGrid,
   calculateStatutoryDeadlinePreview,
   computeNextTaskDueGregorian,
@@ -94,7 +95,15 @@ describe('Recurring Tasks, Overdue Detection & Conflict Detector', () => {
     expect(computeNextTaskDueGregorian('2026-04-01', 'NONE')).toBeNull();
     expect(computeNextTaskDueGregorian('2026-04-01', 'WEEKLY')).toBe('2026-04-08');
     expect(computeNextTaskDueGregorian('2026-04-01', 'BIWEEKLY')).toBe('2026-04-15');
-    expect(computeNextTaskDueGregorian('2026-04-01', 'MONTHLY')).toBe('2026-05-01');
+    // 2026-04-01 is 1405/01/12; +1 exact Jalali month is 1405/02/12 = 2026-05-02 (31-day Farvardin)
+    expect(computeNextTaskDueGregorian('2026-04-01', 'MONTHLY')).toBe('2026-05-02');
+
+    // Clamp 31 Shahrivar 1405 (2026-09-22) -> 30 Mehr 1405 (2026-10-22)
+    const mehr30 = addJalaliMonths('2026-09-22', 1);
+    expect(getJalaliPartsFromGregorian(mehr30).jalaliYmd).toBe('1405/07/30');
+    // Clamp 30 Bahman 1405 (2027-02-19) -> 29 Esfand 1405 (common year)
+    const esfand29 = addJalaliMonths('2027-02-19', 1);
+    expect(getJalaliPartsFromGregorian(esfand29).jalaliYmd).toBe('1405/12/29');
 
     expect(isTaskOverdue('2026-04-01', 'TODO', '2026-04-02')).toBe(true);
     expect(isTaskOverdue('2026-04-01', 'DONE', '2026-04-02')).toBe(false);

@@ -1,9 +1,9 @@
 import 'dotenv/config';
-import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApiApp } from './src/server/app.ts';
+import { createDevSpaFallbackHandler, mountProductionSpa } from './src/server/spaFallback.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,29 +15,8 @@ async function bootstrap(): Promise<void> {
   const app = createApiApp();
 
   if (isProduction) {
-    const distDir = path.resolve(__dirname, 'dist');
-    const distIndexPath = path.join(distDir, 'index.html');
-    if (!fs.existsSync(distIndexPath)) {
-      throw new Error('Production build missing (dist/index.html not found). Run "npm run build" first.');
-    }
-
-    app.use(
-      '/assets',
-      express.static(path.join(distDir, 'assets'), {
-        maxAge: '1y',
-        immutable: true,
-        fallthrough: true,
-      }),
-    );
-    app.use(
-      express.static(distDir, {
-        index: false,
-        maxAge: '1h',
-      }),
-    );
-    app.get('/{*splat}', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-store');
-      res.sendFile(distIndexPath);
+    mountProductionSpa(app, {
+      distDir: path.resolve(__dirname, 'dist'),
     });
   } else {
     const { createServer: createViteServer } = await import('vite');
@@ -50,16 +29,12 @@ async function bootstrap(): Promise<void> {
     });
     app.use(vite.middlewares);
 
-    app.get('/{*splat}', async (req, res, next) => {
-      try {
-        const indexPath = path.resolve(__dirname, 'index.html');
-        const template = fs.readFileSync(indexPath, 'utf-8');
-        const html = await vite.transformIndexHtml(req.originalUrl, template);
-        res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(html);
-      } catch (err) {
-        next(err);
-      }
-    });
+    app.use(
+      createDevSpaFallbackHandler({
+        indexHtmlPath: path.resolve(__dirname, 'index.html'),
+        transformIndexHtml: (url, template) => vite.transformIndexHtml(url, template),
+      }),
+    );
   }
 
   const server = app.listen(PORT, '0.0.0.0', () => {

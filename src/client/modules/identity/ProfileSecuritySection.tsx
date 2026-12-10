@@ -9,6 +9,7 @@ import { Input, Select } from '../../design-system/Input.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
 import {
+  revokeServerSession,
   revokeSession,
   updateUserProfileAndPii,
   type AuditLogDoc,
@@ -128,7 +129,14 @@ export function ProfileSecuritySection() {
             size="sm"
             variant="outline"
             onClick={() => {
-              void revokeSession(user.uid, s.sessionId).then(() => {
+              const revokePromise =
+                s.sessionId === currentSessionId
+                  ? Promise.allSettled([
+                      revokeServerSession(user, 'CURRENT_TOKEN'),
+                      revokeSession(user.uid, s.sessionId),
+                    ])
+                  : revokeSession(user.uid, s.sessionId);
+              void Promise.resolve(revokePromise).then(() => {
                 notify({ tone: 'info', title: 'نشست انتخابی لغو شد' });
               });
             }}
@@ -240,11 +248,32 @@ export function ProfileSecuritySection() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <Laptop className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
-            نشست‌ها و دستگاه‌های متصل
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Laptop className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              نشست‌ها و دستگاه‌های متصل
+            </h3>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              void revokeServerSession(user, 'ALL_SESSIONS')
+                .then(() => {
+                  notify({
+                    tone: 'warning',
+                    title: 'تمام نشست‌های API کاربر در سرور لغو شد',
+                    description: 'برای ادامه درخواست‌های سرور، ورود مجدد لازم خواهد بود.',
+                  });
+                })
+                .catch(() => {
+                  notify({ tone: 'error', title: 'خطا در لغو نشست‌های سرور' });
+                });
+            }}
+          >
+            لغو تمام نشست‌های سرور
+          </Button>
         </div>
         <DataTable
           columns={sessionColumns}

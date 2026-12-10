@@ -43,11 +43,21 @@ describe('Messaging and notifications Zod schemas', () => {
 
     expect(
       dispatchNotificationSchema.safeParse({
+        firmId: 'firm_1',
         channel: 'EMAIL',
         recipientLabel: 'موکل پرونده',
         subject: 'یادآور جلسه رسیدگی',
         messageBody: 'جلسه رسیدگی روز شنبه راس ساعت ۱۰ تشکیل می‌گردد.',
       }).success,
     ).toBe(true);
+
+    expect(
+      dispatchNotificationSchema.safeParse({
+        channel: 'EMAIL',
+        recipientLabel: 'موکل پرونده',
+        subject: 'یادآور جلسه رسیدگی',
+        messageBody: 'جلسه رسیدگی روز شنبه راس ساعت ۱۰ تشکیل می‌گردد.',
+      }).success,
+    ).toBe(false);
   });
 });

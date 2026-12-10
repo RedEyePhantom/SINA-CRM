@@ -2,6 +2,7 @@ import request from 'supertest';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
+import { createSimpleFirmAuthStore } from './helpers/testAuthStore.ts';
 
 function mockDecodedUser(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -42,6 +43,11 @@ describe('POST /api/v1/ai/assistant', () => {
   it('rejects payloads missing explicit consent or enabled sources with 400', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      authorizationStore: createSimpleFirmAuthStore({
+        uid: 'uid_lawyer_1',
+        firmId: 'firm_demo_1',
+        roles: ['LAWYER'],
+      }),
       aiAssistantRunner: async () => {
         throw new Error('should not run');
       },
@@ -65,6 +71,11 @@ describe('POST /api/v1/ai/assistant', () => {
   it('returns structured grounded citations and needsHumanReview=true when authenticated', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      authorizationStore: createSimpleFirmAuthStore({
+        uid: 'uid_lawyer_1',
+        firmId: 'firm_demo_1',
+        roles: ['LAWYER'],
+      }),
       aiAssistantRunner: async (input) => ({
         modelName: 'gemini-4-hydrogen',
         answerFa: `تحلیل حقوقی برای حالت ${input.taskMode} با بررسی منابع انتخاب‌شده.`,
@@ -124,6 +135,11 @@ describe('POST /api/v1/ai/assistant', () => {
     try {
       const app = createApiApp({
         verifyToken: async () => mockDecodedUser(),
+        authorizationStore: createSimpleFirmAuthStore({
+          uid: 'uid_lawyer_1',
+          firmId: 'firm_demo_1',
+          roles: ['LAWYER'],
+        }),
       });
 
       const res = await request(app)
@@ -144,5 +160,37 @@ describe('POST /api/v1/ai/assistant', () => {
         process.env.GEMINI_API_KEY = prevKey;
       }
     }
+  });
+
+  it('downgrades hallucinated GROUNDED_FIRM citations not backed by contextSnippets to UNVERIFIED_EXTERNAL', async () => {
+    const { normalizeCitationsWithProvenance } = await import('../src/server/lib/gemini.ts');
+    const normalized = normalizeCitationsWithProvenance(
+      [
+        {
+          sourceCategory: 'PRIVATE_FIRM',
+          title: 'قرارداد اجاره پلاک ۱۰۴',
+          referenceNote: 'مستند به بند ۳ قرارداد اجاره پیوست',
+          verifiedStatus: 'GROUNDED_FIRM',
+        },
+        {
+          sourceCategory: 'PRIVATE_FIRM',
+          title: 'رای وحدت رویه جعلی ۹۹۹۹',
+          referenceNote: 'مستند ساختگی بدون وجود در پرونده',
+          verifiedStatus: 'GROUNDED_FIRM',
+        },
+      ],
+      ['PRIVATE_FIRM', 'OFFICIAL_LEGAL'],
+      [
+        {
+          sourceType: 'DOCUMENT_OCR',
+          label: 'قرارداد اجاره پلاک ۱۰۴',
+          content: 'بند ۳ قرارداد اجاره پلاک ۱۰۴ مربوط به مبلغ ودیعه و اجاره بهاست.',
+        },
+      ],
+    );
+
+    expect(normalized).toHaveLength(2);
+    expect(normalized[0].verifiedStatus).toBe('GROUNDED_FIRM');
+    expect(normalized[1].verifiedStatus).toBe('UNVERIFIED_EXTERNAL');
   });
 });

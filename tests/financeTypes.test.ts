@@ -57,8 +57,18 @@ describe('Phase 8 finance calculations, integer currency safety & Zod schemas', 
     expect(schedule[2].amount).toBe(3_333_333);
     expect(schedule.reduce((acc, row) => acc + row.amount, 0)).toBe(10_000_001);
     expect(schedule[0].dueDateGregorian).toBe('2026-04-01');
-    expect(schedule[1].dueDateGregorian).toBe('2026-05-01');
-    expect(schedule[0].dueDateJalali).toMatch(/^\d{4}\/\d{2}\/\d{2}$/);
+    expect(schedule[1].dueDateGregorian).toBe('2026-05-02');
+    expect(schedule[2].dueDateGregorian).toBe('2026-06-02');
+    expect(schedule[0].dueDateJalali).toBe('1405/01/12');
+    expect(schedule[1].dueDateJalali).toBe('1405/02/12');
+
+    // End of 31-day Shahrivar clamps cleanly to day 30 in Mehr and Aban
+    const clampedSchedule = generateInstallmentSchedule(3_000_000, 3, '2026-09-22');
+    expect(clampedSchedule.map((row) => row.dueDateJalali)).toEqual([
+      '1405/06/31',
+      '1405/07/30',
+      '1405/08/30',
+    ]);
   });
 
   it('summarizes invoiced, collected, refunded, outstanding, expenses and overdue counts accurately', () => {

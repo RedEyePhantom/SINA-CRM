@@ -151,6 +151,162 @@ function createGeminiClient(): GoogleGenAI {
   });
 }
 
+function isRetryableGeminiError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if ((err as Error & { code?: string }).code === 'GEMINI_API_KEY_MISSING') return false;
+  const msg = err.message.toLowerCase();
+  if (msg.includes('timeout') || msg.includes('timed out')) return true;
+  if (msg.includes('429') || msg.includes('rate limit') || msg.includes('resource_exhausted')) return true;
+  if (msg.includes('500') || msg.includes('502') || msg.includes('503') || msg.includes('504')) return true;
+  if (msg.includes('econnreset') || msg.includes('etimedout') || msg.includes('fetch failed')) return true;
+  return false;
+}
+
+async function withTimeoutAndRetry<T>(
+  operation: () => Promise<T>,
+  label: string,
+  timeoutMs = 25_000,
+  maxRetries = 2,
+): Promise<T> {
+  let attempt = 0;
+  let lastError: unknown;
+
+  while (attempt <= maxRetries) {
+    attempt += 1;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeoutPromise = new Promise<never>((_resolve, reject) => {
+        timerId = setTimeout(() => {
+          reject(new Error(`زمان پاسخ‌دهی سرویس ${label} به پایان رسید (Timeout ${timeoutMs}ms).`));
+        }, timeoutMs);
+      });
+      return await Promise.race([operation(), timeoutPromise]);
+    } catch (err) {
+      lastError = err;
+      if (!isRetryableGeminiError(err) || attempt > maxRetries) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 350 * attempt));
+    } finally {
+      if (timerId !== undefined) {
+        clearTimeout(timerId);
+      }
+    }
+  }
+
+  throw lastError;
+}
+
+function safeParseGeminiJson<T>(rawText: string, label: string): T {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    throw new Error(`ساختار JSON دریافتی از سرویس ${label} قابل تحلیل نیست.`);
+  }
+}
+
+function normalizeTokenText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u200c\u200f\p{P}\p{S}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function isCitationGroundedInSnippets(
+  title: string,
+  referenceNote: string,
+  contextSnippets: readonly AiContextSnippet[] = [],
+): boolean {
+  if (contextSnippets.length === 0) return false;
+  const normTitle = normalizeTokenText(title);
+  const normRef = normalizeTokenText(referenceNote);
+  const citationTokens = new Set(
+    `${normTitle} ${normRef}`
+      .split(' ')
+      .filter((t) => t.length >= 3),
+  );
+
+  for (const snippet of contextSnippets) {
+    const normLabel = normalizeTokenText(snippet.label);
+    const normContent = normalizeTokenText(snippet.content);
+
+    if (
+      normLabel.length >= 4 &&
+      (normTitle.includes(normLabel) || normRef.includes(normLabel) || normLabel.includes(normTitle))
+    ) {
+      return true;
+    }
+    if (normTitle.length >= 4 && (normContent.includes(normTitle) || normLabel.includes(normTitle))) {
+      return true;
+    }
+
+    const snippetTokens = new Set(
+      `${normLabel} ${normContent}`
+        .split(' ')
+        .filter((t) => t.length >= 3),
+    );
+    let overlap = 0;
+    for (const tok of citationTokens) {
+      if (snippetTokens.has(tok)) {
+        overlap += 1;
+        if (overlap >= 2) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+export function normalizeCitationsWithProvenance(
+  rawCitations: unknown,
+  enabledSources: AiSourceCategory[],
+  contextSnippets: readonly AiContextSnippet[] = [],
+): AiCitationItem[] {
+  const allowedSet = new Set<AiSourceCategory>(enabledSources);
+  const fallbackCategory = enabledSources[0] ?? 'OFFICIAL_LEGAL';
+
+  if (!Array.isArray(rawCitations)) return [];
+
+  return rawCitations
+    .slice(0, 15)
+    .map((item) => {
+      const c = item as {
+        sourceCategory?: string;
+        title?: string;
+        referenceNote?: string;
+        verifiedStatus?: string;
+      };
+      const cat = (
+        c.sourceCategory && allowedSet.has(c.sourceCategory as AiSourceCategory)
+          ? c.sourceCategory
+          : fallbackCategory
+      ) as AiSourceCategory;
+
+      const title = String(c.title ?? 'منبع حقوقی').trim().slice(0, 160);
+      const referenceNote = String(c.referenceNote ?? 'نیازمند تطبیق توسط وکیل').trim().slice(0, 300);
+      const grounded =
+        cat === 'PRIVATE_FIRM' &&
+        c.verifiedStatus === 'GROUNDED_FIRM' &&
+        isCitationGroundedInSnippets(title, referenceNote, contextSnippets);
+
+      return {
+        sourceCategory: cat,
+        title,
+        referenceNote,
+        verifiedStatus: (grounded ? 'GROUNDED_FIRM' : 'UNVERIFIED_EXTERNAL') as AiCitationItem['verifiedStatus'],
+      };
+    })
+    .filter((c) => c.title.length > 0);
+}
+
 export async function extractDocumentOcrWithGemini(
   input: OcrExtractionInput,
 ): Promise<OcrExtractionOutput> {
@@ -178,50 +334,54 @@ export async function extractDocumentOcrWithGemini(
           },
         };
 
-  const response: GenerateContentResponse = await ai.models.generateContent({
-    model: OCR_MODEL_NAME,
-    contents: {
-      parts: [contentPart, { text: promptText }],
-    },
-    config: {
-      systemInstruction:
-        'تنها بر اساس محتوای واقعی سند ارسالی متن را استخراج کن. هرگز محتوایی از خودت نساز. اگر بخشی ناخوانا بود، با [ناخوانا] علامت بزن.',
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          extractedText: { type: Type.STRING },
-          summaryFa: { type: Type.STRING },
-          detectedDates: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-          },
-          detectedParties: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-          },
-          confidenceLevel: {
-            type: Type.STRING,
-            enum: ['HIGH', 'MEDIUM', 'LOW'],
+  const response: GenerateContentResponse = await withTimeoutAndRetry(
+    () =>
+      ai.models.generateContent({
+        model: OCR_MODEL_NAME,
+        contents: {
+          parts: [contentPart, { text: promptText }],
+        },
+        config: {
+          systemInstruction:
+            'تنها بر اساس محتوای واقعی سند ارسالی متن را استخراج کن. هرگز محتوایی از خودت نساز. اگر بخشی ناخوانا بود، با [ناخوانا] علامت بزن.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              extractedText: { type: Type.STRING },
+              summaryFa: { type: Type.STRING },
+              detectedDates: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              detectedParties: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              confidenceLevel: {
+                type: Type.STRING,
+                enum: ['HIGH', 'MEDIUM', 'LOW'],
+              },
+            },
+            required: ['extractedText', 'summaryFa', 'detectedDates', 'detectedParties', 'confidenceLevel'],
           },
         },
-        required: ['extractedText', 'summaryFa', 'detectedDates', 'detectedParties', 'confidenceLevel'],
-      },
-    },
-  });
+      }),
+    'OCR',
+  );
 
   const rawJson = (response.text ?? '').trim();
   if (!rawJson) {
     throw new Error('پاسخی از سرویس استخراج متن دریافت نشد.');
   }
 
-  const parsed = JSON.parse(rawJson) as {
+  const parsed = safeParseGeminiJson<{
     extractedText?: string;
     summaryFa?: string;
     detectedDates?: unknown[];
     detectedParties?: unknown[];
     confidenceLevel?: 'HIGH' | 'MEDIUM' | 'LOW';
-  };
+  }>(rawJson, 'OCR');
 
   const extractedText = (parsed.extractedText ?? '').trim().slice(0, 300_000);
   if (!extractedText) {
@@ -260,56 +420,60 @@ export async function runLegalAssistantWithGemini(
     contextSnippets: input.contextSnippets,
   });
 
-  const response: GenerateContentResponse = await ai.models.generateContent({
-    model: LEGAL_ASSISTANT_MODEL_NAME,
-    contents: isolated.userPrompt,
-    config: {
-      systemInstruction: isolated.systemInstruction,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          answerFa: { type: Type.STRING },
-          citations: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                sourceCategory: {
-                  type: Type.STRING,
-                  enum: ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'],
-                },
-                title: { type: Type.STRING },
-                referenceNote: { type: Type.STRING },
-                verifiedStatus: {
-                  type: Type.STRING,
-                  enum: ['GROUNDED_FIRM', 'UNVERIFIED_EXTERNAL'],
+  const response: GenerateContentResponse = await withTimeoutAndRetry(
+    () =>
+      ai.models.generateContent({
+        model: LEGAL_ASSISTANT_MODEL_NAME,
+        contents: isolated.userPrompt,
+        config: {
+          systemInstruction: isolated.systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              answerFa: { type: Type.STRING },
+              citations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    sourceCategory: {
+                      type: Type.STRING,
+                      enum: ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'],
+                    },
+                    title: { type: Type.STRING },
+                    referenceNote: { type: Type.STRING },
+                    verifiedStatus: {
+                      type: Type.STRING,
+                      enum: ['GROUNDED_FIRM', 'UNVERIFIED_EXTERNAL'],
+                    },
+                  },
+                  required: ['sourceCategory', 'title', 'referenceNote', 'verifiedStatus'],
                 },
               },
-              required: ['sourceCategory', 'title', 'referenceNote', 'verifiedStatus'],
+              riskCaveatsFa: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              recommendedNextStepsFa: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              needsHumanReview: { type: Type.BOOLEAN },
             },
+            required: ['answerFa', 'citations', 'riskCaveatsFa', 'recommendedNextStepsFa', 'needsHumanReview'],
           },
-          riskCaveatsFa: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-          },
-          recommendedNextStepsFa: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-          },
-          needsHumanReview: { type: Type.BOOLEAN },
         },
-        required: ['answerFa', 'citations', 'riskCaveatsFa', 'recommendedNextStepsFa', 'needsHumanReview'],
-      },
-    },
-  });
+      }),
+    'دستیار حقوقی',
+  );
 
   const rawJson = (response.text ?? '').trim();
   if (!rawJson) {
     throw new Error('پاسخی از سرویس دستیار هوشمند حقوقی دریافت نشد.');
   }
 
-  const parsed = JSON.parse(rawJson) as {
+  const parsed = safeParseGeminiJson<{
     answerFa?: string;
     citations?: Array<{
       sourceCategory?: string;
@@ -319,42 +483,18 @@ export async function runLegalAssistantWithGemini(
     }>;
     riskCaveatsFa?: unknown[];
     recommendedNextStepsFa?: unknown[];
-  };
+  }>(rawJson, 'دستیار حقوقی');
 
   const answerFa = (parsed.answerFa ?? '').trim().slice(0, 24_000);
   if (!answerFa) {
     throw new Error('پاسخ متنی معتبری از دستیار هوشمند دریافت نشد.');
   }
 
-  const allowedSet = new Set<AiSourceCategory>(input.enabledSources);
-  const fallbackCategory = input.enabledSources[0] ?? 'OFFICIAL_LEGAL';
-
-  const citations: AiCitationItem[] = Array.isArray(parsed.citations)
-    ? parsed.citations
-        .slice(0, 15)
-        .map((c) => {
-          const cat = (
-            c.sourceCategory && allowedSet.has(c.sourceCategory as AiSourceCategory)
-              ? c.sourceCategory
-              : fallbackCategory
-          ) as AiSourceCategory;
-
-          const verifiedStatus: AiCitationItem['verifiedStatus'] =
-            cat === 'PRIVATE_FIRM' &&
-            isolated.sanitizedSnippetsCount > 0 &&
-            c.verifiedStatus === 'GROUNDED_FIRM'
-              ? 'GROUNDED_FIRM'
-              : 'UNVERIFIED_EXTERNAL';
-
-          return {
-            sourceCategory: cat,
-            title: String(c.title ?? 'منبع حقوقی').trim().slice(0, 160),
-            referenceNote: String(c.referenceNote ?? 'نیازمند تطبیق توسط وکیل').trim().slice(0, 300),
-            verifiedStatus,
-          };
-        })
-        .filter((c) => c.title.length > 0)
-    : [];
+  const citations = normalizeCitationsWithProvenance(
+    parsed.citations,
+    input.enabledSources,
+    input.contextSnippets ?? [],
+  );
 
   const riskCaveatsFa = Array.isArray(parsed.riskCaveatsFa)
     ? parsed.riskCaveatsFa.map((r) => String(r).trim().slice(0, 300)).filter(Boolean).slice(0, 10)
@@ -393,10 +533,14 @@ export async function embedKnowledgeTextWithGemini(
     throw new Error('متن معتبری برای قطعه‌بندی و نمایه‌سازی یافت نشد.');
   }
 
-  const response = await ai.models.embedContent({
-    model: LEGAL_EMBEDDING_MODEL_NAME,
-    contents: slices.map((slice) => `${input.title.trim()}\n\n${slice.textContent}`),
-  });
+  const response = await withTimeoutAndRetry(
+    () =>
+      ai.models.embedContent({
+        model: LEGAL_EMBEDDING_MODEL_NAME,
+        contents: slices.map((slice) => `${input.title.trim()}\n\n${slice.textContent}`),
+      }),
+    'تولید بردار دانش',
+  );
 
   const embeddings = response.embeddings ?? [];
   if (embeddings.length !== slices.length) {
@@ -432,10 +576,14 @@ export async function embedRagQueryWithGemini(
   input: RagQueryEmbedInput,
 ): Promise<RagQueryEmbedOutput> {
   const ai = createGeminiClient();
-  const response = await ai.models.embedContent({
-    model: LEGAL_EMBEDDING_MODEL_NAME,
-    contents: [input.queryText.trim()],
-  });
+  const response = await withTimeoutAndRetry(
+    () =>
+      ai.models.embedContent({
+        model: LEGAL_EMBEDDING_MODEL_NAME,
+        contents: [input.queryText.trim()],
+      }),
+    'جستجوی برداری',
+  );
 
   const rawValues = response.embeddings?.[0]?.values ?? [];
   const embeddingVector = rawValues
@@ -453,46 +601,6 @@ export async function embedRagQueryWithGemini(
   };
 }
 
-function normalizeCitations(
-  rawCitations: unknown,
-  enabledSources: AiSourceCategory[],
-  hasContextSnippets: boolean,
-): AiCitationItem[] {
-  const allowedSet = new Set<AiSourceCategory>(enabledSources);
-  const fallbackCategory = enabledSources[0] ?? 'OFFICIAL_LEGAL';
-
-  if (!Array.isArray(rawCitations)) return [];
-
-  return rawCitations
-    .slice(0, 15)
-    .map((item) => {
-      const c = item as {
-        sourceCategory?: string;
-        title?: string;
-        referenceNote?: string;
-        verifiedStatus?: string;
-      };
-      const cat = (
-        c.sourceCategory && allowedSet.has(c.sourceCategory as AiSourceCategory)
-          ? c.sourceCategory
-          : fallbackCategory
-      ) as AiSourceCategory;
-
-      const verifiedStatus: AiCitationItem['verifiedStatus'] =
-        cat === 'PRIVATE_FIRM' && hasContextSnippets && c.verifiedStatus === 'GROUNDED_FIRM'
-          ? 'GROUNDED_FIRM'
-          : 'UNVERIFIED_EXTERNAL';
-
-      return {
-        sourceCategory: cat,
-        title: String(c.title ?? 'منبع حقوقی').trim().slice(0, 160),
-        referenceNote: String(c.referenceNote ?? 'نیازمند تطبیق توسط وکیل').trim().slice(0, 300),
-        verifiedStatus,
-      };
-    })
-    .filter((c) => c.title.length > 0);
-}
-
 export async function analyzeDocumentWithGemini(
   input: LegalDocAnalysisInput,
 ): Promise<AiDocumentAnalysisResult> {
@@ -507,93 +615,97 @@ export async function analyzeDocumentWithGemini(
     contextSnippets: input.contextSnippets,
   });
 
-  const response: GenerateContentResponse = await ai.models.generateContent({
-    model: LEGAL_ASSISTANT_MODEL_NAME,
-    contents: isolated.userPrompt,
-    config: {
-      systemInstruction: isolated.systemInstruction,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          executiveSummaryFa: { type: Type.STRING },
-          extractedFactsFa: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-          },
-          timelineItems: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                dateLabel: { type: Type.STRING },
-                eventSummaryFa: { type: Type.STRING },
-                sourceQuote: { type: Type.STRING },
+  const response: GenerateContentResponse = await withTimeoutAndRetry(
+    () =>
+      ai.models.generateContent({
+        model: LEGAL_ASSISTANT_MODEL_NAME,
+        contents: isolated.userPrompt,
+        config: {
+          systemInstruction: isolated.systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              executiveSummaryFa: { type: Type.STRING },
+              extractedFactsFa: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
               },
-              required: ['dateLabel', 'eventSummaryFa'],
-            },
-          },
-          clauseRisks: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                clauseTitle: { type: Type.STRING },
-                riskLevel: { type: Type.STRING, enum: ['HIGH', 'MEDIUM', 'LOW'] },
-                analysisFa: { type: Type.STRING },
-              },
-              required: ['clauseTitle', 'riskLevel', 'analysisFa'],
-            },
-          },
-          inconsistenciesFa: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-          },
-          recommendedActionsFa: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-          },
-          citations: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                sourceCategory: {
-                  type: Type.STRING,
-                  enum: ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'],
-                },
-                title: { type: Type.STRING },
-                referenceNote: { type: Type.STRING },
-                verifiedStatus: {
-                  type: Type.STRING,
-                  enum: ['GROUNDED_FIRM', 'UNVERIFIED_EXTERNAL'],
+              timelineItems: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    dateLabel: { type: Type.STRING },
+                    eventSummaryFa: { type: Type.STRING },
+                    sourceQuote: { type: Type.STRING },
+                  },
+                  required: ['dateLabel', 'eventSummaryFa'],
                 },
               },
-              required: ['sourceCategory', 'title', 'referenceNote', 'verifiedStatus'],
+              clauseRisks: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    clauseTitle: { type: Type.STRING },
+                    riskLevel: { type: Type.STRING, enum: ['HIGH', 'MEDIUM', 'LOW'] },
+                    analysisFa: { type: Type.STRING },
+                  },
+                  required: ['clauseTitle', 'riskLevel', 'analysisFa'],
+                },
+              },
+              inconsistenciesFa: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              recommendedActionsFa: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              citations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    sourceCategory: {
+                      type: Type.STRING,
+                      enum: ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'],
+                    },
+                    title: { type: Type.STRING },
+                    referenceNote: { type: Type.STRING },
+                    verifiedStatus: {
+                      type: Type.STRING,
+                      enum: ['GROUNDED_FIRM', 'UNVERIFIED_EXTERNAL'],
+                    },
+                  },
+                  required: ['sourceCategory', 'title', 'referenceNote', 'verifiedStatus'],
+                },
+              },
+              needsHumanReview: { type: Type.BOOLEAN },
             },
+            required: [
+              'executiveSummaryFa',
+              'extractedFactsFa',
+              'timelineItems',
+              'clauseRisks',
+              'inconsistenciesFa',
+              'recommendedActionsFa',
+              'citations',
+              'needsHumanReview',
+            ],
           },
-          needsHumanReview: { type: Type.BOOLEAN },
         },
-        required: [
-          'executiveSummaryFa',
-          'extractedFactsFa',
-          'timelineItems',
-          'clauseRisks',
-          'inconsistenciesFa',
-          'recommendedActionsFa',
-          'citations',
-          'needsHumanReview',
-        ],
-      },
-    },
-  });
+      }),
+    'تحلیل سند',
+  );
 
   const rawJson = (response.text ?? '').trim();
   if (!rawJson) {
     throw new Error('پاسخی از سرویس تحلیل عمیق سند دریافت نشد.');
   }
 
-  const parsed = JSON.parse(rawJson) as {
+  const parsed = safeParseGeminiJson<{
     executiveSummaryFa?: string;
     extractedFactsFa?: unknown[];
     timelineItems?: Array<{ dateLabel?: string; eventSummaryFa?: string; sourceQuote?: string }>;
@@ -601,7 +713,7 @@ export async function analyzeDocumentWithGemini(
     inconsistenciesFa?: unknown[];
     recommendedActionsFa?: unknown[];
     citations?: unknown[];
-  };
+  }>(rawJson, 'تحلیل سند');
 
   const executiveSummaryFa = (parsed.executiveSummaryFa ?? '').trim().slice(0, 6000);
   if (!executiveSummaryFa) {
@@ -652,7 +764,11 @@ export async function analyzeDocumentWithGemini(
     recommendedActionsFa: Array.isArray(parsed.recommendedActionsFa)
       ? parsed.recommendedActionsFa.map((a) => String(a).trim().slice(0, 400)).filter(Boolean).slice(0, 15)
       : [],
-    citations: normalizeCitations(parsed.citations, input.enabledSources, isolated.sanitizedSnippetsCount > 0),
+    citations: normalizeCitationsWithProvenance(
+      parsed.citations,
+      input.enabledSources,
+      input.contextSnippets ?? [],
+    ),
     needsHumanReview: true,
     sanitizedSnippetsCount: isolated.sanitizedSnippetsCount,
   };
@@ -673,67 +789,71 @@ export async function generateLegalDraftWithGemini(
     contextSnippets: input.contextSnippets,
   });
 
-  const response: GenerateContentResponse = await ai.models.generateContent({
-    model: LEGAL_ASSISTANT_MODEL_NAME,
-    contents: isolated.userPrompt,
-    config: {
-      systemInstruction: isolated.systemInstruction,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          draftTitle: { type: Type.STRING },
-          draftBodyFa: { type: Type.STRING },
-          changeSummaryFa: { type: Type.STRING },
-          citations: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                sourceCategory: {
-                  type: Type.STRING,
-                  enum: ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'],
-                },
-                title: { type: Type.STRING },
-                referenceNote: { type: Type.STRING },
-                verifiedStatus: {
-                  type: Type.STRING,
-                  enum: ['GROUNDED_FIRM', 'UNVERIFIED_EXTERNAL'],
+  const response: GenerateContentResponse = await withTimeoutAndRetry(
+    () =>
+      ai.models.generateContent({
+        model: LEGAL_ASSISTANT_MODEL_NAME,
+        contents: isolated.userPrompt,
+        config: {
+          systemInstruction: isolated.systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              draftTitle: { type: Type.STRING },
+              draftBodyFa: { type: Type.STRING },
+              changeSummaryFa: { type: Type.STRING },
+              citations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    sourceCategory: {
+                      type: Type.STRING,
+                      enum: ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'],
+                    },
+                    title: { type: Type.STRING },
+                    referenceNote: { type: Type.STRING },
+                    verifiedStatus: {
+                      type: Type.STRING,
+                      enum: ['GROUNDED_FIRM', 'UNVERIFIED_EXTERNAL'],
+                    },
+                  },
+                  required: ['sourceCategory', 'title', 'referenceNote', 'verifiedStatus'],
                 },
               },
-              required: ['sourceCategory', 'title', 'referenceNote', 'verifiedStatus'],
+              riskCaveatsFa: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              needsHumanReview: { type: Type.BOOLEAN },
             },
+            required: [
+              'draftTitle',
+              'draftBodyFa',
+              'changeSummaryFa',
+              'citations',
+              'riskCaveatsFa',
+              'needsHumanReview',
+            ],
           },
-          riskCaveatsFa: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-          },
-          needsHumanReview: { type: Type.BOOLEAN },
         },
-        required: [
-          'draftTitle',
-          'draftBodyFa',
-          'changeSummaryFa',
-          'citations',
-          'riskCaveatsFa',
-          'needsHumanReview',
-        ],
-      },
-    },
-  });
+      }),
+    'پیش‌نویس‌سازی',
+  );
 
   const rawJson = (response.text ?? '').trim();
   if (!rawJson) {
     throw new Error('پاسخی از سرویس پیش‌نویس‌سازی حقوقی دریافت نشد.');
   }
 
-  const parsed = JSON.parse(rawJson) as {
+  const parsed = safeParseGeminiJson<{
     draftTitle?: string;
     draftBodyFa?: string;
     changeSummaryFa?: string;
     citations?: unknown[];
     riskCaveatsFa?: unknown[];
-  };
+  }>(rawJson, 'پیش‌نویس‌سازی');
 
   const draftBodyFa = (parsed.draftBodyFa ?? '').trim().slice(0, MAX_DRAFT_BODY_CHARS);
   if (draftBodyFa.length < 20) {
@@ -754,7 +874,11 @@ export async function generateLegalDraftWithGemini(
     modelName: LEGAL_ASSISTANT_MODEL_NAME,
     draftTitle: (parsed.draftTitle ?? input.title).trim().slice(0, 180) || input.title.trim().slice(0, 180),
     draftBodyFa,
-    citations: normalizeCitations(parsed.citations, input.enabledSources, isolated.sanitizedSnippetsCount > 0),
+    citations: normalizeCitationsWithProvenance(
+      parsed.citations,
+      input.enabledSources,
+      input.contextSnippets ?? [],
+    ),
     riskCaveatsFa,
     changeSummaryFa:
       (parsed.changeSummaryFa ?? '').trim().slice(0, 240) ||

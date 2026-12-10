@@ -5,22 +5,34 @@ import {
   type NotificationDispatcher,
 } from '../lib/notificationProvider.ts';
 import {
+  createFirestoreRestAuthorizationStore,
+  verifyFirmMatterAccess,
+  type TrustedAuthorizationStore,
+} from '../lib/serverAuthorization.ts';
+import { type SessionRevocationStore } from '../lib/sessionRevocation.ts';
+import {
+  asyncRouteHandler,
+  authorizeFirmRequest,
+  type FirmAuthorizedRequest,
+} from '../middleware/authorizeFirmOperation.ts';
+import {
   createRequireFirebaseAuth,
-  type AuthenticatedRequest,
   type TokenVerifier,
 } from '../middleware/requireFirebaseAuth.ts';
 
 export function createNotificationsRouter(
   verifyToken?: TokenVerifier,
   dispatcher: NotificationDispatcher = dispatchExternalNotification,
+  revocationStore?: SessionRevocationStore,
+  authorizationStore: TrustedAuthorizationStore = createFirestoreRestAuthorizationStore(),
 ): Router {
   const router = Router();
-  const requireFirebaseAuth = createRequireFirebaseAuth(verifyToken);
+  const requireFirebaseAuth = createRequireFirebaseAuth(verifyToken, revocationStore);
 
   router.post(
     '/notifications/dispatch',
     requireFirebaseAuth,
-    async (req: AuthenticatedRequest, res) => {
+    asyncRouteHandler<FirmAuthorizedRequest>(async (req, res) => {
       const parsed = dispatchNotificationSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({
@@ -33,13 +45,39 @@ export function createNotificationsRouter(
         return;
       }
 
+      const authCtx = await authorizeFirmRequest({
+        req,
+        store: authorizationStore,
+        firmId: parsed.data.firmId,
+        requiredAnyPermissions: ['messages.client.write', 'firm.settings.manage'],
+        requireStaff: true,
+      });
+
+      if (parsed.data.matterId) {
+        await verifyFirmMatterAccess(authorizationStore, authCtx, parsed.data.matterId);
+      }
+
       const result = await dispatcher(parsed.data);
+      if (result.status === 'DELIVERY_FAILED') {
+        res.status(502).json({
+          ...result,
+          requestedByUid: authCtx.uid,
+          traceId: req.traceId ?? null,
+          error: {
+            code: 'NOTIFICATION_DELIVERY_FAILED',
+            message: result.detailFa,
+            traceId: req.traceId ?? 'unknown',
+          },
+        });
+        return;
+      }
+
       res.json({
         ...result,
-        requestedByUid: req.authUser?.uid ?? null,
+        requestedByUid: authCtx.uid,
         traceId: req.traceId ?? null,
       });
-    },
+    }),
   );
 
   return router;

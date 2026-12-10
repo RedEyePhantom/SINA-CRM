@@ -1,16 +1,22 @@
 import type { NextFunction, Response } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
+import {
+  defaultSessionRevocationStore,
+  type SessionRevocationStore,
+} from '../lib/sessionRevocation.ts';
 import type { TracedRequest } from './traceId.ts';
 
 export interface AuthenticatedRequest extends TracedRequest {
   authUser?: DecodedIdToken;
+  rawToken?: string;
 }
 
 export type TokenVerifier = (token: string) => Promise<DecodedIdToken>;
 
 export function createRequireFirebaseAuth(
   verifyToken: TokenVerifier = (token) => adminAuth.verifyIdToken(token),
+  revocationStore: SessionRevocationStore = defaultSessionRevocationStore,
 ) {
   return async (
     req: AuthenticatedRequest,
@@ -53,7 +59,20 @@ export function createRequireFirebaseAuth(
         });
         return;
       }
+
+      if (revocationStore.isRevoked(token, decoded)) {
+        res.status(401).json({
+          error: {
+            code: 'TOKEN_REVOKED',
+            message: 'نشست کاربری لغو شده است. لطفاً دوباره وارد حساب خود شوید.',
+            traceId: req.traceId ?? 'unknown',
+          },
+        });
+        return;
+      }
+
       req.authUser = decoded;
+      req.rawToken = token;
       next();
     } catch {
       res.status(401).json({

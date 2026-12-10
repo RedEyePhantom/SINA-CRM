@@ -108,6 +108,7 @@ export async function ingestKnowledgeSource(params: {
     },
     body: JSON.stringify({
       firmId: params.firm.firmId,
+      ...(params.matter?.matterId ? { matterId: params.matter.matterId } : {}),
       title: parsed.data.title,
       rawText: parsed.data.rawText,
     }),
@@ -346,6 +347,7 @@ export async function retrieveGroundedRagHits(params: {
     },
     body: JSON.stringify({
       firmId: params.firmId,
+      ...(params.activeMatterId ? { activeMatterId: params.activeMatterId } : {}),
       queryText: params.queryText.slice(0, 2000),
     }),
   });

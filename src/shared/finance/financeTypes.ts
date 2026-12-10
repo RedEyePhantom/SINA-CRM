@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CurrencyUnit } from '../localization/currency.ts';
 import { toLatinDigits } from '../localization/jalali.ts';
-import { addGregorianDays, getJalaliPartsFromGregorian } from '../schedule/deadlineCalculator.ts';
+import { addJalaliMonths, getJalaliPartsFromGregorian } from '../schedule/deadlineCalculator.ts';
 import { nonEmptyPersianTextSchema } from '../validation/primitives.ts';
 
 const gregorianYmdSchema = z
@@ -256,7 +256,7 @@ export function generateInstallmentSchedule(
   }> = [];
 
   for (let i = 0; i < count; i += 1) {
-    const gStr = addGregorianDays(parsedDue.data, i * 30);
+    const gStr = addJalaliMonths(parsedDue.data, i);
     const jParts = getJalaliPartsFromGregorian(gStr);
     schedule.push({
       installmentNumber: i + 1,

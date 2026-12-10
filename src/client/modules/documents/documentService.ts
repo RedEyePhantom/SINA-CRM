@@ -745,6 +745,8 @@ export async function runDocumentOcrExtraction(
         Authorization: `Bearer ${idToken}`,
       },
       body: JSON.stringify({
+        firmId: firm.firmId,
+        docId: docItem.docId,
         fileName: version.fileName,
         mimeType: version.mimeType,
         base64Data,

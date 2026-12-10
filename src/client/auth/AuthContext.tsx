@@ -21,6 +21,7 @@ import {
 import { auth, db, googleAuthProvider, testFirestoreConnection } from '../lib/firebase.ts';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors.ts';
 import {
+  revokeServerSession,
   revokeSession,
   syncUserOnLogin,
   type AuditLogDoc,
@@ -368,11 +369,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOutUser = useCallback(async () => {
-    if (user && currentSessionId) {
+    if (user) {
       try {
-        await revokeSession(user.uid, currentSessionId);
+        await revokeServerSession(user, 'CURRENT_TOKEN');
       } catch {
-        // Proceed with local signOut even if session revocation fails
+        // Continue client logout even if offline
+      }
+      if (currentSessionId) {
+        try {
+          await revokeSession(user.uid, currentSessionId);
+        } catch {
+          // Proceed with local signOut even if session revocation fails
+        }
       }
     }
     await signOut(auth);

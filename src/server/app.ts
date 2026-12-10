@@ -1,7 +1,5 @@
 import express from 'express';
 import type { Express } from 'express';
-import { errorHandler, notFoundApiHandler } from './middleware/errorHandler.ts';
-import type { TokenVerifier } from './middleware/requireFirebaseAuth.ts';
 import type {
   LegalAssistantRunner,
   LegalDocAnalysisRunner,
@@ -12,6 +10,17 @@ import type {
 } from './lib/gemini.ts';
 import type { NotificationDispatcher } from './lib/notificationProvider.ts';
 import type { PaymentGatewayAdapter } from './lib/paymentGateway.ts';
+import {
+  createFirestoreRestAuthorizationStore,
+  type TrustedAuthorizationStore,
+} from './lib/serverAuthorization.ts';
+import {
+  defaultSessionRevocationStore,
+  type SessionRevocationStore,
+} from './lib/sessionRevocation.ts';
+import { errorHandler, notFoundApiHandler } from './middleware/errorHandler.ts';
+import { createApiRateLimiter } from './middleware/rateLimit.ts';
+import type { TokenVerifier } from './middleware/requireFirebaseAuth.ts';
 import { traceIdMiddleware } from './middleware/traceId.ts';
 import { createAiRouter } from './routes/ai.ts';
 import { createAuthRouter } from './routes/auth.ts';
@@ -23,6 +32,9 @@ import { createRagRouter } from './routes/rag.ts';
 
 export interface ApiAppOptions {
   verifyToken?: TokenVerifier;
+  revocationStore?: SessionRevocationStore;
+  authorizationStore?: TrustedAuthorizationStore;
+  rateLimitMaxPerMinute?: number;
   ocrExtractor?: OcrExtractor;
   aiAssistantRunner?: LegalAssistantRunner;
   aiDocAnalysisRunner?: LegalDocAnalysisRunner;
@@ -35,22 +47,54 @@ export interface ApiAppOptions {
 
 export function createApiApp(options: ApiAppOptions = {}): Express {
   const app = express();
+  const revocationStore = options.revocationStore ?? defaultSessionRevocationStore;
+  const authorizationStore = options.authorizationStore ?? createFirestoreRestAuthorizationStore();
 
   app.disable('x-powered-by');
   app.set('trust proxy', true);
+  const cspHeader = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https://*.googleusercontent.com https://www.gstatic.com",
+    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com",
+    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+  ].join('; ');
+
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('Content-Security-Policy', cspHeader);
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
   app.use(traceIdMiddleware);
-  app.use('/api/v1', createOcrRouter(options.verifyToken, options.ocrExtractor));
+  app.use(
+    '/api/v1',
+    createApiRateLimiter({
+      maxRequests: options.rateLimitMaxPerMinute,
+    }),
+  );
+  app.use(
+    '/api/v1',
+    createOcrRouter(
+      options.verifyToken,
+      options.ocrExtractor,
+      revocationStore,
+      authorizationStore,
+    ),
+  );
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/v1', healthRouter);
-  app.use('/api/v1', createAuthRouter(options.verifyToken));
+  app.use('/api/v1', createAuthRouter(options.verifyToken, revocationStore, authorizationStore));
   app.use(
     '/api/v1',
     createAiRouter(
@@ -58,11 +102,38 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
       options.aiAssistantRunner,
       options.aiDocAnalysisRunner,
       options.aiDraftRunner,
+      revocationStore,
+      authorizationStore,
     ),
   );
-  app.use('/api/v1', createRagRouter(options.verifyToken, options.ragEmbedder, options.ragQueryEmbedder));
-  app.use('/api/v1', createNotificationsRouter(options.verifyToken, options.notificationDispatcher));
-  app.use('/api/v1', createPaymentsRouter(options.verifyToken, options.paymentGateway));
+  app.use(
+    '/api/v1',
+    createRagRouter(
+      options.verifyToken,
+      options.ragEmbedder,
+      options.ragQueryEmbedder,
+      revocationStore,
+      authorizationStore,
+    ),
+  );
+  app.use(
+    '/api/v1',
+    createNotificationsRouter(
+      options.verifyToken,
+      options.notificationDispatcher,
+      revocationStore,
+      authorizationStore,
+    ),
+  );
+  app.use(
+    '/api/v1',
+    createPaymentsRouter(
+      options.verifyToken,
+      options.paymentGateway,
+      revocationStore,
+      authorizationStore,
+    ),
+  );
   app.use('/api', notFoundApiHandler);
   app.use(errorHandler);
 

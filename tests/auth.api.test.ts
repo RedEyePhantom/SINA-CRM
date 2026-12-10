@@ -3,6 +3,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
 import type { TokenVerifier } from '../src/server/middleware/requireFirebaseAuth.ts';
+import { InMemoryAuthorizationStore } from './helpers/testAuthStore.ts';
 
 function buildDecodedToken(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -78,6 +79,9 @@ describe('GET /api/v1/auth/session', () => {
 
   it('returns 200 with verified user identity when ID token is valid and verified', async () => {
     const app = createApiApp({
+      authorizationStore: new InMemoryAuthorizationStore({
+        users: [{ uid: 'uid-firm-owner-1', accountStatus: 'ACTIVE' }],
+      }),
       verifyToken: async () =>
         buildDecodedToken({
           uid: 'uid-firm-owner-1',
@@ -96,5 +100,82 @@ describe('GET /api/v1/auth/session', () => {
     expect(res.body.email).toBe('owner@sina-legal.ir');
     expect(res.body.emailVerified).toBe(true);
     expect(res.body.traceId).toBeTruthy();
+  });
+
+  it('returns 403 USER_ACCOUNT_INACTIVE when user account is suspended in trusted store', async () => {
+    const app = createApiApp({
+      authorizationStore: new InMemoryAuthorizationStore({
+        users: [{ uid: 'uid-suspended-1', accountStatus: 'SUSPENDED' }],
+      }),
+      verifyToken: async () =>
+        buildDecodedToken({
+          uid: 'uid-suspended-1',
+          email: 'suspended@sina-legal.ir',
+          email_verified: true,
+        }),
+    });
+
+    const res = await request(app)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('USER_ACCOUNT_INACTIVE');
+  });
+
+  it('revokes current Bearer token and all sessions for UID via POST /api/v1/auth/session/revoke', async () => {
+    const { SessionRevocationStore } = await import('../src/server/lib/sessionRevocation.ts');
+    const revocationStore = new SessionRevocationStore();
+    let currentIat = Math.floor(Date.now() / 1000) - 30;
+    const app = createApiApp({
+      revocationStore,
+      authorizationStore: new InMemoryAuthorizationStore({
+        users: [{ uid: 'uid-revoke-test', accountStatus: 'ACTIVE' }],
+      }),
+      verifyToken: async (tok) =>
+        buildDecodedToken({
+          uid: 'uid-revoke-test',
+          iat: tok === 'fresh-relogin-token' ? Math.floor(Date.now() / 1000) + 60 : currentIat,
+          auth_time: currentIat,
+        }),
+    });
+
+    // Revoke single token
+    const revokeRes = await request(app)
+      .post('/api/v1/auth/session/revoke')
+      .set('Authorization', 'Bearer token-one')
+      .send({ scope: 'CURRENT_TOKEN' });
+    expect(revokeRes.status).toBe(200);
+    expect(revokeRes.body.revoked).toBe(true);
+
+    const replayAfterRevoke = await request(app)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer token-one');
+    expect(replayAfterRevoke.status).toBe(401);
+    expect(replayAfterRevoke.body.error.code).toBe('TOKEN_REVOKED');
+
+    // Other pre-existing token for same UID works until ALL_SESSIONS revoke
+    const tokenTwoOk = await request(app)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer token-two');
+    expect(tokenTwoOk.status).toBe(200);
+
+    const revokeAllRes = await request(app)
+      .post('/api/v1/auth/session/revoke')
+      .set('Authorization', 'Bearer token-two')
+      .send({ scope: 'ALL_SESSIONS' });
+    expect(revokeAllRes.status).toBe(200);
+
+    const tokenThreeOld = await request(app)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer token-three-old');
+    expect(tokenThreeOld.status).toBe(401);
+    expect(tokenThreeOld.body.error.code).toBe('TOKEN_REVOKED');
+
+    // Fresh token issued after revocation passes
+    const freshRes = await request(app)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer fresh-relogin-token');
+    expect(freshRes.status).toBe(200);
   });
 });

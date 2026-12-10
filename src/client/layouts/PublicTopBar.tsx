@@ -13,7 +13,8 @@ interface PublicTopBarProps {
 
 export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, locale, toggleLocale } = useTheme();
+  const isEn = locale === 'en';
 
   const handleAnchor = (id: string) => {
     setMobileOpen(false);
@@ -41,7 +42,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
 
         {/* Zone 2: Minimal single-line navigation links */}
         <nav
-          aria-label="ناوبری اصلی"
+          aria-label={isEn ? 'Primary navigation' : 'ناوبری اصلی'}
           className="hidden lg:flex items-center gap-8 text-[13px] font-medium text-[#4B5563] dark:text-[#CBD5E1]"
         >
           <a
@@ -52,7 +53,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
             }}
             className="hover:text-[#111827] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
-            ساختار سامانه
+            {isEn ? 'Architecture' : 'ساختار سامانه'}
           </a>
           <a
             href="#experiences"
@@ -62,7 +63,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
             }}
             className="hover:text-[#111827] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
-            محیط وکیل و موکل
+            {isEn ? 'Workspace & Portal' : 'محیط وکیل و موکل'}
           </a>
           <a
             href="#security"
@@ -72,23 +73,40 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
             }}
             className="hover:text-[#111827] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
-            امنیت و محرمانگی
+            {isEn ? 'Security' : 'امنیت و محرمانگی'}
           </a>
           <button
             type="button"
             onClick={() => onNavigate('workspace', 'design-kit')}
             className="hover:text-[#111827] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            نظام طراحی
+            {isEn ? 'Design System' : 'نظام طراحی'}
           </button>
         </nav>
 
-        {/* Zone 3: Theme icon toggle + single primary CTA */}
+        {/* Zone 3: Language + Theme toggles + single primary CTA */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={toggleLocale}
+            aria-label={isEn ? 'Switch language to Persian (RTL)' : 'تغییر زبان به انگلیسی (LTR)'}
+            className="min-h-[36px] px-2.5 inline-flex items-center justify-center rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] text-xs font-medium text-[#4B5563] hover:text-[#111827] hover:bg-[#F4F3EE] dark:text-[#CBD5E1] dark:hover:text-white dark:hover:bg-[#172030] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {isEn ? 'فارسی' : 'EN'}
+          </button>
+
+          <button
+            type="button"
             onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'تغییر به حالت روشن' : 'تغییر به حالت تیره'}
+            aria-label={
+              theme === 'dark'
+                ? isEn
+                  ? 'Switch to light mode'
+                  : 'تغییر به حالت روشن'
+                : isEn
+                  ? 'Switch to dark mode'
+                  : 'تغییر به حالت تیره'
+            }
             className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] text-[#4B5563] hover:text-[#111827] hover:bg-[#F4F3EE] dark:text-[#CBD5E1] dark:hover:text-white dark:hover:bg-[#172030] transition-colors cursor-pointer"
           >
             {theme === 'dark' ? (
@@ -99,13 +117,13 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
           </button>
 
           <Button size="sm" onClick={onOpenAuthNotice}>
-            ورود به سامانه
+            {isEn ? 'Sign In' : 'ورود به سامانه'}
           </Button>
 
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label={mobileOpen ? 'بستن منو' : 'باز کردن منو'}
+            aria-label={mobileOpen ? (isEn ? 'Close menu' : 'بستن منو') : isEn ? 'Open menu' : 'باز کردن منو'}
             aria-expanded={mobileOpen}
             className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F4F3EE] dark:text-[#CBD5E1] dark:hover:bg-[#172030] cursor-pointer"
           >
@@ -116,7 +134,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
 
       {mobileOpen && (
         <nav
-          aria-label="منوی موبایل"
+          aria-label={isEn ? 'Mobile navigation' : 'منوی موبایل'}
           className="lg:hidden border-t border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] px-4 py-4 flex flex-col gap-1.5 text-sm font-medium text-[#374151] dark:text-[#E2E8F0]"
         >
           <button
@@ -124,21 +142,21 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
             onClick={() => handleAnchor('capabilities')}
             className="text-start py-2.5 px-3 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#172030] cursor-pointer"
           >
-            ساختار سامانه
+            {isEn ? 'Architecture' : 'ساختار سامانه'}
           </button>
           <button
             type="button"
             onClick={() => handleAnchor('experiences')}
             className="text-start py-2.5 px-3 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#172030] cursor-pointer"
           >
-            محیط وکیل و موکل
+            {isEn ? 'Workspace & Portal' : 'محیط وکیل و موکل'}
           </button>
           <button
             type="button"
             onClick={() => handleAnchor('security')}
             className="text-start py-2.5 px-3 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#172030] cursor-pointer"
           >
-            امنیت و محرمانگی
+            {isEn ? 'Security' : 'امنیت و محرمانگی'}
           </button>
           <button
             type="button"
@@ -148,7 +166,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
             }}
             className="text-start py-2.5 px-3 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#172030] cursor-pointer"
           >
-            نظام طراحی
+            {isEn ? 'Design System' : 'نظام طراحی'}
           </button>
         </nav>
       )}

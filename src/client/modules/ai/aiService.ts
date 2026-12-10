@@ -288,6 +288,7 @@ export async function runAndSaveAiAssistantTurn(params: {
     prompt: params.prompt,
     enabledSources: allowedSources,
     consentAcknowledged: params.consentAcknowledged,
+    matterId: params.matter?.matterId,
     matterTitle: params.matter?.title,
     matterInternalRef: params.matter?.internalRef,
     contextSnippets: filteredContextSnippets,

@@ -155,6 +155,16 @@ export const aiDocumentAnalysisRequestSchema = z.object({
   consentAcknowledged: z.boolean().refine((v) => v === true, {
     message: 'تایید آگاهانه پیش از ارسال متن سند برای تحلیل ضروری است.',
   }),
+  matterId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه پرونده نامعتبر است.')
+    .optional(),
+  docId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه سند نامعتبر است.')
+    .optional(),
   matterTitle: z.string().trim().max(180).optional(),
   matterInternalRef: z.string().trim().max(40).optional(),
   contextSnippets: z
@@ -181,6 +191,21 @@ export const aiDraftGenerateRequestSchema = z.object({
   consentAcknowledged: z.boolean().refine((v) => v === true, {
     message: 'تایید آگاهانه و پذیرش بازبینی انسانی وکیل پیش از تولید پیش‌نویس ضروری است.',
   }),
+  matterId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه پرونده نامعتبر است.')
+    .optional(),
+  linkedDocumentId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه سند مرتبط نامعتبر است.')
+    .optional(),
+  draftId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{1,128}$/, 'شناسه پیش‌نویس نامعتبر است.')
+    .optional(),
   matterTitle: z.string().trim().max(180).optional(),
   matterInternalRef: z.string().trim().max(40).optional(),
   existingDraftContent: z.string().trim().max(MAX_DRAFT_BODY_CHARS).optional(),

@@ -226,6 +226,24 @@ export async function revokeSession(uid: string, sessionId: string): Promise<voi
   }
 }
 
+export async function revokeServerSession(
+  user: User,
+  scope: 'CURRENT_TOKEN' | 'ALL_SESSIONS' = 'CURRENT_TOKEN',
+): Promise<void> {
+  const idToken = await user.getIdToken();
+  const res = await fetch('/api/v1/auth/session/revoke', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ scope }),
+  });
+  if (!res.ok) {
+    throw new Error(`Server session revocation failed (${res.status})`);
+  }
+}
+
 export async function updateUserProfileAndPii(
   uid: string,
   input: {

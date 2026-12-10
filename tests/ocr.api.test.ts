@@ -2,6 +2,7 @@ import request from 'supertest';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
+import { createSimpleFirmAuthStore } from './helpers/testAuthStore.ts';
 
 function mockDecodedUser(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
@@ -42,6 +43,11 @@ describe('POST /api/v1/ocr/extract', () => {
   it('rejects disallowed MIME types such as text/html or image/svg+xml', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      authorizationStore: createSimpleFirmAuthStore({
+        uid: 'uid_lawyer_1',
+        firmId: 'firm_demo_1',
+        roles: ['LAWYER'],
+      }),
       ocrExtractor: async () => {
         throw new Error('should not run');
       },
@@ -51,6 +57,7 @@ describe('POST /api/v1/ocr/extract', () => {
       .post('/api/v1/ocr/extract')
       .set('Authorization', 'Bearer valid-token')
       .send({
+        firmId: 'firm_demo_1',
         fileName: 'exploit.html',
         mimeType: 'text/html',
         base64Data: Buffer.from('<script>alert(1)</script>').toString('base64'),
@@ -62,6 +69,7 @@ describe('POST /api/v1/ocr/extract', () => {
       .post('/api/v1/ocr/extract')
       .set('Authorization', 'Bearer valid-token')
       .send({
+        firmId: 'firm_demo_1',
         fileName: 'diagram.svg',
         mimeType: 'image/svg+xml',
         base64Data: Buffer.from('<svg></svg>').toString('base64'),
@@ -72,6 +80,11 @@ describe('POST /api/v1/ocr/extract', () => {
   it('returns structured OCR output when authenticated and verified', async () => {
     const app = createApiApp({
       verifyToken: async () => mockDecodedUser(),
+      authorizationStore: createSimpleFirmAuthStore({
+        uid: 'uid_lawyer_1',
+        firmId: 'firm_demo_1',
+        roles: ['LAWYER'],
+      }),
       ocrExtractor: async (input) => ({
         modelName: 'gemini-4-hydrogen',
         confidenceLevel: 'HIGH',
@@ -86,6 +99,7 @@ describe('POST /api/v1/ocr/extract', () => {
       .post('/api/v1/ocr/extract')
       .set('Authorization', 'Bearer valid-token')
       .send({
+        firmId: 'firm_demo_1',
         fileName: 'judgment.pdf',
         mimeType: 'application/pdf',
         base64Data: Buffer.from('%PDF-1.4 sample').toString('base64'),
@@ -107,12 +121,18 @@ describe('POST /api/v1/ocr/extract', () => {
     try {
       const app = createApiApp({
         verifyToken: async () => mockDecodedUser(),
+        authorizationStore: createSimpleFirmAuthStore({
+          uid: 'uid_lawyer_1',
+          firmId: 'firm_demo_1',
+          roles: ['LAWYER'],
+        }),
       });
 
       const res = await request(app)
         .post('/api/v1/ocr/extract')
         .set('Authorization', 'Bearer valid-token')
         .send({
+          firmId: 'firm_demo_1',
           fileName: 'scan.png',
           mimeType: 'image/png',
           base64Data: Buffer.from('fakepng').toString('base64'),

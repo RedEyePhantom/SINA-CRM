@@ -1,15 +1,21 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 export type ThemeMode = 'light' | 'dark';
+export type LocaleMode = 'fa' | 'en';
 
 interface ThemeContextValue {
   theme: ThemeMode;
   setTheme: (mode: ThemeMode) => void;
   toggleTheme: () => void;
+  locale: LocaleMode;
+  setLocale: (mode: LocaleMode) => void;
+  toggleLocale: () => void;
+  dir: 'rtl' | 'ltr';
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = 'sina_legal_theme';
+const LOCALE_STORAGE_KEY = 'sina_legal_locale';
 
 function readInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') {
@@ -26,8 +32,24 @@ function readInitialTheme(): ThemeMode {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+function readInitialLocale(): LocaleMode {
+  if (typeof window === 'undefined') {
+    return 'fa';
+  }
+  try {
+    const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (saved === 'en' || saved === 'fa') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage access errors inside sandboxed iframes
+  }
+  return 'fa';
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>(readInitialTheme);
+  const [locale, setLocaleState] = useState<LocaleMode>(readInitialLocale);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -43,11 +65,27 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [theme]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    root.lang = locale === 'fa' ? 'fa' : 'en';
+    root.dir = locale === 'fa' ? 'rtl' : 'ltr';
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [locale]);
+
   const setTheme = (mode: ThemeMode) => setThemeState(mode);
   const toggleTheme = () => setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
+  const setLocale = (mode: LocaleMode) => setLocaleState(mode);
+  const toggleLocale = () => setLocaleState((prev) => (prev === 'fa' ? 'en' : 'fa'));
+  const dir: 'rtl' | 'ltr' = locale === 'fa' ? 'rtl' : 'ltr';
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider
+      value={{ theme, setTheme, toggleTheme, locale, setLocale, toggleLocale, dir }}
+    >
       {children}
     </ThemeContext.Provider>
   );

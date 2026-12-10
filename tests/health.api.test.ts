@@ -37,4 +37,29 @@ describe('API v1 Foundation & Error Envelope', () => {
     expect(res.body.error.message).toContain('یافت نشد');
     expect(res.body.error.traceId).toBeTruthy();
   });
+
+  it('serves /health/live and fails closed on /health/ready when production lacks required runtime secrets', async () => {
+    const liveRes = await request(app).get('/api/v1/health/live');
+    expect(liveRes.status).toBe(200);
+    expect(liveRes.body.status).toBe('alive');
+    expect(typeof liveRes.body.uptimeSeconds).toBe('number');
+
+    const prevEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.PAYMENT_SANDBOX_SECRET;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.PAYMENT_SANDBOX_SECRET;
+      const readyFailRes = await request(app).get('/api/v1/health/ready');
+      expect(readyFailRes.status).toBe(503);
+      expect(readyFailRes.body.status).toBe('not_ready');
+      expect(readyFailRes.body.issues).toContain('PAYMENT_SANDBOX_SECRET_MISSING');
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevSecret !== undefined) {
+        process.env.PAYMENT_SANDBOX_SECRET = prevSecret;
+      } else {
+        delete process.env.PAYMENT_SANDBOX_SECRET;
+      }
+    }
+  });
 });
