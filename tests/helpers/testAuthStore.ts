@@ -1,5 +1,12 @@
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type {
+  ConsumePaymentSessionResult,
+  CreatePaymentSessionResult,
+  GetPaymentSessionResult,
+  PaymentSessionRecord,
+  PaymentSessionStore,
+} from '../../src/server/lib/paymentGateway.ts';
+import type {
   StoreLookupResult,
   TrustedAiDraftRecord,
   TrustedAiPolicyRecord,
@@ -242,4 +249,162 @@ export function createSimpleFirmAuthStore(params: {
   }
 
   return store;
+}
+
+export interface InMemoryAtomicPaymentSessionStoreOptions {
+  isPersistent?: boolean;
+  unavailable?: boolean;
+  yieldBeforeConsume?: boolean;
+}
+
+/**
+ * Test-only atomic payment session store simulating a shared database
+ * with transactional compare-and-set semantics across multiple app instances
+ * and concurrent async requests.
+ */
+export class InMemoryAtomicPaymentSessionStore implements PaymentSessionStore {
+  public readonly isPersistent: boolean;
+  public unavailable: boolean;
+  public readonly yieldBeforeConsume: boolean;
+  public readonly sessions = new Map<string, PaymentSessionRecord>();
+  public readonly deniedKeys = new Set<string>();
+
+  constructor(options: InMemoryAtomicPaymentSessionStoreOptions = {}) {
+    this.isPersistent = options.isPersistent ?? true;
+    this.unavailable = options.unavailable ?? false;
+    this.yieldBeforeConsume = options.yieldBeforeConsume ?? true;
+  }
+
+  private key(firmId: string, sessionId: string): string {
+    return `${firmId}:${sessionId}`;
+  }
+
+  async createSession(
+    rawToken: string,
+    session: Omit<PaymentSessionRecord, 'outcome' | 'trackingRef' | 'consumedAtIso'>,
+  ): Promise<CreatePaymentSessionResult> {
+    if (this.unavailable) {
+      return { status: 'UNAVAILABLE' };
+    }
+    if (!rawToken.trim()) {
+      return { status: 'PERMISSION_DENIED' };
+    }
+    const k = this.key(session.firmId, session.sessionId);
+    if (this.deniedKeys.has(k)) {
+      return { status: 'PERMISSION_DENIED' };
+    }
+    if (this.yieldBeforeConsume) {
+      await Promise.resolve();
+    }
+    if (this.unavailable) {
+      return { status: 'UNAVAILABLE' };
+    }
+    if (this.sessions.has(k)) {
+      return { status: 'ALREADY_EXISTS' };
+    }
+    const stored: PaymentSessionRecord = {
+      ...session,
+      status: 'PENDING',
+    };
+    this.sessions.set(k, stored);
+    return { status: 'CREATED', session: { ...stored } };
+  }
+
+  async getSession(
+    rawToken: string,
+    firmId: string,
+    sessionId: string,
+  ): Promise<GetPaymentSessionResult> {
+    if (this.unavailable) {
+      return { status: 'UNAVAILABLE' };
+    }
+    if (!rawToken.trim()) {
+      return { status: 'PERMISSION_DENIED' };
+    }
+    const k = this.key(firmId, sessionId);
+    if (this.deniedKeys.has(k)) {
+      return { status: 'PERMISSION_DENIED' };
+    }
+    if (this.yieldBeforeConsume) {
+      await Promise.resolve();
+    }
+    if (this.unavailable) {
+      return { status: 'UNAVAILABLE' };
+    }
+    const existing = this.sessions.get(k);
+    if (!existing) {
+      return { status: 'NOT_FOUND' };
+    }
+    return { status: 'FOUND', session: { ...existing } };
+  }
+
+  async consumeSessionAtomically(
+    rawToken: string,
+    params: {
+      firmId: string;
+      sessionId: string;
+      uid: string;
+      invoiceId: string;
+      installmentId?: string;
+      amount: number;
+      currencyUnit: 'IRR' | 'IRT';
+      nowMs: number;
+      outcome: 'SUCCEED' | 'FAIL';
+      trackingRef?: string;
+    },
+  ): Promise<ConsumePaymentSessionResult> {
+    if (this.unavailable) {
+      return { status: 'UNAVAILABLE' };
+    }
+    if (!rawToken.trim()) {
+      return { status: 'PERMISSION_DENIED' };
+    }
+    const k = this.key(params.firmId, params.sessionId);
+    if (this.deniedKeys.has(k)) {
+      return { status: 'PERMISSION_DENIED' };
+    }
+
+    // Yield BEFORE entering the atomic critical section so Promise.all racers
+    // genuinely interleave after getSession() and collide here.
+    if (this.yieldBeforeConsume) {
+      await Promise.resolve();
+    }
+    if (this.unavailable) {
+      return { status: 'UNAVAILABLE' };
+    }
+
+    const existing = this.sessions.get(k);
+    if (!existing) {
+      return { status: 'NOT_FOUND' };
+    }
+    if (existing.status === 'CONSUMED') {
+      return { status: 'ALREADY_CONSUMED' };
+    }
+    if (existing.status !== 'PENDING') {
+      return { status: 'MISMATCH' };
+    }
+    if (
+      existing.uid !== params.uid ||
+      existing.firmId !== params.firmId ||
+      existing.invoiceId !== params.invoiceId ||
+      (existing.installmentId ?? undefined) !== (params.installmentId ?? undefined) ||
+      existing.amount !== params.amount ||
+      existing.currencyUnit !== params.currencyUnit
+    ) {
+      return { status: 'MISMATCH' };
+    }
+    if (params.nowMs > existing.expiresAtMs) {
+      return { status: 'EXPIRED' };
+    }
+
+    const updated: PaymentSessionRecord = {
+      ...existing,
+      status: 'CONSUMED',
+      outcome: params.outcome,
+      ...(params.trackingRef ? { trackingRef: params.trackingRef } : {}),
+      consumedAtIso: new Date(params.nowMs).toISOString(),
+    };
+    this.sessions.set(k, updated);
+    return { status: 'CONSUMED', session: { ...updated } };
+  }
 }

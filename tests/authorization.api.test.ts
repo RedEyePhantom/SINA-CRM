@@ -7,7 +7,11 @@ import {
   createFirestoreRestAuthorizationStore,
   decodeFirestoreFields,
 } from '../src/server/lib/serverAuthorization.ts';
-import { buildTestDecodedToken, InMemoryAuthorizationStore } from './helpers/testAuthStore.ts';
+import {
+  buildTestDecodedToken,
+  InMemoryAtomicPaymentSessionStore,
+  InMemoryAuthorizationStore,
+} from './helpers/testAuthStore.ts';
 
 function setupMultiTenantHarness() {
   const tokenMap = new Map<string, DecodedIdToken>([
@@ -132,7 +136,8 @@ function setupMultiTenantHarness() {
     ],
   });
 
-  const paymentGateway = createPaymentGateway();
+  const paymentSessionStore = new InMemoryAtomicPaymentSessionStore();
+  const paymentGateway = createPaymentGateway({ sessionStore: paymentSessionStore });
 
   const app = createApiApp({
     authorizationStore: store,

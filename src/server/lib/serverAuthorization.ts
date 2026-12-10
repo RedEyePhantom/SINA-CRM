@@ -937,7 +937,7 @@ export async function verifyFirmPaymentAuthorization(
   }
 
   const remainingInvoiceBalance = Math.max(0, invoice.totalAmount - invoice.paidAmount);
-  if (params.amount < 1 || params.amount > remainingInvoiceBalance) {
+  if (!Number.isSafeInteger(params.amount) || params.amount < 1 || params.amount > remainingInvoiceBalance) {
     throw new AppHttpError(
       400,
       'PAYMENT_AMOUNT_EXCEEDS_BALANCE',

@@ -9,7 +9,11 @@ import type {
   RagQueryEmbedder,
 } from './lib/gemini.ts';
 import type { NotificationDispatcher } from './lib/notificationProvider.ts';
-import type { PaymentGatewayAdapter } from './lib/paymentGateway.ts';
+import {
+  createPaymentGateway,
+  type PaymentGatewayAdapter,
+  type PaymentSessionStore,
+} from './lib/paymentGateway.ts';
 import {
   createFirestoreRestAuthorizationStore,
   type TrustedAuthorizationStore,
@@ -42,6 +46,7 @@ export interface ApiAppOptions {
   ragEmbedder?: RagEmbedder;
   ragQueryEmbedder?: RagQueryEmbedder;
   notificationDispatcher?: NotificationDispatcher;
+  paymentSessionStore?: PaymentSessionStore;
   paymentGateway?: PaymentGatewayAdapter;
 }
 
@@ -49,6 +54,11 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
   const app = express();
   const revocationStore = options.revocationStore ?? defaultSessionRevocationStore;
   const authorizationStore = options.authorizationStore ?? createFirestoreRestAuthorizationStore();
+  const paymentGateway =
+    options.paymentGateway ??
+    (options.paymentSessionStore
+      ? createPaymentGateway({ sessionStore: options.paymentSessionStore })
+      : undefined);
 
   app.disable('x-powered-by');
   app.set('trust proxy', true);
@@ -129,7 +139,7 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
     '/api/v1',
     createPaymentsRouter(
       options.verifyToken,
-      options.paymentGateway,
+      paymentGateway,
       revocationStore,
       authorizationStore,
     ),

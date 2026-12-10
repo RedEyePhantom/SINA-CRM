@@ -51,6 +51,7 @@ describe('Firebase Blueprint and Firestore Security Rules Invariants', () => {
       '/firms/{firmId}/invoices/{invoiceId}',
       '/firms/{firmId}/installments/{installmentId}',
       '/firms/{firmId}/payments/{paymentId}',
+      '/firms/{firmId}/paymentSessions/{sessionId}',
       '/firms/{firmId}/expenses/{expenseId}',
       '/firms/{firmId}/ledger/{entryId}',
       '/firms/{firmId}/aiPolicies/{policyId}',
@@ -102,6 +103,7 @@ describe('Firebase Blueprint and Firestore Security Rules Invariants', () => {
     expect(rulesText).toContain('match /invoices/{invoiceId}');
     expect(rulesText).toContain('match /installments/{installmentId}');
     expect(rulesText).toContain('match /payments/{paymentId}');
+    expect(rulesText).toContain('match /paymentSessions/{sessionId}');
     expect(rulesText).toContain('match /expenses/{expenseId}');
     expect(rulesText).toContain('match /ledger/{entryId}');
     expect(rulesText).toContain('match /aiPolicies/{policyId}');
@@ -198,6 +200,9 @@ describe('Firebase Blueprint and Firestore Security Rules Invariants', () => {
     expect(rulesText).toContain('isValidInvoice(');
     expect(rulesText).toContain('isValidInvoiceInstallment(');
     expect(rulesText).toContain('isValidPaymentRecord(');
+    expect(rulesText).toContain('isValidPaymentSession(');
+    expect(rulesText).toContain("existing().status == 'PENDING'");
+    expect(rulesText).toContain("incoming().status == 'CONSUMED'");
     expect(rulesText).toContain('isValidCaseExpense(');
     expect(rulesText).toContain('isValidLedgerEntry(');
     expect(rulesText).toContain('incoming().currencyUnit == firmDoc(firmId).data.currencyUnit');

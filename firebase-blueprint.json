@@ -924,6 +924,30 @@
       },
       "required": ["paymentId", "firmId", "firmOwnerUid", "invoiceId", "invoiceNumber", "entryKind", "paymentMethod", "gatewayMode", "gatewayName", "status", "amount", "currencyUnit", "clientName", "clientVisible", "trackingRef", "paidDateJalali", "staffAccessUids", "createdByUid", "createdByName", "createdAt"]
     },
+    "PaymentSession": {
+      "title": "PaymentSession",
+      "description": "Persistent server-verified sandbox checkout session enforcing atomic single-use replay protection.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "firmId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "firmOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "installmentId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "amount": { "type": "integer" },
+        "currencyUnit": { "type": "string", "enum": ["IRR", "IRT"] },
+        "status": { "type": "string", "enum": ["PENDING", "CONSUMED"] },
+        "expiresAtMs": { "type": "integer" },
+        "expiresAtIso": { "type": "string", "format": "date-time", "maxLength": 40 },
+        "outcome": { "type": "string", "enum": ["SUCCEED", "FAIL"] },
+        "trackingRef": { "type": "string", "maxLength": 80 },
+        "consumedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "uid", "firmId", "firmOwnerUid", "invoiceId", "amount", "currencyUnit", "status", "expiresAtMs", "expiresAtIso", "createdAt", "updatedAt"]
+    },
     "CaseExpense": {
       "title": "CaseExpense",
       "description": "Staff-only firm and matter expense entry with optional billability tracking.",
@@ -1425,6 +1449,10 @@
     "/firms/{firmId}/payments/{paymentId}": {
       "schema": { "$ref": "#/entities/PaymentRecord" },
       "description": "Immutable payment and refund receipt records linked to invoices and gateway mode."
+    },
+    "/firms/{firmId}/paymentSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PaymentSession" },
+      "description": "Persistent single-use sandbox checkout sessions with atomic PENDING -> CONSUMED transition lock."
     },
     "/firms/{firmId}/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/CaseExpense" },

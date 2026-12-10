@@ -82,6 +82,18 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/firms/$(firmId));
     }
 
+    function invoiceDoc(firmId, invoiceId) {
+      return get(/databases/$(database)/documents/firms/$(firmId)/invoices/$(invoiceId));
+    }
+
+    function invoiceAfterDoc(firmId, invoiceId) {
+      return getAfter(/databases/$(database)/documents/firms/$(firmId)/invoices/$(invoiceId));
+    }
+
+    function paymentAfterDoc(firmId, paymentId) {
+      return getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(paymentId));
+    }
+
     function isActiveFirmMember(firmId) {
       return isVerifiedUser()
         && exists(/databases/$(database)/documents/firms/$(firmId)/memberships/$(request.auth.uid))
@@ -1267,6 +1279,30 @@ service cloud.firestore {
         && isValidStaffAccessList(data.staffAccessUids)
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+    }
+
+    function isValidPaymentSession(data, firmId, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'uid', 'firmId', 'firmOwnerUid', 'invoiceId',
+          'amount', 'currencyUnit', 'status', 'expiresAtMs', 'expiresAtIso',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'uid', 'firmId', 'firmOwnerUid', 'invoiceId',
+          'installmentId', 'amount', 'currencyUnit', 'status', 'expiresAtMs',
+          'expiresAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.sessionId == sessionId
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.firmId == firmId
+        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isValidId(data.invoiceId)
+        && (!('installmentId' in data) || isValidId(data.installmentId))
+        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000000
+        && data.currencyUnit in ['IRR', 'IRT']
+        && data.status == 'PENDING'
+        && data.expiresAtMs is int && data.expiresAtMs >= 1
+        && data.expiresAtIso is string && data.expiresAtIso.size() >= 10 && data.expiresAtIso.size() <= 40;
     }
 
     function isValidCaseExpense(data, firmId, expenseId) {
@@ -2615,12 +2651,11 @@ service cloud.firestore {
               && existing().status in ['ISSUED', 'PARTIALLY_PAID', 'OVERDUE']
               && 'lastPaymentId' in incoming()
               && isValidId(incoming().lastPaymentId)
-              && existsAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId))
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.invoiceId == invoiceId
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.entryKind == 'PAYMENT'
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.paymentMethod == 'SANDBOX_GATEWAY'
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.status == 'VERIFIED'
-              && incoming().paidAmount == existing().paidAmount + getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.amount
+              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.invoiceId == invoiceId
+              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.entryKind == 'PAYMENT'
+              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.paymentMethod == 'SANDBOX_GATEWAY'
+              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.status == 'VERIFIED'
+              && incoming().paidAmount == existing().paidAmount + paymentAfterDoc(firmId, incoming().lastPaymentId).data.amount
               && (
                 (incoming().paidAmount == existing().totalAmount && incoming().status == 'PAID')
                 || (incoming().paidAmount < existing().totalAmount && incoming().status == 'PARTIALLY_PAID')
@@ -2669,10 +2704,9 @@ service cloud.firestore {
               && incoming().status == 'PAID'
               && 'lastPaymentId' in incoming()
               && isValidId(incoming().lastPaymentId)
-              && existsAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId))
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.invoiceId == existing().invoiceId
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.paymentMethod == 'SANDBOX_GATEWAY'
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().lastPaymentId)).data.amount == existing().amount
+              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.invoiceId == existing().invoiceId
+              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.paymentMethod == 'SANDBOX_GATEWAY'
+              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.amount == existing().amount
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'paidAmount', 'status', 'paidAtIso', 'lastPaymentId', 'updatedAt'
               ])
@@ -2705,16 +2739,49 @@ service cloud.firestore {
               && incoming().status == 'VERIFIED'
               && incoming().clientVisible == true
               && incoming().linkedClientPortalUid == request.auth.uid
-              && exists(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId))
-              && get(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.clientVisible == true
-              && get(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.linkedClientPortalUid == request.auth.uid
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.lastPaymentId == paymentId
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.paidAmount
-                == get(/databases/$(database)/documents/firms/$(firmId)/invoices/$(incoming().invoiceId)).data.paidAmount + incoming().amount
+              && invoiceDoc(firmId, incoming().invoiceId).data.clientVisible == true
+              && invoiceDoc(firmId, incoming().invoiceId).data.linkedClientPortalUid == request.auth.uid
+              && invoiceAfterDoc(firmId, incoming().invoiceId).data.lastPaymentId == paymentId
+              && invoiceAfterDoc(firmId, incoming().invoiceId).data.paidAmount
+                == invoiceDoc(firmId, incoming().invoiceId).data.paidAmount + incoming().amount
             )
           );
         allow update: if false;
         allow delete: if isFirmAdmin(firmId);
+      }
+
+      match /paymentSessions/{sessionId} {
+        allow get: if isActiveFirmMember(firmId)
+          && (existing().uid == request.auth.uid || canReadFinance(firmId));
+        allow list: if false;
+        allow create: if isValidId(sessionId)
+          && isActiveFirmMember(firmId)
+          && isValidPaymentSession(incoming(), firmId, sessionId)
+          && incoming().uid == request.auth.uid
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && invoiceDoc(firmId, incoming().invoiceId).data.currencyUnit == incoming().currencyUnit
+          && (
+            canManageFinance(firmId)
+            || (
+              invoiceDoc(firmId, incoming().invoiceId).data.clientVisible == true
+              && invoiceDoc(firmId, incoming().invoiceId).data.linkedClientPortalUid == request.auth.uid
+            )
+          )
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isActiveFirmMember(firmId)
+          && existing().uid == request.auth.uid
+          && existing().status == 'PENDING'
+          && incoming().status == 'CONSUMED'
+          && 'outcome' in incoming()
+          && incoming().outcome in ['SUCCEED', 'FAIL']
+          && (!('trackingRef' in incoming()) || (incoming().trackingRef is string && incoming().trackingRef.size() >= 3 && incoming().trackingRef.size() <= 80))
+          && incoming().consumedAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'outcome', 'trackingRef', 'consumedAt', 'updatedAt'
+          ]);
+        allow delete: if false;
       }
 
       match /expenses/{expenseId} {
@@ -2762,10 +2829,9 @@ service cloud.firestore {
               && incoming().linkedClientPortalUid == request.auth.uid
               && 'invoiceId' in incoming()
               && 'paymentId' in incoming()
-              && existsAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().paymentId))
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().paymentId)).data.invoiceId == incoming().invoiceId
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().paymentId)).data.paymentMethod == 'SANDBOX_GATEWAY'
-              && getAfter(/databases/$(database)/documents/firms/$(firmId)/payments/$(incoming().paymentId)).data.amount == incoming().amount
+              && paymentAfterDoc(firmId, incoming().paymentId).data.invoiceId == incoming().invoiceId
+              && paymentAfterDoc(firmId, incoming().paymentId).data.paymentMethod == 'SANDBOX_GATEWAY'
+              && paymentAfterDoc(firmId, incoming().paymentId).data.amount == incoming().amount
             )
           );
         allow update: if false;

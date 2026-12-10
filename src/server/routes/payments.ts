@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { sandboxCheckoutSchema, sandboxVerifySchema } from '../../shared/finance/financeTypes.ts';
 import {
   defaultPaymentGateway,
+  PaymentSessionStoreUnavailableError,
   SandboxConfigError,
   SandboxTokenError,
   type PaymentGatewayAdapter,
@@ -17,10 +18,17 @@ import {
   authorizeFirmRequest,
   type FirmAuthorizedRequest,
 } from '../middleware/authorizeFirmOperation.ts';
+import { AppHttpError } from '../middleware/errorHandler.ts';
 import {
   createRequireFirebaseAuth,
   type TokenVerifier,
 } from '../middleware/requireFirebaseAuth.ts';
+
+function getOptionalStringField(body: unknown, key: string): string | undefined {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
+  const val = (body as Record<string, unknown>)[key];
+  return typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined;
+}
 
 export function createPaymentsRouter(
   verifyToken?: TokenVerifier,
@@ -65,13 +73,23 @@ export function createPaymentsRouter(
       });
 
       try {
-        const session = await gateway.createCheckout(authCtx.uid, parsed.data);
+        const session = await gateway.createCheckout(
+          authCtx.uid,
+          {
+            ...parsed.data,
+            firmOwnerUid: authCtx.firm.ownerUid,
+          },
+          authCtx.rawToken,
+        );
         res.json({
           ...session,
           traceId: req.traceId ?? null,
         });
       } catch (error) {
-        if (error instanceof SandboxConfigError) {
+        if (
+          error instanceof SandboxConfigError ||
+          error instanceof PaymentSessionStoreUnavailableError
+        ) {
           res.status(503).json({
             error: {
               code: error.code,
@@ -110,6 +128,21 @@ export function createPaymentsRouter(
           parsed.data.sessionToken,
         );
 
+        const bodyFirmId = getOptionalStringField(req.body, 'firmId');
+        const bodyInvoiceId = getOptionalStringField(req.body, 'invoiceId');
+        const bodyInstallmentId = getOptionalStringField(req.body, 'installmentId');
+        if (
+          (bodyFirmId && bodyFirmId !== inspectedSession.firmId) ||
+          (bodyInvoiceId && bodyInvoiceId !== inspectedSession.invoiceId) ||
+          (bodyInstallmentId && bodyInstallmentId !== (inspectedSession.installmentId ?? ''))
+        ) {
+          throw new AppHttpError(
+            403,
+            'TENANT_ISOLATION_VIOLATION',
+            'ناسازگاری شناسه موسسه، صورتحساب یا قسط در درخواست تایید پرداخت شناسایی شد.',
+          );
+        }
+
         const authCtx = await authorizeFirmRequest({
           req,
           store: authorizationStore,
@@ -118,20 +151,62 @@ export function createPaymentsRouter(
           requireStaff: false,
         });
 
+        const persistedSession = await gateway.getPersistedSession(
+          authCtx.rawToken,
+          inspectedSession.firmId,
+          inspectedSession.sessionId,
+        );
+
+        if (
+          persistedSession.uid !== authCtx.uid ||
+          persistedSession.firmId !== authCtx.firm.firmId ||
+          persistedSession.firmOwnerUid !== authCtx.firm.ownerUid ||
+          persistedSession.invoiceId !== inspectedSession.invoiceId ||
+          (persistedSession.installmentId ?? undefined) !== (inspectedSession.installmentId ?? undefined) ||
+          persistedSession.amount !== inspectedSession.amount ||
+          persistedSession.currencyUnit !== inspectedSession.currencyUnit
+        ) {
+          throw new SandboxTokenError(
+            'اطلاعات نشست پرداخت با سوابق سرور و کاربر احرازشده مطابقت ندارد.',
+            'INVALID_SANDBOX_TOKEN',
+          );
+        }
+
+        if (persistedSession.status === 'CONSUMED') {
+          throw new SandboxTokenError(
+            'این نشست پرداخت آزمایشی قبلاً پردازش و مصرف شده است و امکان استفاده مجدد ندارد.',
+            'SANDBOX_SESSION_ALREADY_CONSUMED',
+          );
+        }
+
+        if (Date.now() > persistedSession.expiresAtMs) {
+          throw new SandboxTokenError(
+            'مهلت اعتبار نشست پرداخت آزمایشی به پایان رسیده است.',
+            'SANDBOX_SESSION_EXPIRED',
+          );
+        }
+
         await verifyFirmPaymentAuthorization(authorizationStore, authCtx, {
-          invoiceId: inspectedSession.invoiceId,
-          installmentId: inspectedSession.installmentId,
-          amount: inspectedSession.amount,
-          currencyUnit: inspectedSession.currencyUnit,
+          invoiceId: persistedSession.invoiceId,
+          installmentId: persistedSession.installmentId,
+          amount: persistedSession.amount,
+          currencyUnit: persistedSession.currencyUnit,
         });
 
-        const result = await gateway.verifyCheckout(authCtx.uid, parsed.data);
+        const result = await gateway.verifyCheckout(
+          authCtx.uid,
+          parsed.data,
+          authCtx.rawToken,
+        );
         res.json({
           ...result,
           traceId: req.traceId ?? null,
         });
       } catch (error) {
-        if (error instanceof SandboxConfigError) {
+        if (
+          error instanceof SandboxConfigError ||
+          error instanceof PaymentSessionStoreUnavailableError
+        ) {
           res.status(503).json({
             error: {
               code: error.code,
@@ -142,7 +217,8 @@ export function createPaymentsRouter(
           return;
         }
         if (error instanceof SandboxTokenError) {
-          res.status(error.code === 'SANDBOX_SESSION_ALREADY_CONSUMED' ? 409 : 400).json({
+          const status = error.code === 'SANDBOX_SESSION_ALREADY_CONSUMED' ? 409 : 400;
+          res.status(status).json({
             error: {
               code: error.code,
               message: error.message,
