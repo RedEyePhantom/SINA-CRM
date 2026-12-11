@@ -29,7 +29,7 @@ import { traceIdMiddleware } from './middleware/traceId.ts';
 import { createAdminUsersRouter } from './routes/adminUsers.ts';
 import { createAiRouter } from './routes/ai.ts';
 import { createAuthRouter } from './routes/auth.ts';
-import { healthRouter } from './routes/health.ts';
+import { createHealthRouter, type HealthRouterOptions } from './routes/health.ts';
 import { createNotificationsRouter } from './routes/notifications.ts';
 import { createOcrRouter } from './routes/ocr.ts';
 import { createPaymentsRouter } from './routes/payments.ts';
@@ -49,6 +49,7 @@ export interface ApiAppOptions {
   notificationDispatcher?: NotificationDispatcher;
   paymentSessionStore?: PaymentSessionStore;
   paymentGateway?: PaymentGatewayAdapter;
+  healthOptions?: HealthRouterOptions;
 }
 
 export function createApiApp(options: ApiAppOptions = {}): Express {
@@ -104,7 +105,7 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
   );
   app.use(express.json({ limit: '1mb' }));
 
-  app.use('/api/v1', healthRouter);
+  app.use('/api/v1', createHealthRouter(options.healthOptions));
   app.use('/api/v1', createAuthRouter(options.verifyToken, revocationStore, authorizationStore));
   app.use('/api/v1', createAdminUsersRouter(options.verifyToken, revocationStore, authorizationStore));
   app.use(

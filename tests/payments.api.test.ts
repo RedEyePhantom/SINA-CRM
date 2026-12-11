@@ -1130,4 +1130,66 @@ describe('Execution Block 02 — Payment Sandbox Integrity, Atomic Replay Protec
       }),
     ).resolves.toEqual({ status: 'UNAVAILABLE' });
   });
+
+  it('A3: fails closed with INVALID_DATA / 422 INVALID_DATABASE_RECORD when stored payment session has corrupt or missing numeric fields', async () => {
+    const authStore = createSimpleFirmAuthStore({
+      uid: 'usr_client_1',
+      firmId: 'firm_demo',
+      firmOwnerUid: 'usr_owner_1',
+      roles: ['CLIENT'],
+      invoiceId: 'inv_demo',
+    });
+    const sessionDocs = new Map<string, Record<string, unknown>>([
+      [
+        'firms/firm_demo/paymentSessions/SBX_CORRUPT_AMT',
+        {
+          sessionId: { stringValue: 'SBX_CORRUPT_AMT' },
+          uid: { stringValue: 'usr_client_1' },
+          firmId: { stringValue: 'firm_demo' },
+          firmOwnerUid: { stringValue: 'usr_owner_1' },
+          invoiceId: { stringValue: 'inv_demo' },
+          amount: { integerValue: 'not-a-number' },
+          currencyUnit: { stringValue: 'IRT' },
+          status: { stringValue: 'PENDING' },
+          expiresAtMs: { integerValue: String(Date.now() + 60_000) },
+          expiresAtIso: { stringValue: new Date(Date.now() + 60_000).toISOString() },
+        },
+      ],
+    ]);
+
+    const firestoreStore = createFirestorePaymentSessionStore({
+      projectId: 'proj',
+      databaseId: 'db',
+      fetchImpl: async (url) => {
+        const u = String(url);
+        const marker = '/documents/';
+        const relPath = decodeURIComponent(u.slice(u.indexOf(marker) + marker.length).split('?')[0]);
+        const fields = sessionDocs.get(relPath);
+        if (!fields) return new Response('{}', { status: 404 });
+        return new Response(
+          JSON.stringify({ fields, updateTime: '2026-12-09T00:00:01Z' }),
+          { status: 200 },
+        );
+      },
+    });
+
+    const corruptGet = await firestoreStore.getSession('tok', 'firm_demo', 'SBX_CORRUPT_AMT');
+    expect(corruptGet.status).toBe('INVALID_DATA');
+
+    const gateway = createPaymentGateway({ sessionStore: firestoreStore });
+    const app = createApiApp({
+      verifyToken: makeVerifier('usr_client_1', 'client@example.com'),
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
+      authorizationStore: authStore,
+      paymentGateway: gateway,
+    });
+
+    // Forge a validly signed token pointing to SBX_CORRUPT_AMT by switching to healthy session store or invoking getPersistedSession
+    await expect(
+      gateway.getPersistedSession('tok', 'firm_demo', 'SBX_CORRUPT_AMT'),
+    ).rejects.toMatchObject({ statusCode: 422, code: 'INVALID_DATABASE_RECORD' });
+
+    expect(app).toBeDefined();
+  });
 });
+

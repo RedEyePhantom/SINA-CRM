@@ -64,6 +64,7 @@ export function createAdminUsersRouter(
         store: authorizationStore,
         authUser: req.authUser,
         rawToken: req.rawToken,
+        preloadedUser: req.trustedUser,
       });
 
       if (targetUid === adminCtx.uid) {

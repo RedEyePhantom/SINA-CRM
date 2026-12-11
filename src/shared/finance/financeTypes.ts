@@ -366,6 +366,7 @@ export const recordPaymentSchema = z.object({
 
 export const recordRefundSchema = z.object({
   invoiceId: z.string().trim().min(1).max(128),
+  installmentId: z.string().trim().min(1).max(128).optional(),
   amount: z.number().int().min(1).max(MAX_FINANCE_AMOUNT),
   currencyUnit: z.enum(['IRR', 'IRT']),
   trackingRef: z.string().trim().min(3).max(80),

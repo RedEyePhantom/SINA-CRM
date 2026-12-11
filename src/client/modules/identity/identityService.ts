@@ -2,6 +2,7 @@ import type { User } from 'firebase/auth';
 import type { Timestamp } from 'firebase/firestore';
 import type { CurrencyUnit } from '../../../shared/localization/currency.ts';
 import type { AssignableFirmRole, SystemRole } from '../../../shared/auth/roles.ts';
+import { fetchApiWithTimeout } from '../../lib/apiClient.ts';
 import {
   assertFirmScopeContext,
   assertValidResourceId,
@@ -252,14 +253,19 @@ export async function revokeServerSession(
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   const idToken = await user.getIdToken();
-  const res = await fetchImpl('/api/v1/auth/session/revoke', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+  const res = await fetchApiWithTimeout(
+    fetchImpl,
+    '/api/v1/auth/session/revoke',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ scope }),
     },
-    body: JSON.stringify({ scope }),
-  });
+    { timeoutMs: 15_000, retryOnGetOnly: true, maxGetRetries: 0 },
+  );
   if (!res.ok) {
     const errJson = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
     throw new Error(
@@ -288,17 +294,22 @@ export async function updateUserAccountLifecycle(
 ): Promise<AccountLifecycleUpdateResponse> {
   assertValidResourceId(targetUid, 'شناسه کاربر هدف');
   const idToken = await actorUser.getIdToken();
-  const res = await fetchImpl(`/api/v1/admin/users/${encodeURIComponent(targetUid)}/account-status`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+  const res = await fetchApiWithTimeout(
+    fetchImpl,
+    `/api/v1/admin/users/${encodeURIComponent(targetUid)}/account-status`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        accountStatus,
+        ...(reason ? { reason } : {}),
+      }),
     },
-    body: JSON.stringify({
-      accountStatus,
-      ...(reason ? { reason } : {}),
-    }),
-  });
+    { timeoutMs: 15_000, retryOnGetOnly: true, maxGetRetries: 0 },
+  );
   if (!res.ok) {
     const errJson = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
     throw new Error(

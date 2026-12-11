@@ -4,6 +4,7 @@ import type { AiSourceCategory } from '../../../shared/ai/aiTypes.ts';
 import {
   ingestKnowledgeSourceSchema,
   isUnverifiedKnowledgeStatus,
+  normalizePersianForSearch,
   rankKnowledgeChunks,
   verifyKnowledgeSourceSchema,
   type KnowledgeChunk,
@@ -12,6 +13,7 @@ import {
   type KnowledgeVerificationStatus,
   type RankedKnowledgeHit,
 } from '../../../shared/rag/ragTypes.ts';
+import { fetchApiWithTimeout } from '../../lib/apiClient.ts';
 import { auth } from '../../lib/firebase.ts';
 import {
   assertFirmScopeContext,
@@ -70,6 +72,73 @@ const KNOWLEDGE_CHUNK_VERIFY_KEYS = new Set<string>([
   'staffAccessUids',
 ]);
 
+const MAX_RAG_QUERY_CACHE_ENTRIES = 64;
+const RAG_QUERY_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_INGEST_DEDUP_ENTRIES = 128;
+
+interface CachedQueryEmbeddingEntry {
+  firmId: string;
+  modelName: string;
+  embeddingVector: number[];
+  expiresAtMs: number;
+}
+
+interface IngestDedupEntry {
+  firmId: string;
+  digestHex: string;
+  sourceId: string;
+  chunkCount: number;
+  modelName: string;
+}
+
+const ragQueryEmbeddingCache = new Map<string, CachedQueryEmbeddingEntry>();
+const ragIngestDedupRegistry = new Map<string, IngestDedupEntry>();
+
+export function clearRagCaches(firmId?: string): void {
+  if (!firmId) {
+    ragQueryEmbeddingCache.clear();
+    ragIngestDedupRegistry.clear();
+    return;
+  }
+  for (const [key, entry] of ragQueryEmbeddingCache.entries()) {
+    if (entry.firmId === firmId) {
+      ragQueryEmbeddingCache.delete(key);
+    }
+  }
+  for (const [key, entry] of ragIngestDedupRegistry.entries()) {
+    if (entry.firmId === firmId) {
+      ragIngestDedupRegistry.delete(key);
+    }
+  }
+}
+
+export function getRagCacheStats(): {
+  queryCacheSize: number;
+  ingestRegistrySize: number;
+} {
+  return {
+    queryCacheSize: ragQueryEmbeddingCache.size,
+    ingestRegistrySize: ragIngestDedupRegistry.size,
+  };
+}
+
+function buildQueryEmbeddingCacheKey(
+  firmId: string,
+  activeMatterId: string | null | undefined,
+  queryText: string,
+): string {
+  const normalizedQuery = normalizePersianForSearch(queryText.slice(0, 2000));
+  return `${firmId}::${activeMatterId ?? '*'}::${normalizedQuery}`;
+}
+
+async function computeKnowledgeDigestHex(canonicalInput: string): Promise<string> {
+  const encoded = new TextEncoder().encode(canonicalInput);
+  const hashBuf = await crypto.subtle.digest('SHA-256', encoded);
+  return Array.from(new Uint8Array(hashBuf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 function generateId(prefix: string): string {
   const raw =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -86,6 +155,8 @@ export async function ingestKnowledgeSource(params: {
   actorRoles: readonly string[];
   matter: MatterDoc | null;
   linkedDocumentId?: string;
+  existingSources?: readonly KnowledgeSourceDoc[];
+  forceReingest?: boolean;
   input: {
     title: string;
     sourceType: KnowledgeSourceType;
@@ -97,7 +168,8 @@ export async function ingestKnowledgeSource(params: {
   };
   repo?: FirmRepository;
   fetchImpl?: typeof fetch;
-}): Promise<{ sourceId: string; chunkCount: number; modelName: string }> {
+  idTokenProvider?: () => Promise<string>;
+}): Promise<{ sourceId: string; chunkCount: number; modelName: string; deduplicated?: boolean }> {
   const repo = params.repo ?? defaultFirmRepository;
   const fetchImpl = params.fetchImpl ?? fetch;
   const firmCtx: FirmScopeContext = {
@@ -127,31 +199,75 @@ export async function ingestKnowledgeSource(params: {
     throw new Error(parsed.error.issues[0]?.message ?? 'اطلاعات منبع پایگاه دانش معتبر نیست.');
   }
 
+  const canonicalDigest = await computeKnowledgeDigestHex(
+    [
+      params.firm.firmId,
+      params.matter?.matterId ?? '',
+      parsed.data.sourceType,
+      parsed.data.sourceCategory,
+      normalizePersianForSearch(parsed.data.title),
+      normalizePersianForSearch(parsed.data.rawText),
+    ].join('\u0000'),
+  );
+  const dedupKey = `${params.firm.firmId}::${canonicalDigest}`;
+
+  if (!params.forceReingest) {
+    const existingEntry = ragIngestDedupRegistry.get(dedupKey);
+    if (existingEntry && existingEntry.firmId === params.firm.firmId) {
+      const stillActiveInCallerSources =
+        !params.existingSources ||
+        params.existingSources.some(
+          (src) =>
+            src.firmId === params.firm.firmId &&
+            src.sourceId === existingEntry.sourceId &&
+            src.isActive,
+        );
+      if (stillActiveInCallerSources) {
+        return {
+          sourceId: existingEntry.sourceId,
+          chunkCount: existingEntry.chunkCount,
+          modelName: existingEntry.modelName,
+          deduplicated: true,
+        };
+      }
+      ragIngestDedupRegistry.delete(dedupKey);
+    }
+  }
+
   const canVerify = hasPermission(params.actorRoles, 'ai.knowledge.verify');
   const effectiveVerificationStatus: KnowledgeVerificationStatus =
     canVerify || isUnverifiedKnowledgeStatus(parsed.data.verificationStatus)
       ? parsed.data.verificationStatus
       : 'PENDING_VERIFICATION';
 
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
-    throw new Error('نشست کاربری فعال نیست. لطفاً مجدداً وارد شوید.');
+  let idToken: string;
+  if (params.idTokenProvider) {
+    idToken = await params.idTokenProvider();
+  } else {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      throw new Error('نشست کاربری فعال نیست. لطفاً مجدداً وارد شوید.');
+    }
+    idToken = await currentUser.getIdToken();
   }
-
-  const idToken = await currentUser.getIdToken();
-  const response = await fetchImpl('/api/v1/rag/embed', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+  const response = await fetchApiWithTimeout(
+    fetchImpl,
+    '/api/v1/rag/embed',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        firmId: params.firm.firmId,
+        ...(params.matter?.matterId ? { matterId: params.matter.matterId } : {}),
+        title: parsed.data.title,
+        rawText: parsed.data.rawText,
+      }),
     },
-    body: JSON.stringify({
-      firmId: params.firm.firmId,
-      ...(params.matter?.matterId ? { matterId: params.matter.matterId } : {}),
-      title: parsed.data.title,
-      rawText: parsed.data.rawText,
-    }),
-  });
+    { timeoutMs: 45_000, retryOnGetOnly: true, maxGetRetries: 0 },
+  );
 
   const payload = (await response.json().catch(() => null)) as
     | (RagEmbedApiResponse & { error?: undefined })
@@ -275,10 +391,25 @@ export async function ingestKnowledgeSource(params: {
     `firms/${params.firm.firmId}/knowledgeSources/${sourceId}`,
   );
 
+  if (ragIngestDedupRegistry.size >= MAX_INGEST_DEDUP_ENTRIES) {
+    const oldestKey = ragIngestDedupRegistry.keys().next().value;
+    if (oldestKey !== undefined) {
+      ragIngestDedupRegistry.delete(oldestKey);
+    }
+  }
+  ragIngestDedupRegistry.set(dedupKey, {
+    firmId: params.firm.firmId,
+    digestHex: canonicalDigest,
+    sourceId,
+    chunkCount: embedData.chunks.length,
+    modelName: embedData.modelName,
+  });
+
   return {
     sourceId,
     chunkCount: embedData.chunks.length,
     modelName: embedData.modelName,
+    deduplicated: false,
   };
 }
 
@@ -389,6 +520,7 @@ export async function retrieveGroundedRagHits(params: {
   restrictToMatter?: boolean;
   topK?: number;
   fetchImpl?: typeof fetch;
+  idTokenProvider?: () => Promise<string>;
 }): Promise<{ hits: RankedKnowledgeHit[]; embeddingModel: string | null }> {
   assertValidResourceId(params.firmId, 'شناسه موسسه');
   if (params.activeMatterId) {
@@ -412,42 +544,86 @@ export async function retrieveGroundedRagHits(params: {
     return { hits: [], embeddingModel: null };
   }
 
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
-    throw new Error('نشست کاربری برای جستجوی معنایی فعال نیست.');
-  }
+  const cacheKey = buildQueryEmbeddingCacheKey(
+    params.firmId,
+    params.activeMatterId,
+    params.queryText,
+  );
+  const nowMs = Date.now();
+  const cached = ragQueryEmbeddingCache.get(cacheKey);
 
-  const idToken = await currentUser.getIdToken();
-  const response = await fetchImpl('/api/v1/rag/query-embed', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
+  let queryVector: number[];
+  let embeddingModel: string;
+
+  if (cached && cached.firmId === params.firmId && cached.expiresAtMs > nowMs) {
+    queryVector = cached.embeddingVector;
+    embeddingModel = cached.modelName;
+  } else {
+    if (cached) {
+      ragQueryEmbeddingCache.delete(cacheKey);
+    }
+    let idToken: string;
+    if (params.idTokenProvider) {
+      idToken = await params.idTokenProvider();
+    } else {
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        throw new Error('نشست کاربری برای جستجوی معنایی فعال نیست.');
+      }
+      idToken = await currentUser.getIdToken();
+    }
+    const response = await fetchApiWithTimeout(
+      fetchImpl,
+      '/api/v1/rag/query-embed',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          firmId: params.firmId,
+          ...(params.activeMatterId ? { activeMatterId: params.activeMatterId } : {}),
+          queryText: params.queryText.slice(0, 2000),
+        }),
+      },
+      { timeoutMs: 45_000, retryOnGetOnly: true, maxGetRetries: 0 },
+    );
+
+    const payload = (await response.json().catch(() => null)) as
+      | (RagQueryEmbedApiResponse & { error?: undefined })
+      | { error?: { code?: string; message?: string } }
+      | null;
+
+    if (!response.ok || !payload || ('error' in payload && payload.error)) {
+      const errMsg =
+        (payload && 'error' in payload ? payload.error?.message : undefined) ??
+        'تولید بردار جستجوی معنایی پایگاه دانش ناموفق بود.';
+      throw new Error(errMsg);
+    }
+
+    const queryData = payload as RagQueryEmbedApiResponse;
+    queryVector = queryData.embeddingVector;
+    embeddingModel = queryData.modelName;
+
+    if (ragQueryEmbeddingCache.size >= MAX_RAG_QUERY_CACHE_ENTRIES) {
+      const oldestKey = ragQueryEmbeddingCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        ragQueryEmbeddingCache.delete(oldestKey);
+      }
+    }
+    ragQueryEmbeddingCache.set(cacheKey, {
       firmId: params.firmId,
-      ...(params.activeMatterId ? { activeMatterId: params.activeMatterId } : {}),
-      queryText: params.queryText.slice(0, 2000),
-    }),
-  });
-
-  const payload = (await response.json().catch(() => null)) as
-    | (RagQueryEmbedApiResponse & { error?: undefined })
-    | { error?: { code?: string; message?: string } }
-    | null;
-
-  if (!response.ok || !payload || ('error' in payload && payload.error)) {
-    const errMsg =
-      (payload && 'error' in payload ? payload.error?.message : undefined) ??
-      'تولید بردار جستجوی معنایی پایگاه دانش ناموفق بود.';
-    throw new Error(errMsg);
+      modelName: embeddingModel,
+      embeddingVector: queryVector,
+      expiresAtMs: nowMs + RAG_QUERY_CACHE_TTL_MS,
+    });
   }
 
-  const queryData = payload as RagQueryEmbedApiResponse;
   const hits = rankKnowledgeChunks({
     chunks: eligible,
     queryText: params.queryText,
-    queryVector: queryData.embeddingVector,
+    queryVector,
     allowedSources: params.allowedSources,
     activeMatterId: params.activeMatterId,
     restrictToMatter: params.restrictToMatter,
@@ -456,6 +632,6 @@ export async function retrieveGroundedRagHits(params: {
 
   return {
     hits,
-    embeddingModel: queryData.modelName,
+    embeddingModel,
   };
 }

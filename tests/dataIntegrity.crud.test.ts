@@ -705,7 +705,29 @@ describe('End-to-End CRUD Integrity & Concurrency Tests (Refactored Client Servi
     });
 
     await expect(
-      fetchVersionPayload(firm.firmId, docId, 'ver_tampered', repo),
+      fetchVersionPayload(firm.firmId, docId, 'ver_tampered', repo, firm.ownerUid),
+    ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+
+    // Version with matching firmId but missing/mismatched firmOwnerUid also rejected
+    adapter.seedDoc(['firms', 'firm_a', 'documents', docId, 'versions', 'ver_bad_owner'], {
+      versionId: 'ver_bad_owner',
+      docId,
+      firmId: 'firm_a',
+      firmOwnerUid: 'uid_owner_b',
+      versionNumber: 8,
+      fileName: 'bad-owner.txt',
+      mimeType: 'text/plain',
+      sizeBytes: 4,
+      sha256: 'd'.repeat(64),
+      totalChunks: 1,
+      clientVisible: false,
+      staffAccessUids: ['uid_owner_a'],
+      uploadedByUid: 'uid_owner_a',
+      uploadedByName: 'attacker',
+      createdByUid: 'uid_owner_a',
+    });
+    await expect(
+      fetchVersionPayload(firm.firmId, docId, 'ver_bad_owner', repo, firm.ownerUid),
     ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
 
     // Confirm createClientRecord + addDocumentVersion round-trip works cleanly

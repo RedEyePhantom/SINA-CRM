@@ -122,10 +122,10 @@ export function buildRevokedTokenDocId(rawToken: string): string {
 }
 
 export function resolveTokenIssuedAtSec(decoded: DecodedIdToken): number {
-  if (typeof decoded.iat === 'number' && Number.isFinite(decoded.iat)) {
+  if (typeof decoded.iat === 'number' && Number.isFinite(decoded.iat) && decoded.iat >= 0) {
     return decoded.iat;
   }
-  if (typeof decoded.auth_time === 'number' && Number.isFinite(decoded.auth_time)) {
+  if (typeof decoded.auth_time === 'number' && Number.isFinite(decoded.auth_time) && decoded.auth_time >= 0) {
     return decoded.auth_time;
   }
   return 0;
@@ -293,7 +293,7 @@ export function createFirestoreSessionRevocationStore(
     if (res.status === 'NOT_FOUND') {
       return { status: 'NOT_FOUND' };
     }
-    // Fail closed on PERMISSION_DENIED or UNAVAILABLE for runtime session revocation checks
+    // Fail closed on PERMISSION_DENIED, INVALID_DATA, or UNAVAILABLE for runtime session revocation checks
     return { status: 'UNAVAILABLE' };
   }
 
@@ -305,7 +305,12 @@ export function createFirestoreSessionRevocationStore(
     explicitSuspended?: boolean;
   }): Promise<UserRevocationState> {
     const cleanToken = params.rawToken.trim();
-    if (!cleanToken || !isValidResourceId(params.uid)) {
+    if (
+      !cleanToken ||
+      !isValidResourceId(params.uid) ||
+      !Number.isFinite(params.revokedAtSec) ||
+      params.revokedAtSec < 0
+    ) {
       throw new SessionRevocationStoreUnavailableError();
     }
 
@@ -313,7 +318,11 @@ export function createFirestoreSessionRevocationStore(
       cleanToken,
       async (tx) => {
         const txRead = await tx.readRawDocument(['users', params.uid, 'revocations', 'account_state']);
-        if (txRead.status === 'UNAVAILABLE' || txRead.status === 'PERMISSION_DENIED') {
+        if (
+          txRead.status === 'UNAVAILABLE' ||
+          txRead.status === 'PERMISSION_DENIED' ||
+          txRead.status === 'INVALID_DATA'
+        ) {
           throw new SessionRevocationStoreUnavailableError();
         }
 
@@ -328,7 +337,7 @@ export function createFirestoreSessionRevocationStore(
         }
 
         const prevCutoff = existingState?.tokensValidAfterSec ?? 0;
-        const requestedCutoff = Math.max(0, Math.floor(params.revokedAtSec));
+        const requestedCutoff = Math.floor(params.revokedAtSec);
         const nextCutoff = Math.max(prevCutoff, requestedCutoff);
         const nextVersion = (existingState?.sessionVersion ?? 0) + 1;
         const nextSuspended =
@@ -390,7 +399,12 @@ export function createFirestoreSessionRevocationStore(
     revokedAtSec: number;
   }): Promise<AccountLifecycleResult> {
     const cleanToken = params.actorRawToken.trim();
-    if (!cleanToken || !isValidResourceId(params.targetUid)) {
+    if (
+      !cleanToken ||
+      !isValidResourceId(params.targetUid) ||
+      !Number.isFinite(params.revokedAtSec) ||
+      params.revokedAtSec < 0
+    ) {
       throw new SessionRevocationStoreUnavailableError();
     }
 
@@ -408,7 +422,7 @@ export function createFirestoreSessionRevocationStore(
         if (userRead.status === 'PERMISSION_DENIED' || stateRead.status === 'PERMISSION_DENIED') {
           throw new AccountLifecyclePermissionDeniedError();
         }
-        if (userRead.status !== 'FOUND' || stateRead.status === 'UNAVAILABLE') {
+        if (userRead.status !== 'FOUND' || stateRead.status === 'UNAVAILABLE' || stateRead.status === 'INVALID_DATA') {
           throw new SessionRevocationStoreUnavailableError();
         }
 
@@ -429,7 +443,7 @@ export function createFirestoreSessionRevocationStore(
         }
 
         const prevCutoff = existingState?.tokensValidAfterSec ?? 0;
-        const requestedCutoff = Math.max(0, Math.floor(params.revokedAtSec));
+        const requestedCutoff = Math.floor(params.revokedAtSec);
         const nextCutoff = Math.max(prevCutoff, requestedCutoff);
         const nextVersion = (existingState?.sessionVersion ?? 0) + 1;
         const nextSuspended = params.accountStatus === 'SUSPENDED';

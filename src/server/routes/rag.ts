@@ -4,6 +4,7 @@ import {
   ragQueryEmbedRequestSchema,
 } from '../../shared/rag/ragTypes.ts';
 import {
+  classifyGeminiRouteError,
   embedKnowledgeTextWithGemini,
   embedRagQueryWithGemini,
   type RagEmbedder,
@@ -64,11 +65,22 @@ export function createRagRouter(
         requireStaff: true,
       });
 
+      const secondaryChecks: Promise<unknown>[] = [];
       if (parsed.data.matterId) {
-        await verifyFirmMatterAccess(authorizationStore, authCtx, parsed.data.matterId);
+        secondaryChecks.push(verifyFirmMatterAccess(authorizationStore, authCtx, parsed.data.matterId));
       }
       if (parsed.data.sourceId) {
-        await verifyFirmKnowledgeSourceAccess(authorizationStore, authCtx, parsed.data.sourceId);
+        secondaryChecks.push(
+          verifyFirmKnowledgeSourceAccess(authorizationStore, authCtx, parsed.data.sourceId),
+        );
+      }
+      if (secondaryChecks.length > 0) {
+        const outcomes = await Promise.allSettled(secondaryChecks);
+        for (const item of outcomes) {
+          if (item.status === 'rejected') {
+            throw item.reason;
+          }
+        }
       }
 
       try {
@@ -84,20 +96,22 @@ export function createRagRouter(
         });
       } catch (err) {
         const traceId = req.traceId ?? 'unknown';
-        const isMissingKey = (err as Error & { code?: string })?.code === 'GEMINI_API_KEY_MISSING';
-        if (!isMissingKey) {
+        const mapped = classifyGeminiRouteError(
+          err,
+          'RAG_EMBED_FAILED',
+          'خطا در تولید بردار معنایی قطعات پایگاه دانش.',
+        );
+        if (!mapped.isMissingKey) {
           console.error(
-            `[${traceId}] RAG embed error:`,
+            `[${traceId}] RAG embed error (${mapped.code}):`,
             err instanceof Error ? err.message : 'Unknown error',
           );
         }
 
-        res.status(isMissingKey ? 503 : 502).json({
+        res.status(mapped.httpStatus).json({
           error: {
-            code: isMissingKey ? 'GEMINI_API_KEY_MISSING' : 'RAG_EMBED_FAILED',
-            message: isMissingKey
-              ? 'کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در تنظیمات سرور تعریف نشده است.'
-              : 'خطا در تولید بردار معنایی قطعات پایگاه دانش.',
+            code: mapped.code,
+            message: mapped.message,
             traceId,
           },
         });
@@ -145,20 +159,22 @@ export function createRagRouter(
         });
       } catch (err) {
         const traceId = req.traceId ?? 'unknown';
-        const isMissingKey = (err as Error & { code?: string })?.code === 'GEMINI_API_KEY_MISSING';
-        if (!isMissingKey) {
+        const mapped = classifyGeminiRouteError(
+          err,
+          'RAG_QUERY_EMBED_FAILED',
+          'خطا در تولید بردار معنایی پرسش حقوقی.',
+        );
+        if (!mapped.isMissingKey) {
           console.error(
-            `[${traceId}] RAG query embed error:`,
+            `[${traceId}] RAG query embed error (${mapped.code}):`,
             err instanceof Error ? err.message : 'Unknown error',
           );
         }
 
-        res.status(isMissingKey ? 503 : 502).json({
+        res.status(mapped.httpStatus).json({
           error: {
-            code: isMissingKey ? 'GEMINI_API_KEY_MISSING' : 'RAG_QUERY_EMBED_FAILED',
-            message: isMissingKey
-              ? 'کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در تنظیمات سرور تعریف نشده است.'
-              : 'خطا در تولید بردار معنایی پرسش حقوقی.',
+            code: mapped.code,
+            message: mapped.message,
             traceId,
           },
         });

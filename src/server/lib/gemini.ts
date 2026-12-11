@@ -133,12 +133,47 @@ export interface LegalDraftOutput {
 
 export type LegalDraftGeneratorRunner = (input: LegalDraftInput) => Promise<LegalDraftOutput>;
 
+export type GeminiUpstreamErrorCode =
+  | 'GEMINI_API_KEY_MISSING'
+  | 'UPSTREAM_TIMEOUT'
+  | 'UPSTREAM_RATE_LIMITED'
+  | 'UPSTREAM_SERVICE_ERROR';
+
+export class GeminiUpstreamError extends Error {
+  public readonly code: GeminiUpstreamErrorCode;
+  public readonly httpStatus: number;
+
+  constructor(code: GeminiUpstreamErrorCode, message: string, httpStatus?: number) {
+    super(message);
+    this.name = 'GeminiUpstreamError';
+    this.code = code;
+    this.httpStatus =
+      httpStatus ??
+      (code === 'GEMINI_API_KEY_MISSING'
+        ? 503
+        : code === 'UPSTREAM_TIMEOUT'
+          ? 504
+          : code === 'UPSTREAM_RATE_LIMITED'
+            ? 429
+            : 502);
+  }
+}
+
+export interface GeminiRetryOptions {
+  timeoutMs?: number;
+  maxRetries?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+}
+
 function createGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    const err = new Error('کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در تنظیمات سرور تعریف نشده است.');
-    (err as Error & { code?: string }).code = 'GEMINI_API_KEY_MISSING';
-    throw err;
+    throw new GeminiUpstreamError(
+      'GEMINI_API_KEY_MISSING',
+      'کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در تنظیمات سرور تعریف نشده است.',
+      503,
+    );
   }
 
   return new GoogleGenAI({
@@ -151,42 +186,165 @@ function createGeminiClient(): GoogleGenAI {
   });
 }
 
+function extractHttpStatus(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  const status = (err as { status?: unknown; statusCode?: unknown }).status ??
+    (err as { statusCode?: unknown }).statusCode;
+  return typeof status === 'number' && Number.isFinite(status) ? status : undefined;
+}
+
+function isTimeoutError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if (err instanceof GeminiUpstreamError && err.code === 'UPSTREAM_TIMEOUT') return true;
+  if (err.name === 'AbortError') return true;
+  const msg = err.message.toLowerCase();
+  return msg.includes('timeout') || msg.includes('timed out') || msg.includes('etimedout');
+}
+
+function isRateLimitError(err: unknown): boolean {
+  if (err instanceof GeminiUpstreamError && err.code === 'UPSTREAM_RATE_LIMITED') return true;
+  if (extractHttpStatus(err) === 429) return true;
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return msg.includes('429') || msg.includes('rate limit') || msg.includes('resource_exhausted');
+}
+
 function isRetryableGeminiError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
-  if ((err as Error & { code?: string }).code === 'GEMINI_API_KEY_MISSING') return false;
+  if (
+    (err as Error & { code?: string }).code === 'GEMINI_API_KEY_MISSING' ||
+    (err instanceof GeminiUpstreamError && err.code === 'GEMINI_API_KEY_MISSING')
+  ) {
+    return false;
+  }
+  const status = extractHttpStatus(err);
+  if (status !== undefined) {
+    if (status === 429 || status >= 500) return true;
+    if (status >= 400 && status < 500) return false;
+  }
+  if (isTimeoutError(err) || isRateLimitError(err)) return true;
   const msg = err.message.toLowerCase();
-  if (msg.includes('timeout') || msg.includes('timed out')) return true;
-  if (msg.includes('429') || msg.includes('rate limit') || msg.includes('resource_exhausted')) return true;
   if (msg.includes('500') || msg.includes('502') || msg.includes('503') || msg.includes('504')) return true;
-  if (msg.includes('econnreset') || msg.includes('etimedout') || msg.includes('fetch failed')) return true;
+  if (
+    msg.includes('econnreset') ||
+    msg.includes('econnrefused') ||
+    msg.includes('fetch failed') ||
+    msg.includes('network')
+  ) {
+    return true;
+  }
   return false;
 }
 
-async function withTimeoutAndRetry<T>(
-  operation: () => Promise<T>,
+function computeJitteredBackoffMs(attemptIndex: number, baseDelayMs: number, maxDelayMs: number): number {
+  if (baseDelayMs <= 0) return 0;
+  const exp = Math.min(maxDelayMs, baseDelayMs * 2 ** Math.max(0, attemptIndex - 1));
+  const jitterFactor = 0.5 + Math.random() * 0.5;
+  return Math.round(exp * jitterFactor);
+}
+
+export function classifyGeminiRouteError(
+  err: unknown,
+  fallbackCode: string,
+  fallbackMessage: string,
+): { httpStatus: number; code: string; message: string; isMissingKey: boolean } {
+  const errCode = (err as { code?: unknown } | null)?.code;
+  if (errCode === 'GEMINI_API_KEY_MISSING') {
+    return {
+      httpStatus: 503,
+      code: 'GEMINI_API_KEY_MISSING',
+      message: 'کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در تنظیمات سرور تعریف نشده است.',
+      isMissingKey: true,
+    };
+  }
+  if (err instanceof GeminiUpstreamError) {
+    return {
+      httpStatus: err.httpStatus,
+      code: err.code,
+      message: err.message,
+      isMissingKey: false,
+    };
+  }
+  if (isTimeoutError(err)) {
+    return {
+      httpStatus: 504,
+      code: 'UPSTREAM_TIMEOUT',
+      message: 'زمان پاسخ‌دهی سرویس هوش مصنوعی به پایان رسید. لطفاً لحظاتی دیگر دوباره تلاش کنید.',
+      isMissingKey: false,
+    };
+  }
+  if (isRateLimitError(err)) {
+    return {
+      httpStatus: 429,
+      code: 'UPSTREAM_RATE_LIMITED',
+      message: 'تعداد درخواست‌های هم‌زمان به سرویس هوش مصنوعی موقتاً به سقف مجاز رسیده است. لطفاً کمی بعد دوباره تلاش کنید.',
+      isMissingKey: false,
+    };
+  }
+  return {
+    httpStatus: 502,
+    code: fallbackCode,
+    message: fallbackMessage,
+    isMissingKey: false,
+  };
+}
+
+export async function withTimeoutAndRetry<T>(
+  operation: (signal: AbortSignal) => Promise<T>,
   label: string,
-  timeoutMs = 25_000,
-  maxRetries = 2,
+  options: GeminiRetryOptions = {},
 ): Promise<T> {
+  const timeoutMs = Math.max(50, options.timeoutMs ?? 25_000);
+  const maxRetries = Math.max(0, options.maxRetries ?? 2);
+  const baseDelayMs = Math.max(0, options.baseDelayMs ?? 300);
+  const maxDelayMs = Math.max(baseDelayMs, options.maxDelayMs ?? 3_000);
+
   let attempt = 0;
   let lastError: unknown;
 
   while (attempt <= maxRetries) {
     attempt += 1;
+    const controller = new AbortController();
     let timerId: ReturnType<typeof setTimeout> | undefined;
+
     try {
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timerId = setTimeout(() => {
-          reject(new Error(`زمان پاسخ‌دهی سرویس ${label} به پایان رسید (Timeout ${timeoutMs}ms).`));
+          controller.abort();
+          reject(
+            new GeminiUpstreamError(
+              'UPSTREAM_TIMEOUT',
+              `زمان پاسخ‌دهی سرویس ${label} به پایان رسید (${timeoutMs}ms).`,
+              504,
+            ),
+          );
         }, timeoutMs);
       });
-      return await Promise.race([operation(), timeoutPromise]);
+
+      return await Promise.race([operation(controller.signal), timeoutPromise]);
     } catch (err) {
       lastError = err;
       if (!isRetryableGeminiError(err) || attempt > maxRetries) {
+        if (isTimeoutError(err)) {
+          throw new GeminiUpstreamError(
+            'UPSTREAM_TIMEOUT',
+            `زمان پاسخ‌دهی سرویس ${label} به پایان رسید (${timeoutMs}ms).`,
+            504,
+          );
+        }
+        if (isRateLimitError(err)) {
+          throw new GeminiUpstreamError(
+            'UPSTREAM_RATE_LIMITED',
+            `سرویس ${label} موقتاً با محدودیت نرخ درخواست مواجه است. لطفاً کمی بعد دوباره تلاش کنید.`,
+            429,
+          );
+        }
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 350 * attempt));
+      const delayMs = computeJitteredBackoffMs(attempt, baseDelayMs, maxDelayMs);
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
     } finally {
       if (timerId !== undefined) {
         clearTimeout(timerId);
@@ -335,13 +493,15 @@ export async function extractDocumentOcrWithGemini(
         };
 
   const response: GenerateContentResponse = await withTimeoutAndRetry(
-    () =>
+    (abortSignal) =>
       ai.models.generateContent({
         model: OCR_MODEL_NAME,
         contents: {
           parts: [contentPart, { text: promptText }],
         },
         config: {
+          abortSignal,
+          maxOutputTokens: 16_384,
           systemInstruction:
             'تنها بر اساس محتوای واقعی سند ارسالی متن را استخراج کن. هرگز محتوایی از خودت نساز. اگر بخشی ناخوانا بود، با [ناخوانا] علامت بزن.',
           responseMimeType: 'application/json',
@@ -421,11 +581,13 @@ export async function runLegalAssistantWithGemini(
   });
 
   const response: GenerateContentResponse = await withTimeoutAndRetry(
-    () =>
+    (abortSignal) =>
       ai.models.generateContent({
         model: LEGAL_ASSISTANT_MODEL_NAME,
         contents: isolated.userPrompt,
         config: {
+          abortSignal,
+          maxOutputTokens: 8_192,
           systemInstruction: isolated.systemInstruction,
           responseMimeType: 'application/json',
           responseSchema: {
@@ -534,10 +696,11 @@ export async function embedKnowledgeTextWithGemini(
   }
 
   const response = await withTimeoutAndRetry(
-    () =>
+    (abortSignal) =>
       ai.models.embedContent({
         model: LEGAL_EMBEDDING_MODEL_NAME,
         contents: slices.map((slice) => `${input.title.trim()}\n\n${slice.textContent}`),
+        config: { abortSignal },
       }),
     'تولید بردار دانش',
   );
@@ -577,10 +740,11 @@ export async function embedRagQueryWithGemini(
 ): Promise<RagQueryEmbedOutput> {
   const ai = createGeminiClient();
   const response = await withTimeoutAndRetry(
-    () =>
+    (abortSignal) =>
       ai.models.embedContent({
         model: LEGAL_EMBEDDING_MODEL_NAME,
         contents: [input.queryText.trim()],
+        config: { abortSignal },
       }),
     'جستجوی برداری',
   );
@@ -616,11 +780,13 @@ export async function analyzeDocumentWithGemini(
   });
 
   const response: GenerateContentResponse = await withTimeoutAndRetry(
-    () =>
+    (abortSignal) =>
       ai.models.generateContent({
         model: LEGAL_ASSISTANT_MODEL_NAME,
         contents: isolated.userPrompt,
         config: {
+          abortSignal,
+          maxOutputTokens: 8_192,
           systemInstruction: isolated.systemInstruction,
           responseMimeType: 'application/json',
           responseSchema: {
@@ -790,11 +956,13 @@ export async function generateLegalDraftWithGemini(
   });
 
   const response: GenerateContentResponse = await withTimeoutAndRetry(
-    () =>
+    (abortSignal) =>
       ai.models.generateContent({
         model: LEGAL_ASSISTANT_MODEL_NAME,
         contents: isolated.userPrompt,
         config: {
+          abortSignal,
+          maxOutputTokens: 12_288,
           systemInstruction: isolated.systemInstruction,
           responseMimeType: 'application/json',
           responseSchema: {

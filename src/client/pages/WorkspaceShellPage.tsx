@@ -47,6 +47,7 @@ import { EmptyState, ErrorState, LoadingState } from '../design-system/States.ts
 import { StatusBadge, type StatusTone } from '../design-system/StatusBadge.tsx';
 import { useToast } from '../design-system/ToastProvider.tsx';
 import type { AppView } from '../layouts/PublicTopBar.tsx';
+import { fetchApiWithTimeout } from '../lib/apiClient.ts';
 import { useFirmNotifications } from '../modules/messaging/useFirmMessaging.ts';
 import { useTheme } from '../theme/ThemeProvider.tsx';
 
@@ -271,7 +272,12 @@ export function WorkspaceShellPage({
     setHealthLoading(true);
     setHealthError(null);
     try {
-      const response = await fetch('/api/v1/health');
+      const response = await fetchApiWithTimeout(
+        fetch,
+        '/api/v1/health',
+        {},
+        { timeoutMs: 10_000, retryOnGetOnly: true, maxGetRetries: 1 },
+      );
       if (!response.ok) {
         throw new Error(`خطای سرور (${response.status})`);
       }

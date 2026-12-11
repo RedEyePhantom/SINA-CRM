@@ -17,6 +17,7 @@ import {
   type AiDraftDocumentType,
   type AiDraftStatus,
 } from '../../../shared/ai/draftingTypes.ts';
+import { fetchApiWithTimeout } from '../../lib/apiClient.ts';
 import { auth } from '../../lib/firebase.ts';
 import {
   assertFirmScopeContext,
@@ -182,14 +183,19 @@ export async function runDocumentDeepAnalysis(params: {
   const fetchImpl = params.fetchImpl ?? fetch;
   const firmCtx = buildDraftScope(params.firm, params.actorUid);
   const idToken = await currentUser.getIdToken();
-  const response = await fetchImpl('/api/v1/ai/analyze-document', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+  const response = await fetchApiWithTimeout(
+    fetchImpl,
+    '/api/v1/ai/analyze-document',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(reqValidation.data),
     },
-    body: JSON.stringify(reqValidation.data),
-  });
+    { timeoutMs: 45_000, retryOnGetOnly: true, maxGetRetries: 0 },
+  );
 
   const payload = (await response.json().catch(() => null)) as
     | (AiDocumentAnalysisResult & { error?: undefined })
@@ -338,14 +344,19 @@ export async function generateAndSaveAiDraft(params: {
   }
 
   const idToken = await currentUser.getIdToken();
-  const response = await fetchImpl('/api/v1/ai/draft', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+  const response = await fetchApiWithTimeout(
+    fetchImpl,
+    '/api/v1/ai/draft',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(reqValidation.data),
     },
-    body: JSON.stringify(reqValidation.data),
-  });
+    { timeoutMs: 45_000, retryOnGetOnly: true, maxGetRetries: 0 },
+  );
 
   const payload = (await response.json().catch(() => null)) as
     | (DraftApiResponse & { error?: undefined })

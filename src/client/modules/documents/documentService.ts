@@ -14,11 +14,13 @@ import {
   type DocumentOcrStatus,
   type PortalRequestStatus,
 } from '../../../shared/documents/documentTypes.ts';
+import { fetchApiWithTimeout } from '../../lib/apiClient.ts';
 import {
   assertFirmScopeContext,
   assertValidResourceId,
   ClientRepositoryError,
   defaultFirmRepository,
+  isValidClientResourceId,
   type FirmRepository,
   type FirmScopeContext,
 } from '../../lib/firestoreRepository.ts';
@@ -710,10 +712,14 @@ export async function fetchVersionPayload(
   docId: string,
   versionId: string,
   repo: FirmRepository = defaultFirmRepository,
+  expectedOwnerUid?: string,
 ): Promise<{ version: DocumentVersionDoc; base64Data: string }> {
   assertValidResourceId(firmId, 'شناسه موسسه');
   assertValidResourceId(docId, 'شناسه سند');
   assertValidResourceId(versionId, 'شناسه نسخه سند');
+  if (expectedOwnerUid !== undefined) {
+    assertValidResourceId(expectedOwnerUid, 'شناسه مالک موسسه');
+  }
 
   const versionSnap = await repo.adapter.getDoc<DocumentVersionDoc>([
     'firms',
@@ -727,10 +733,15 @@ export async function fetchVersionPayload(
     throw new Error('اطلاعات این نسخه از سند یافت نشد.');
   }
   const version = versionSnap.data;
-  if (version.firmId !== firmId || version.docId !== docId) {
+  if (
+    version.firmId !== firmId ||
+    version.docId !== docId ||
+    !isValidClientResourceId(version.firmOwnerUid) ||
+    (expectedOwnerUid !== undefined && version.firmOwnerUid !== expectedOwnerUid)
+  ) {
     throw new ClientRepositoryError(
       'TENANT_ISOLATION_VIOLATION',
-      'اطلاعات نسخه بازیابی‌شده با موسسه یا سند درخواستی مطابقت ندارد.',
+      'اطلاعات نسخه بازیابی‌شده با موسسه، مالکیت یا سند درخواستی مطابقت ندارد.',
     );
   }
 
@@ -754,8 +765,14 @@ export async function fetchVersionPayload(
   if (orderedParts.length !== version.totalChunks) {
     throw new Error('برخی قطعات رمزگذاری‌شده این فایل ناقص یا در دسترس نیستند.');
   }
+  const requiredOwnerUid = expectedOwnerUid ?? version.firmOwnerUid;
   for (const part of orderedParts) {
-    if (part.firmId !== firmId || part.docId !== docId) {
+    if (
+      part.firmId !== firmId ||
+      part.docId !== docId ||
+      !isValidClientResourceId(part.firmOwnerUid) ||
+      part.firmOwnerUid !== requiredOwnerUid
+    ) {
       throw new ClientRepositoryError(
         'TENANT_ISOLATION_VIOLATION',
         'تعارض مالکیت قطعه سند در واکشی فایل.',
@@ -837,24 +854,30 @@ export async function runDocumentOcrExtraction(
       docItem.docId,
       activeVersionId,
       repo,
+      firm.ownerUid,
     );
     const idToken = await user.getIdToken();
 
-    const response = await fetchImpl('/api/v1/ocr/extract', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
+    const response = await fetchApiWithTimeout(
+      fetchImpl,
+      '/api/v1/ocr/extract',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          firmId: firm.firmId,
+          docId: docItem.docId,
+          fileName: version.fileName,
+          mimeType: version.mimeType,
+          base64Data,
+          docTitle: docItem.title,
+        }),
       },
-      body: JSON.stringify({
-        firmId: firm.firmId,
-        docId: docItem.docId,
-        fileName: version.fileName,
-        mimeType: version.mimeType,
-        base64Data,
-        docTitle: docItem.title,
-      }),
-    });
+      { timeoutMs: 45_000, retryOnGetOnly: true, maxGetRetries: 0 },
+    );
 
     const json = (await response.json()) as {
       modelName?: string;

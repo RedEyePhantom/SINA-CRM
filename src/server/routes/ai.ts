@@ -7,6 +7,7 @@ import {
 import { hasPermission } from '../../shared/auth/roles.ts';
 import {
   analyzeDocumentWithGemini,
+  classifyGeminiRouteError,
   generateLegalDraftWithGemini,
   runLegalAssistantWithGemini,
   type LegalAssistantRunner,
@@ -32,6 +33,15 @@ import {
   createRequireFirebaseAuth,
   type TokenVerifier,
 } from '../middleware/requireFirebaseAuth.ts';
+
+async function runSequentialPriorityParallelChecks(checks: readonly Promise<unknown>[]): Promise<void> {
+  const results = await Promise.allSettled(checks);
+  for (const res of results) {
+    if (res.status === 'rejected') {
+      throw res.reason;
+    }
+  }
+}
 
 export function createAiRouter(
   verifyToken?: TokenVerifier,
@@ -72,11 +82,12 @@ export function createAiRouter(
         requireStaff: true,
       });
 
-      await verifyAiFirmPolicyAndSources(authorizationStore, authCtx, parsed.data.enabledSources);
-
-      if (parsed.data.matterId) {
-        await verifyFirmMatterAccess(authorizationStore, authCtx, parsed.data.matterId);
-      }
+      await runSequentialPriorityParallelChecks([
+        verifyAiFirmPolicyAndSources(authorizationStore, authCtx, parsed.data.enabledSources),
+        ...(parsed.data.matterId
+          ? [verifyFirmMatterAccess(authorizationStore, authCtx, parsed.data.matterId)]
+          : []),
+      ]);
 
       try {
         const result = await aiAssistantRunner({
@@ -95,20 +106,22 @@ export function createAiRouter(
         });
       } catch (err) {
         const traceId = req.traceId ?? 'unknown';
-        const isMissingKey = (err as Error & { code?: string })?.code === 'GEMINI_API_KEY_MISSING';
-        if (!isMissingKey) {
+        const mapped = classifyGeminiRouteError(
+          err,
+          'AI_ASSISTANT_FAILED',
+          'خطا در برقراری ارتباط با سرویس دستیار هوشمند حقوقی.',
+        );
+        if (!mapped.isMissingKey) {
           console.error(
-            `[${traceId}] AI assistant error:`,
+            `[${traceId}] AI assistant error (${mapped.code}):`,
             err instanceof Error ? err.message : 'Unknown error',
           );
         }
 
-        res.status(isMissingKey ? 503 : 502).json({
+        res.status(mapped.httpStatus).json({
           error: {
-            code: isMissingKey ? 'GEMINI_API_KEY_MISSING' : 'AI_ASSISTANT_FAILED',
-            message: isMissingKey
-              ? 'کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در تنظیمات سرور تعریف نشده است.'
-              : 'خطا در برقراری ارتباط با سرویس دستیار هوشمند حقوقی.',
+            code: mapped.code,
+            message: mapped.message,
             traceId,
           },
         });
@@ -140,22 +153,23 @@ export function createAiRouter(
         requireStaff: true,
       });
 
-      await verifyAiFirmPolicyAndSources(authorizationStore, authCtx, parsed.data.enabledSources);
-
-      if (parsed.data.docId) {
-        if (!hasPermission(authCtx.roles, 'documents.read')) {
-          throw new AppHttpError(
-            403,
-            'INSUFFICIENT_ROLE_PERMISSION',
-            'نقش کاربری شما مجوز دسترسی به اسناد موسسه را ندارد.',
-          );
-        }
-        await verifyFirmDocumentAccess(authorizationStore, authCtx, parsed.data.docId);
+      if (parsed.data.docId && !hasPermission(authCtx.roles, 'documents.read')) {
+        throw new AppHttpError(
+          403,
+          'INSUFFICIENT_ROLE_PERMISSION',
+          'نقش کاربری شما مجوز دسترسی به اسناد موسسه را ندارد.',
+        );
       }
 
-      if (parsed.data.matterId) {
-        await verifyFirmMatterAccess(authorizationStore, authCtx, parsed.data.matterId);
-      }
+      await runSequentialPriorityParallelChecks([
+        verifyAiFirmPolicyAndSources(authorizationStore, authCtx, parsed.data.enabledSources),
+        ...(parsed.data.docId
+          ? [verifyFirmDocumentAccess(authorizationStore, authCtx, parsed.data.docId)]
+          : []),
+        ...(parsed.data.matterId
+          ? [verifyFirmMatterAccess(authorizationStore, authCtx, parsed.data.matterId)]
+          : []),
+      ]);
 
       try {
         const result = await docAnalysisRunner({
@@ -175,20 +189,22 @@ export function createAiRouter(
         });
       } catch (err) {
         const traceId = req.traceId ?? 'unknown';
-        const isMissingKey = (err as Error & { code?: string })?.code === 'GEMINI_API_KEY_MISSING';
-        if (!isMissingKey) {
+        const mapped = classifyGeminiRouteError(
+          err,
+          'AI_DOCUMENT_ANALYSIS_FAILED',
+          'خطا در تحلیل هوشمند متن سند حقوقی.',
+        );
+        if (!mapped.isMissingKey) {
           console.error(
-            `[${traceId}] AI document analysis error:`,
+            `[${traceId}] AI document analysis error (${mapped.code}):`,
             err instanceof Error ? err.message : 'Unknown error',
           );
         }
 
-        res.status(isMissingKey ? 503 : 502).json({
+        res.status(mapped.httpStatus).json({
           error: {
-            code: isMissingKey ? 'GEMINI_API_KEY_MISSING' : 'AI_DOCUMENT_ANALYSIS_FAILED',
-            message: isMissingKey
-              ? 'کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در تنظیمات سرور تعریف نشده است.'
-              : 'خطا در تحلیل هوشمند متن سند حقوقی.',
+            code: mapped.code,
+            message: mapped.message,
             traceId,
           },
         });
@@ -220,17 +236,18 @@ export function createAiRouter(
         requireStaff: true,
       });
 
-      await verifyAiFirmPolicyAndSources(authorizationStore, authCtx, parsed.data.enabledSources);
-
-      if (parsed.data.draftId) {
-        await verifyFirmAiDraftAccess(authorizationStore, authCtx, parsed.data.draftId);
-      }
-      if (parsed.data.matterId) {
-        await verifyFirmMatterAccess(authorizationStore, authCtx, parsed.data.matterId);
-      }
-      if (parsed.data.linkedDocumentId) {
-        await verifyFirmDocumentAccess(authorizationStore, authCtx, parsed.data.linkedDocumentId);
-      }
+      await runSequentialPriorityParallelChecks([
+        verifyAiFirmPolicyAndSources(authorizationStore, authCtx, parsed.data.enabledSources),
+        ...(parsed.data.draftId
+          ? [verifyFirmAiDraftAccess(authorizationStore, authCtx, parsed.data.draftId)]
+          : []),
+        ...(parsed.data.matterId
+          ? [verifyFirmMatterAccess(authorizationStore, authCtx, parsed.data.matterId)]
+          : []),
+        ...(parsed.data.linkedDocumentId
+          ? [verifyFirmDocumentAccess(authorizationStore, authCtx, parsed.data.linkedDocumentId)]
+          : []),
+      ]);
 
       try {
         const result = await draftRunner({
@@ -251,20 +268,22 @@ export function createAiRouter(
         });
       } catch (err) {
         const traceId = req.traceId ?? 'unknown';
-        const isMissingKey = (err as Error & { code?: string })?.code === 'GEMINI_API_KEY_MISSING';
-        if (!isMissingKey) {
+        const mapped = classifyGeminiRouteError(
+          err,
+          'AI_DRAFT_GENERATION_FAILED',
+          'خطا در تولید پیش‌نویس حقوقی توسط سرویس هوش مصنوعی.',
+        );
+        if (!mapped.isMissingKey) {
           console.error(
-            `[${traceId}] AI draft generation error:`,
+            `[${traceId}] AI draft generation error (${mapped.code}):`,
             err instanceof Error ? err.message : 'Unknown error',
           );
         }
 
-        res.status(isMissingKey ? 503 : 502).json({
+        res.status(mapped.httpStatus).json({
           error: {
-            code: isMissingKey ? 'GEMINI_API_KEY_MISSING' : 'AI_DRAFT_GENERATION_FAILED',
-            message: isMissingKey
-              ? 'کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در تنظیمات سرور تعریف نشده است.'
-              : 'خطا در تولید پیش‌نویس حقوقی توسط سرویس هوش مصنوعی.',
+            code: mapped.code,
+            message: mapped.message,
             traceId,
           },
         });

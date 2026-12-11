@@ -28,6 +28,7 @@ import {
   getJalaliPartsFromGregorian,
   getTodayTehranGregorianYmd,
 } from '../../../shared/schedule/deadlineCalculator.ts';
+import { fetchApiWithTimeout } from '../../lib/apiClient.ts';
 import {
   assertFirmScopeContext,
   assertValidResourceId,
@@ -864,30 +865,81 @@ export async function recordManualPayment(
     async (tx) => {
       const liveInvoice = await tx.getScoped<InvoiceDoc>(['invoices', invoice.invoiceId]);
       assertSameCurrencyUnit(firm.currencyUnit, liveInvoice.currencyUnit);
+      if (!['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(liveInvoice.status)) {
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          'برای صورتحساب پیش‌نویس، تسویه‌شده، باطل‌شده یا مستردشده امکان ثبت پرداخت وجود ندارد.',
+        );
+      }
       if (
-        liveInvoice.status === 'DRAFT' ||
-        liveInvoice.status === 'VOID' ||
-        liveInvoice.status === 'REFUNDED'
+        !Number.isSafeInteger(liveInvoice.totalAmount) ||
+        !Number.isSafeInteger(liveInvoice.paidAmount) ||
+        liveInvoice.totalAmount < 1 ||
+        liveInvoice.paidAmount < 0 ||
+        liveInvoice.paidAmount > liveInvoice.totalAmount
       ) {
-        throw new Error('برای صورتحساب پیش‌نویس، باطل‌شده یا مستردشده امکان ثبت پرداخت وجود ندارد.');
+        throw new ClientRepositoryError(
+          'VALIDATION_FAILED',
+          'مقادیر مالی صورتحساب در پایگاه داده نامعتبر است.',
+        );
       }
 
       const remaining = liveInvoice.totalAmount - liveInvoice.paidAmount;
       if (remaining <= 0) {
-        throw new Error('این صورتحساب پیش‌تر به‌طور کامل تسویه شده است.');
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          'این صورتحساب پیش‌تر به‌طور کامل تسویه شده است.',
+        );
       }
       if (parsed.amount > remaining) {
-        throw new Error('مبلغ پرداخت از مانده قابل پرداخت صورتحساب بیشتر است.');
+        throw new ClientRepositoryError(
+          'VALIDATION_FAILED',
+          'مبلغ پرداخت از مانده قابل پرداخت صورتحساب بیشتر است.',
+        );
       }
 
       const liveInstallment = installment
         ? await tx.getScoped<InvoiceInstallmentDoc>(['installments', installment.installmentId])
         : null;
-      if (liveInstallment && liveInstallment.invoiceId !== liveInvoice.invoiceId) {
-        throw new ClientRepositoryError(
-          'VALIDATION_FAILED',
-          'قسط انتخاب‌شده متعلق به این صورتحساب نیست.',
-        );
+      if (liveInstallment) {
+        if (liveInstallment.invoiceId !== liveInvoice.invoiceId) {
+          throw new ClientRepositoryError(
+            'TENANT_ISOLATION_VIOLATION',
+            'قسط انتخاب‌شده متعلق به این صورتحساب نیست.',
+          );
+        }
+        assertSameCurrencyUnit(liveInvoice.currencyUnit, liveInstallment.currencyUnit);
+        if (!['PENDING', 'OVERDUE'].includes(liveInstallment.status)) {
+          throw new ClientRepositoryError(
+            'INVALID_STATE_TRANSITION',
+            'وضعیت فعلی این قسط امکان ثبت پرداخت مجدد را ندارد.',
+          );
+        }
+        if (
+          !Number.isSafeInteger(liveInstallment.amount) ||
+          !Number.isSafeInteger(liveInstallment.paidAmount) ||
+          liveInstallment.amount < 1 ||
+          liveInstallment.paidAmount < 0 ||
+          liveInstallment.paidAmount > liveInstallment.amount
+        ) {
+          throw new ClientRepositoryError(
+            'VALIDATION_FAILED',
+            'مقادیر مالی قسط در پایگاه داده نامعتبر است.',
+          );
+        }
+        const instRemaining = liveInstallment.amount - liveInstallment.paidAmount;
+        if (instRemaining <= 0) {
+          throw new ClientRepositoryError(
+            'INVALID_STATE_TRANSITION',
+            'این قسط پیش‌تر به‌طور کامل پرداخت شده است.',
+          );
+        }
+        if (parsed.amount > instRemaining) {
+          throw new ClientRepositoryError(
+            'VALIDATION_FAILED',
+            'مبلغ پرداخت از مانده قابل پرداخت این قسط بیشتر است.',
+          );
+        }
       }
 
       const newPaid = liveInvoice.paidAmount + parsed.amount;
@@ -935,8 +987,8 @@ export async function recordManualPayment(
       );
 
       if (liveInstallment) {
-        const instNewPaid = Math.min(liveInstallment.amount, liveInstallment.paidAmount + parsed.amount);
-        const instDone = instNewPaid >= liveInstallment.amount;
+        const instNewPaid = liveInstallment.paidAmount + parsed.amount;
+        const instDone = instNewPaid === liveInstallment.amount;
         tx.updateScoped(
           ['installments', liveInstallment.installmentId],
           {
@@ -1032,6 +1084,7 @@ export async function recordRefund(
     amount: number;
     trackingRef: string;
     reason: string;
+    installmentId?: string;
   },
   repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
@@ -1040,10 +1093,14 @@ export async function recordRefund(
   }
   const firmCtx = buildFinanceScope(firm, actorUid);
   assertValidResourceId(invoice.invoiceId, 'شناسه صورتحساب');
+  if (input.installmentId !== undefined) {
+    assertValidResourceId(input.installmentId, 'شناسه قسط');
+  }
   assertSameCurrencyUnit(firm.currencyUnit, invoice.currencyUnit);
 
   const parsed = recordRefundSchema.parse({
     invoiceId: invoice.invoiceId,
+    ...(input.installmentId ? { installmentId: input.installmentId } : {}),
     amount: input.amount,
     currencyUnit: firm.currencyUnit,
     trackingRef: input.trackingRef,
@@ -1061,16 +1118,61 @@ export async function recordRefund(
       const liveInvoice = await tx.getScoped<InvoiceDoc>(['invoices', invoice.invoiceId]);
       assertSameCurrencyUnit(firm.currencyUnit, liveInvoice.currencyUnit);
 
+      if (liveInvoice.status === 'DRAFT' || liveInvoice.status === 'VOID' || liveInvoice.status === 'REFUNDED') {
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          'امکان ثبت استرداد برای صورتحساب پیش‌نویس، باطل‌شده یا مستردشده وجود ندارد.',
+        );
+      }
+      if (
+        !Number.isSafeInteger(liveInvoice.totalAmount) ||
+        !Number.isSafeInteger(liveInvoice.paidAmount) ||
+        !Number.isSafeInteger(liveInvoice.refundedAmount) ||
+        liveInvoice.paidAmount < 0 ||
+        liveInvoice.refundedAmount < 0 ||
+        liveInvoice.refundedAmount > liveInvoice.paidAmount
+      ) {
+        throw new ClientRepositoryError(
+          'VALIDATION_FAILED',
+          'مقادیر مالی صورتحساب در پایگاه داده نامعتبر است.',
+        );
+      }
+
       const refundable = liveInvoice.paidAmount - liveInvoice.refundedAmount;
       if (refundable <= 0) {
-        throw new Error('مبلغ قابل استرداد برای این صورتحساب وجود ندارد.');
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          'مبلغ قابل استرداد برای این صورتحساب وجود ندارد.',
+        );
       }
       if (parsed.amount > refundable) {
-        throw new Error('مبلغ استرداد نمی‌تواند بیشتر از خالص مبلغ دریافت‌شده باشد.');
+        throw new ClientRepositoryError(
+          'VALIDATION_FAILED',
+          'مبلغ استرداد نمی‌تواند بیشتر از خالص مبلغ دریافت‌شده باشد.',
+        );
+      }
+
+      const liveInstallment = parsed.installmentId
+        ? await tx.getScoped<InvoiceInstallmentDoc>(['installments', parsed.installmentId])
+        : null;
+      if (liveInstallment) {
+        if (liveInstallment.invoiceId !== liveInvoice.invoiceId) {
+          throw new ClientRepositoryError(
+            'TENANT_ISOLATION_VIOLATION',
+            'قسط انتخاب‌شده برای استرداد متعلق به این صورتحساب نیست.',
+          );
+        }
+        assertSameCurrencyUnit(liveInvoice.currencyUnit, liveInstallment.currencyUnit);
+        if (!Number.isSafeInteger(liveInstallment.paidAmount) || parsed.amount > liveInstallment.paidAmount) {
+          throw new ClientRepositoryError(
+            'VALIDATION_FAILED',
+            'مبلغ استرداد از مبلغ دریافت‌شده برای این قسط بیشتر است.',
+          );
+        }
       }
 
       const newRefunded = liveInvoice.refundedAmount + parsed.amount;
-      const fullyRefunded = newRefunded >= liveInvoice.paidAmount;
+      const fullyRefunded = newRefunded === liveInvoice.paidAmount;
 
       const paymentPayload: Record<string, unknown> = {
         paymentId,
@@ -1095,6 +1197,7 @@ export async function recordRefund(
         createdByName: actorName.trim(),
         createdAt: nowTs,
       };
+      if (liveInstallment) paymentPayload.installmentId = liveInstallment.installmentId;
       if (liveInvoice.matterId) paymentPayload.matterId = liveInvoice.matterId;
       if (liveInvoice.linkedClientPortalUid) {
         paymentPayload.linkedClientPortalUid = liveInvoice.linkedClientPortalUid;
@@ -1344,14 +1447,19 @@ export async function createSandboxCheckoutSession(
   fetchImpl: typeof fetch = fetch,
 ): Promise<SandboxCheckoutResponse> {
   const idToken = await user.getIdToken();
-  const res = await fetchImpl('/api/v1/payments/sandbox/checkout', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+  const res = await fetchApiWithTimeout(
+    fetchImpl,
+    '/api/v1/payments/sandbox/checkout',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+    { timeoutMs: 20_000, retryOnGetOnly: true, maxGetRetries: 0 },
+  );
   const json = (await res.json()) as SandboxCheckoutResponse & { error?: { message?: string } };
   if (!res.ok || !json.sessionToken) {
     throw new Error(json.error?.message ?? `خطا در ایجاد نشست درگاه آزمایشی (${res.status})`);
@@ -1368,14 +1476,19 @@ export async function verifySandboxCheckoutSession(
   fetchImpl: typeof fetch = fetch,
 ): Promise<SandboxVerifyResponse> {
   const idToken = await user.getIdToken();
-  const res = await fetchImpl('/api/v1/payments/sandbox/verify', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+  const res = await fetchApiWithTimeout(
+    fetchImpl,
+    '/api/v1/payments/sandbox/verify',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+    { timeoutMs: 20_000, retryOnGetOnly: true, maxGetRetries: 0 },
+  );
   const json = (await res.json()) as SandboxVerifyResponse & { error?: { message?: string } };
   if (!res.ok || !json.status) {
     throw new Error(json.error?.message ?? `خطا در تایید تراکنش آزمایشی (${res.status})`);
@@ -1423,6 +1536,32 @@ export async function executeSandboxGatewayPayment(
   if (amount > remaining) {
     throw new Error('مبلغ پرداخت از مانده صورتحساب بیشتر است.');
   }
+  if (installment) {
+    if (
+      installment.firmId !== firm.firmId ||
+      installment.firmOwnerUid !== firm.ownerUid ||
+      installment.invoiceId !== invoice.invoiceId
+    ) {
+      throw new ClientRepositoryError(
+        'TENANT_ISOLATION_VIOLATION',
+        'قسط انتخاب‌شده متعلق به این صورتحساب یا موسسه نیست.',
+      );
+    }
+    assertSameCurrencyUnit(invoice.currencyUnit, installment.currencyUnit);
+    if (!['PENDING', 'OVERDUE'].includes(installment.status)) {
+      throw new ClientRepositoryError(
+        'INVALID_STATE_TRANSITION',
+        'وضعیت فعلی این قسط امکان پرداخت مجدد را ندارد.',
+      );
+    }
+    const instRemaining = installment.amount - installment.paidAmount;
+    if (instRemaining <= 0 || amount > instRemaining) {
+      throw new ClientRepositoryError(
+        'VALIDATION_FAILED',
+        'مبلغ پرداخت از مانده قابل پرداخت این قسط بیشتر است.',
+      );
+    }
+  }
 
   const checkout = await createSandboxCheckoutSession(
     user,
@@ -1449,6 +1588,16 @@ export async function executeSandboxGatewayPayment(
   if (verification.status !== 'VERIFIED_SANDBOX') {
     return verification;
   }
+  if (
+    !Number.isSafeInteger(verification.amount) ||
+    verification.amount < 1 ||
+    verification.amount !== amount
+  ) {
+    throw new ClientRepositoryError(
+      'VALIDATION_FAILED',
+      'مبلغ تاییدشده توسط درگاه پرداخت با مبلغ تراکنش همخوانی ندارد.',
+    );
+  }
 
   const trackingRef =
     verification.trackingRef?.trim() || `TRK-SBX-${generateId('ref').toUpperCase()}`;
@@ -1463,11 +1612,67 @@ export async function executeSandboxGatewayPayment(
       const liveInvoice = await tx.getScoped<InvoiceDoc>(['invoices', invoice.invoiceId]);
       assertSameCurrencyUnit(firm.currencyUnit, liveInvoice.currencyUnit);
       if (!['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(liveInvoice.status)) {
-        throw new Error('این صورتحساب در وضعیت قابل پرداخت قرار ندارد.');
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          'این صورتحساب در وضعیت قابل پرداخت قرار ندارد.',
+        );
+      }
+      if (
+        !Number.isSafeInteger(liveInvoice.totalAmount) ||
+        !Number.isSafeInteger(liveInvoice.paidAmount) ||
+        liveInvoice.totalAmount < 1 ||
+        liveInvoice.paidAmount < 0 ||
+        liveInvoice.paidAmount > liveInvoice.totalAmount
+      ) {
+        throw new ClientRepositoryError(
+          'VALIDATION_FAILED',
+          'مقادیر مالی صورتحساب در پایگاه داده نامعتبر است.',
+        );
       }
       const liveRemaining = liveInvoice.totalAmount - liveInvoice.paidAmount;
-      if (verification.amount > liveRemaining) {
-        throw new Error('مبلغ پرداخت از مانده صورتحساب بیشتر است.');
+      if (verification.amount <= 0 || verification.amount > liveRemaining) {
+        throw new ClientRepositoryError(
+          'VALIDATION_FAILED',
+          'مبلغ پرداخت از مانده صورتحساب بیشتر است.',
+        );
+      }
+
+      const liveInst = installment
+        ? await tx.getScoped<InvoiceInstallmentDoc>(['installments', installment.installmentId])
+        : null;
+      if (liveInst) {
+        if (liveInst.invoiceId !== liveInvoice.invoiceId) {
+          throw new ClientRepositoryError(
+            'TENANT_ISOLATION_VIOLATION',
+            'قسط انتخاب‌شده متعلق به این صورتحساب نیست.',
+          );
+        }
+        assertSameCurrencyUnit(liveInvoice.currencyUnit, liveInst.currencyUnit);
+        if (!['PENDING', 'OVERDUE'].includes(liveInst.status)) {
+          throw new ClientRepositoryError(
+            'INVALID_STATE_TRANSITION',
+            'وضعیت فعلی این قسط امکان پرداخت مجدد را ندارد.',
+          );
+        }
+        if (
+          !Number.isSafeInteger(liveInst.amount) ||
+          !Number.isSafeInteger(liveInst.paidAmount) ||
+          liveInst.amount < 1 ||
+          liveInst.paidAmount < 0 ||
+          liveInst.paidAmount > liveInst.amount
+        ) {
+          throw new ClientRepositoryError(
+            'VALIDATION_FAILED',
+            'مقادیر مالی قسط در پایگاه داده نامعتبر است.',
+          );
+        }
+        const liveInstRemaining = liveInst.amount - liveInst.paidAmount;
+        if (liveInstRemaining <= 0 || verification.amount > liveInstRemaining) {
+          throw new ClientRepositoryError(
+            'VALIDATION_FAILED',
+            'مبلغ پرداخت از مانده این قسط بیشتر است.',
+          );
+        }
       }
 
       const newPaid = liveInvoice.paidAmount + verification.amount;
@@ -1503,7 +1708,7 @@ export async function executeSandboxGatewayPayment(
         createdByName: actorName.trim(),
         createdAt: nowTs,
       };
-      if (installment) paymentPayload.installmentId = installment.installmentId;
+      if (liveInst) paymentPayload.installmentId = liveInst.installmentId;
       if (liveInvoice.matterId) paymentPayload.matterId = liveInvoice.matterId;
 
       tx.setScoped(['payments', paymentId], paymentPayload);
@@ -1517,27 +1722,20 @@ export async function executeSandboxGatewayPayment(
         { allowedKeys: INVOICE_UPDATE_ALLOWED_KEYS },
       );
 
-      if (installment) {
-        const liveInst = await tx.getOptionalScoped<InvoiceInstallmentDoc>([
-          'installments',
-          installment.installmentId,
-        ]);
-        if (
-          liveInst &&
-          ['PENDING', 'OVERDUE'].includes(liveInst.status) &&
-          liveInst.amount === verification.amount
-        ) {
-          tx.updateScoped(
-            ['installments', liveInst.installmentId],
-            {
-              paidAmount: liveInst.amount,
-              status: 'PAID',
-              paidAtIso: verification.verifiedAtIso,
-              lastPaymentId: paymentId,
-            },
-            { allowedKeys: INSTALLMENT_UPDATE_ALLOWED_KEYS },
-          );
-        }
+      if (liveInst) {
+        const instNewPaid = liveInst.paidAmount + verification.amount;
+        const instDone = instNewPaid === liveInst.amount;
+        tx.updateScoped(
+          ['installments', liveInst.installmentId],
+          {
+            paidAmount: instNewPaid,
+            status: instDone ? 'PAID' : liveInst.status,
+            ...(instDone ? { paidAtIso: verification.verifiedAtIso } : {}),
+            lastPaymentId: paymentId,
+            ...(isManager ? { staffAccessUids } : {}),
+          },
+          { allowedKeys: INSTALLMENT_UPDATE_ALLOWED_KEYS },
+        );
       }
 
       const ledgerId = generateId('led');

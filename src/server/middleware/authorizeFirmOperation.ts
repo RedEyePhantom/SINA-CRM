@@ -24,6 +24,7 @@ export async function authorizeFirmRequest(params: {
     store: params.store,
     authUser: params.req.authUser,
     rawToken: params.req.rawToken,
+    preloadedUser: params.req.trustedUser,
     firmId: params.firmId,
     requiredAnyPermissions: params.requiredAnyPermissions,
     requireStaff: params.requireStaff,

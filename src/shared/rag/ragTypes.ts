@@ -341,11 +341,18 @@ export function rankKnowledgeChunks(params: {
 
     let lexicalOverlap = 0;
     if (queryKeywords.length > 0) {
-      const normalizedContent = normalizePersianForSearch(chunk.textContent);
       const chunkKwSet = new Set(chunk.normalizedKeywords);
+      let normalizedContent: string | null = null;
       let matched = 0;
       for (const kw of queryKeywords) {
-        if (chunkKwSet.has(kw) || normalizedContent.includes(kw)) {
+        if (chunkKwSet.has(kw)) {
+          matched += 1;
+          continue;
+        }
+        if (normalizedContent === null) {
+          normalizedContent = normalizePersianForSearch(chunk.textContent);
+        }
+        if (normalizedContent.includes(kw)) {
           matched += 1;
         }
       }

@@ -384,4 +384,155 @@ describe('firestoreRestClient & FirestoreTenantRepository', () => {
     await repo.deleteScopedDoc('tok', firmCtx, ['sampleDocs', 'd1']);
     expect(commitCapture.body?.writes?.[0]?.delete).toContain('firms/firm_a/sampleDocs/d1');
   });
+
+  it('A1 & A3: rejects missing/malformed/mismatched firm ownership and corrupt/overflowing Firestore numeric fields without silent 0 coercion', async () => {
+    // A3: malformed integer strings, non-safe integers, non-finite doubles, and corrupt values throw INVALID_FIRESTORE_DATA
+    expect(() => decodeFirestoreValue({ integerValue: 'abc' })).toThrow(FirestoreRestRepositoryError);
+    expect(() => decodeFirestoreValue({ integerValue: '' })).toThrow(FirestoreRestRepositoryError);
+    expect(() => decodeFirestoreValue({ integerValue: '12.5' })).toThrow(FirestoreRestRepositoryError);
+    expect(() => decodeFirestoreValue({ integerValue: '1e5' })).toThrow(FirestoreRestRepositoryError);
+    expect(() => decodeFirestoreValue({ integerValue: '9007199254740992' })).toThrow(
+      FirestoreRestRepositoryError,
+    );
+    expect(() => decodeFirestoreValue({ integerValue: '-9007199254740992' })).toThrow(
+      FirestoreRestRepositoryError,
+    );
+    expect(() => decodeFirestoreValue({ doubleValue: Number.NaN })).toThrow(FirestoreRestRepositoryError);
+    expect(() => decodeFirestoreValue({ doubleValue: Number.POSITIVE_INFINITY })).toThrow(
+      FirestoreRestRepositoryError,
+    );
+    expect(() =>
+      decodeFirestoreFields({ badNum: { integerValue: 'not-an-int' } }),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_FIRESTORE_DATA' }));
+
+    // Mock REST store returning both corrupt numeric doc and ownership-tampered docs
+    const rawPayloads = new Map<string, Record<string, unknown>>([
+      [
+        'firms/firm_a/sampleDocs/corrupt_num',
+        {
+          docId: { stringValue: 'corrupt_num' },
+          firmId: { stringValue: 'firm_a' },
+          firmOwnerUid: { stringValue: 'owner_a' },
+          createdByUid: { stringValue: 'user_a' },
+          title: { stringValue: 'سند خراب' },
+          count: { integerValue: 'invalid_int' },
+        },
+      ],
+      [
+        'firms/firm_a/sampleDocs/missing_owner',
+        encodeFirestoreFields({
+          docId: 'missing_owner',
+          firmId: 'firm_a',
+          createdByUid: 'user_a',
+          title: 'بدون مالک',
+          count: 1,
+        }),
+      ],
+      [
+        'firms/firm_a/sampleDocs/empty_owner',
+        encodeFirestoreFields({
+          docId: 'empty_owner',
+          firmId: 'firm_a',
+          firmOwnerUid: '',
+          createdByUid: 'user_a',
+          title: 'مالک خالی',
+          count: 1,
+        }),
+      ],
+      [
+        'firms/firm_a/sampleDocs/malformed_owner',
+        encodeFirestoreFields({
+          docId: 'malformed_owner',
+          firmId: 'firm_a',
+          firmOwnerUid: '../bad',
+          createdByUid: 'user_a',
+          title: 'مالک نامعتبر',
+          count: 1,
+        }),
+      ],
+      [
+        'firms/firm_a/sampleDocs/mismatched_owner',
+        encodeFirestoreFields({
+          docId: 'mismatched_owner',
+          firmId: 'firm_a',
+          firmOwnerUid: 'owner_other',
+          createdByUid: 'user_a',
+          title: 'مالک غیرهمخوان',
+          count: 1,
+        }),
+      ],
+    ]);
+
+    const client = createFirestoreRestClient({
+      fetchImpl: async (url) => {
+        const u = String(url);
+        if (u.endsWith(':beginTransaction')) {
+          return new Response(JSON.stringify({ transaction: 'tx_sec' }), { status: 200 });
+        }
+        if (u.endsWith(':rollback')) {
+          return new Response('{}', { status: 200 });
+        }
+        const docsMarker = '/documents/';
+        const idx = u.indexOf(docsMarker);
+        const relPath = decodeURIComponent(u.slice(idx + docsMarker.length).split('?')[0]);
+        const fields = rawPayloads.get(relPath);
+        if (!fields) {
+          return new Response('{}', { status: 404 });
+        }
+        return new Response(JSON.stringify({ fields, updateTime: '2026-04-01T01:00:00Z' }), {
+          status: 200,
+        });
+      },
+    });
+
+    const rawCorrupt = await client.readRawDocument('tok', ['firms', 'firm_a', 'sampleDocs', 'corrupt_num']);
+    expect(rawCorrupt.status).toBe('INVALID_DATA');
+
+    const repo = createFirestoreTenantRepository(client);
+    const firmCtx = { firmId: 'firm_a', firmOwnerUid: 'owner_a', actorUid: 'user_a' };
+
+    await expect(
+      repo.readScopedDoc<SampleDoc>('tok', firmCtx, ['sampleDocs', 'corrupt_num'], SampleDocSchema),
+    ).rejects.toMatchObject({ code: 'INVALID_FIRESTORE_DATA' });
+
+    for (const id of ['missing_owner', 'empty_owner', 'malformed_owner', 'mismatched_owner']) {
+      await expect(
+        repo.readScopedDoc<SampleDoc>('tok', firmCtx, ['sampleDocs', id], SampleDocSchema),
+      ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+      await expect(
+        repo.updateScopedDoc(
+          'tok',
+          firmCtx,
+          ['sampleDocs', id],
+          { title: 'ویرایش' },
+          { allowedPatchKeys: new Set(['title']), schema: SampleDocSchema },
+        ),
+      ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+      await expect(repo.deleteScopedDoc('tok', firmCtx, ['sampleDocs', id])).rejects.toMatchObject({
+        code: 'TENANT_ISOLATION_VIOLATION',
+      });
+    }
+
+    // createScopedDoc rejects mismatched/malformed firmOwnerUid from untrusted input
+    await expect(
+      repo.createScopedDoc(
+        'tok',
+        firmCtx,
+        ['sampleDocs', 'bad_owner_create'],
+        { docId: 'bad_owner_create', firmOwnerUid: 'owner_other', title: 'تست', count: 1 },
+        SampleDocSchema,
+      ),
+    ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+
+    await expect(
+      repo.createScopedDoc(
+        'tok',
+        firmCtx,
+        ['sampleDocs', 'empty_owner_create'],
+        { docId: 'empty_owner_create', firmOwnerUid: '', title: 'تست', count: 1 },
+        SampleDocSchema,
+      ),
+    ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+  });
 });
+

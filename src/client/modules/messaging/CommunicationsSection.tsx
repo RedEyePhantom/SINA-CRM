@@ -146,7 +146,14 @@ export function CommunicationsSection({
     if (!user || !activeFirm || !activeThread || messages.length === 0) return;
     const hasUnread = messages.some((m) => !m.readByUids.includes(user.uid));
     if (hasUnread) {
-      void markThreadMessagesRead(activeFirm.firmId, activeThread.threadId, user.uid, messages);
+      void markThreadMessagesRead(
+        activeFirm.firmId,
+        activeThread.threadId,
+        user.uid,
+        messages,
+        undefined,
+        activeFirm.ownerUid,
+      );
     }
   }, [user, activeFirm, activeThread, messages]);
 

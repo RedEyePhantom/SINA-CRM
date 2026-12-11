@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, Timestamp, where } from 'firebase/firestore';
+import { collection, limit, onSnapshot, query, Timestamp, where } from 'firebase/firestore';
 import type {
   BackupMetadataRecord,
   TrashEntryRecord,
@@ -45,10 +45,12 @@ export function useFirmBackupsAndTrash(enabled = true) {
     const trashQ = query(
       collection(db, 'firms', activeFirm.firmId, 'trash'),
       where('staffAccessUids', 'array-contains', user.uid),
+      limit(100),
     );
     const backupsQ = query(
       collection(db, 'firms', activeFirm.firmId, 'backups'),
       where('staffAccessUids', 'array-contains', user.uid),
+      limit(100),
     );
 
     const unsubTrash = onSnapshot(

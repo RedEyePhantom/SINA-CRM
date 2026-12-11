@@ -28,13 +28,19 @@ export function parseValidIsoTimestamp(value: unknown): string | null {
   return trimmed;
 }
 
-export type FirestoreStoreStatus = 'FOUND' | 'NOT_FOUND' | 'PERMISSION_DENIED' | 'UNAVAILABLE';
+export type FirestoreStoreStatus =
+  | 'FOUND'
+  | 'NOT_FOUND'
+  | 'PERMISSION_DENIED'
+  | 'UNAVAILABLE'
+  | 'INVALID_DATA';
 
 export type FirestoreDocumentLookup<T> =
   | { status: 'FOUND'; data: T; updateTime?: string }
   | { status: 'NOT_FOUND' }
   | { status: 'PERMISSION_DENIED' }
-  | { status: 'UNAVAILABLE' };
+  | { status: 'UNAVAILABLE' }
+  | { status: 'INVALID_DATA'; message: string };
 
 export type FirestoreCommitResult =
   | { status: 'COMMITTED' }
@@ -47,6 +53,7 @@ export type FirestoreRepositoryErrorCode =
   | 'IMMUTABLE_FIELD_MUTATION'
   | 'UNKNOWN_FIELDS'
   | 'VALIDATION_FAILED'
+  | 'INVALID_FIRESTORE_DATA'
   | 'TENANT_ISOLATION_VIOLATION'
   | 'PERMISSION_DENIED'
   | 'NOT_FOUND'
@@ -73,9 +80,11 @@ export class FirestoreRestRepositoryError extends Error {
           ? 409
           : code === 'PERMISSION_DENIED' || code === 'TENANT_ISOLATION_VIOLATION'
             ? 403
-            : code === 'UNAVAILABLE'
-              ? 503
-              : 400);
+            : code === 'INVALID_FIRESTORE_DATA'
+              ? 422
+              : code === 'UNAVAILABLE'
+                ? 503
+                : 400);
   }
 }
 
@@ -168,30 +177,109 @@ export function encodeFirestoreFields(
 }
 
 export function decodeFirestoreValue(value: FirestoreRestValue | undefined): unknown {
-  if (!value || typeof value !== 'object') return undefined;
-  if ('stringValue' in value) return value.stringValue;
-  if ('booleanValue' in value) return value.booleanValue;
-  if ('integerValue' in value) {
-    const parsed = Number(value.integerValue);
-    return Number.isSafeInteger(parsed) ? parsed : 0;
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new FirestoreRestRepositoryError(
+      'INVALID_FIRESTORE_DATA',
+      'ساختار مقدار بازیابی‌شده از پایگاه داده معتبر نیست.',
+    );
   }
-  if ('doubleValue' in value) return value.doubleValue;
-  if ('timestampValue' in value) return value.timestampValue;
+  if ('stringValue' in value) {
+    if (typeof value.stringValue !== 'string') {
+      throw new FirestoreRestRepositoryError(
+        'INVALID_FIRESTORE_DATA',
+        'مقدار متنی پایگاه داده نامعتبر است.',
+      );
+    }
+    return value.stringValue;
+  }
+  if ('booleanValue' in value) {
+    if (typeof value.booleanValue !== 'boolean') {
+      throw new FirestoreRestRepositoryError(
+        'INVALID_FIRESTORE_DATA',
+        'مقدار بولی پایگاه داده نامعتبر است.',
+      );
+    }
+    return value.booleanValue;
+  }
+  if ('integerValue' in value) {
+    const rawInt = value.integerValue;
+    if (typeof rawInt !== 'string' || !/^-?\d+$/.test(rawInt)) {
+      throw new FirestoreRestRepositoryError(
+        'INVALID_FIRESTORE_DATA',
+        'مقدار عدد صحیح پایگاه داده دارای فرمت نامعتبر یا مخدوش است.',
+      );
+    }
+    const parsed = Number(rawInt);
+    if (!Number.isSafeInteger(parsed)) {
+      throw new FirestoreRestRepositoryError(
+        'INVALID_FIRESTORE_DATA',
+        'مقدار عدد صحیح پایگاه داده خارج از محدوده مجاز ایمن (SafeInteger) است.',
+      );
+    }
+    return parsed;
+  }
+  if ('doubleValue' in value) {
+    if (typeof value.doubleValue !== 'number' || !Number.isFinite(value.doubleValue)) {
+      throw new FirestoreRestRepositoryError(
+        'INVALID_FIRESTORE_DATA',
+        'مقدار اعشاری پایگاه داده نامعتبر یا نامتناهی است.',
+      );
+    }
+    return value.doubleValue;
+  }
+  if ('timestampValue' in value) {
+    if (typeof value.timestampValue !== 'string') {
+      throw new FirestoreRestRepositoryError(
+        'INVALID_FIRESTORE_DATA',
+        'مقدار برچسب زمانی پایگاه داده نامعتبر است.',
+      );
+    }
+    return value.timestampValue;
+  }
   if ('nullValue' in value) return null;
   if ('arrayValue' in value) {
-    return Array.isArray(value.arrayValue.values)
-      ? value.arrayValue.values.map((entry) => decodeFirestoreValue(entry))
-      : [];
+    const arr = value.arrayValue;
+    if (!arr || typeof arr !== 'object') {
+      throw new FirestoreRestRepositoryError(
+        'INVALID_FIRESTORE_DATA',
+        'مقدار آرایه پایگاه داده نامعتبر است.',
+      );
+    }
+    if (arr.values === undefined) return [];
+    if (!Array.isArray(arr.values)) {
+      throw new FirestoreRestRepositoryError(
+        'INVALID_FIRESTORE_DATA',
+        'فهرست مقادیر آرایه پایگاه داده نامعتبر است.',
+      );
+    }
+    return arr.values.map((entry) => decodeFirestoreValue(entry));
   }
   if ('mapValue' in value) {
-    return decodeFirestoreFields(value.mapValue.fields ?? {});
+    const mapVal = value.mapValue;
+    if (!mapVal || typeof mapVal !== 'object') {
+      throw new FirestoreRestRepositoryError(
+        'INVALID_FIRESTORE_DATA',
+        'مقدار آبجکت پایگاه داده نامعتبر است.',
+      );
+    }
+    return decodeFirestoreFields(mapVal.fields ?? {});
   }
-  return undefined;
+  throw new FirestoreRestRepositoryError(
+    'INVALID_FIRESTORE_DATA',
+    'نوع فیلد بازیابی‌شده از پایگاه داده پشتیبانی نمی‌شود.',
+  );
 }
 
 export function decodeFirestoreFields(
   fields: Record<string, FirestoreRestValue>,
 ): Record<string, unknown> {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
+    throw new FirestoreRestRepositoryError(
+      'INVALID_FIRESTORE_DATA',
+      'ساختار فیلدهای سند پایگاه داده نامعتبر است.',
+    );
+  }
   const out: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(fields)) {
     out[key] = decodeFirestoreValue(val);
@@ -222,6 +310,8 @@ export interface FirestoreRestClientOptions {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   maxTxRetries?: number;
+  maxReadRetries?: number;
+  readBaseDelayMs?: number;
 }
 
 export interface FirestoreTransactionContext {
@@ -270,6 +360,19 @@ async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function computeBackoffWithJitterMs(
+  attempt: number,
+  baseMs: number,
+  maxMs = 2_000,
+  randomFn: () => number = Math.random,
+): number {
+  if (baseMs <= 0) return 0;
+  const safeAttempt = Math.max(0, Math.floor(attempt));
+  const exp = Math.min(maxMs, baseMs * Math.pow(2, safeAttempt));
+  const factor = 0.5 + Math.max(0, Math.min(1, randomFn())) * 0.5;
+  return Math.max(1, Math.round(exp * factor));
+}
+
 export function createFirestoreRestClient(
   options: FirestoreRestClientOptions = {},
 ): FirestoreRestClient {
@@ -278,6 +381,8 @@ export function createFirestoreRestClient(
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_FIRESTORE_REST_TIMEOUT_MS;
   const defaultMaxRetries = Math.max(1, options.maxTxRetries ?? DEFAULT_FIRESTORE_TX_MAX_RETRIES);
+  const maxReadRetries = Math.max(0, options.maxReadRetries ?? 2);
+  const readBaseDelayMs = Math.max(0, options.readBaseDelayMs ?? 15);
 
   const docsBaseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     projectId,
@@ -311,44 +416,63 @@ export function createFirestoreRestClient(
     const encodedPath = segments.map((s) => encodeURIComponent(s)).join('/');
     const txQuery = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
     const url = `${docsBaseUrl}/${encodedPath}${txQuery}`;
+    const totalAttempts = transaction ? 1 : 1 + maxReadRetries;
 
-    try {
-      const response = await timedFetch(url, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${cleanToken}`,
-          Accept: 'application/json',
-        },
-      });
+    for (let attempt = 0; attempt < totalAttempts; attempt += 1) {
+      try {
+        const response = await timedFetch(url, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${cleanToken}`,
+            Accept: 'application/json',
+          },
+        });
 
-      if (response.status === 401 || response.status === 403) {
-        return { status: 'PERMISSION_DENIED' };
-      }
-      if (response.status === 404) {
-        return { status: 'NOT_FOUND' };
-      }
-      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          return { status: 'PERMISSION_DENIED' };
+        }
+        if (response.status === 404) {
+          return { status: 'NOT_FOUND' };
+        }
+        if (response.status === 429 || response.status >= 500) {
+          if (attempt < totalAttempts - 1) {
+            await sleep(computeBackoffWithJitterMs(attempt, readBaseDelayMs));
+            continue;
+          }
+          return { status: 'UNAVAILABLE' };
+        }
+        if (!response.ok) {
+          return { status: 'UNAVAILABLE' };
+        }
+
+        const payload = (await response.json().catch(() => null)) as {
+          fields?: Record<string, FirestoreRestValue>;
+          updateTime?: string;
+        } | null;
+
+        // Fail closed on malformed/unexpected 200 payload instead of masking as NOT_FOUND
+        if (!payload || !payload.fields || typeof payload.fields !== 'object' || Array.isArray(payload.fields)) {
+          return { status: 'UNAVAILABLE' };
+        }
+
+        return {
+          status: 'FOUND',
+          data: decodeFirestoreFields(payload.fields),
+          updateTime: typeof payload.updateTime === 'string' ? payload.updateTime : undefined,
+        };
+      } catch (err) {
+        if (err instanceof FirestoreRestRepositoryError && err.code === 'INVALID_FIRESTORE_DATA') {
+          return { status: 'INVALID_DATA', message: err.message };
+        }
+        if (attempt < totalAttempts - 1) {
+          await sleep(computeBackoffWithJitterMs(attempt, readBaseDelayMs));
+          continue;
+        }
         return { status: 'UNAVAILABLE' };
       }
-
-      const payload = (await response.json().catch(() => null)) as {
-        fields?: Record<string, FirestoreRestValue>;
-        updateTime?: string;
-      } | null;
-
-      // Fail closed on malformed/unexpected 200 payload instead of masking as NOT_FOUND
-      if (!payload || !payload.fields || typeof payload.fields !== 'object' || Array.isArray(payload.fields)) {
-        return { status: 'UNAVAILABLE' };
-      }
-
-      return {
-        status: 'FOUND',
-        data: decodeFirestoreFields(payload.fields),
-        updateTime: typeof payload.updateTime === 'string' ? payload.updateTime : undefined,
-      };
-    } catch {
-      return { status: 'UNAVAILABLE' };
     }
+
+    return { status: 'UNAVAILABLE' };
   }
 
   async function beginTransaction(
@@ -505,7 +629,7 @@ export function createFirestoreRestClient(
       if (commit.status === 'CONFLICT') {
         await rollbackTransaction(rawToken, txId);
         if (attempt < maxRetries - 1) {
-          await sleep(baseDelayMs * (attempt + 1));
+          await sleep(computeBackoffWithJitterMs(attempt, baseDelayMs));
           continue;
         }
         return { status: 'CONFLICT' };
@@ -553,20 +677,20 @@ export function assertScopedDocumentOwnership(
   raw: Record<string, unknown>,
   firmCtx: ServerFirmScopeContext,
 ): void {
-  const docFirmId = typeof raw.firmId === 'string' ? raw.firmId.trim() : '';
-  const docFirmOwnerUid =
-    typeof raw.firmOwnerUid === 'string' ? raw.firmOwnerUid.trim() : '';
+  assertServerFirmScopeContext(firmCtx);
+  const docFirmId = typeof raw.firmId === 'string' ? raw.firmId : '';
+  const docFirmOwnerUid = typeof raw.firmOwnerUid === 'string' ? raw.firmOwnerUid : '';
 
-  if (docFirmId !== firmCtx.firmId) {
+  if (!isValidResourceId(docFirmId) || docFirmId !== firmCtx.firmId) {
     throw new FirestoreRestRepositoryError(
       'TENANT_ISOLATION_VIOLATION',
-      'شناسه موسسه سند با موسسه مجاز درخواست مطابقت ندارد.',
+      'شناسه موسسه سند معتبر نیست یا با موسسه مجاز درخواست مطابقت ندارد.',
     );
   }
-  if (docFirmOwnerUid && docFirmOwnerUid !== firmCtx.firmOwnerUid) {
+  if (!isValidResourceId(docFirmOwnerUid) || docFirmOwnerUid !== firmCtx.firmOwnerUid) {
     throw new FirestoreRestRepositoryError(
       'TENANT_ISOLATION_VIOLATION',
-      'شناسه مالک موسسه در سند با موسسه مجاز مطابقت ندارد.',
+      'شناسه مالک موسسه در سند وجود ندارد، معتبر نیست یا با موسسه مجاز مطابقت ندارد.',
     );
   }
 }
@@ -641,6 +765,10 @@ export function createFirestoreTenantRepository(
         );
       }
 
+      if (lookup.status === 'INVALID_DATA') {
+        throw new FirestoreRestRepositoryError('INVALID_FIRESTORE_DATA', lookup.message);
+      }
+
       assertScopedDocumentOwnership(lookup.data, firmCtx);
       const parsed = schema.safeParse(lookup.data);
       if (!parsed.success) {
@@ -663,20 +791,24 @@ export function createFirestoreTenantRepository(
 
       if (
         payload.firmId !== undefined &&
-        String(payload.firmId) !== firmCtx.firmId
+        (typeof payload.firmId !== 'string' ||
+          !isValidResourceId(payload.firmId) ||
+          payload.firmId !== firmCtx.firmId)
       ) {
         throw new FirestoreRestRepositoryError(
           'TENANT_ISOLATION_VIOLATION',
-          'شناسه موسسه در داده ارسالی با زمینه مجاز مطابقت ندارد.',
+          'شناسه موسسه در داده ارسالی معتبر نیست یا با زمینه مجاز مطابقت ندارد.',
         );
       }
       if (
         payload.firmOwnerUid !== undefined &&
-        String(payload.firmOwnerUid) !== firmCtx.firmOwnerUid
+        (typeof payload.firmOwnerUid !== 'string' ||
+          !isValidResourceId(payload.firmOwnerUid) ||
+          payload.firmOwnerUid !== firmCtx.firmOwnerUid)
       ) {
         throw new FirestoreRestRepositoryError(
           'TENANT_ISOLATION_VIOLATION',
-          'شناسه مالک موسسه در داده ارسالی با زمینه مجاز مطابقت ندارد.',
+          'شناسه مالک موسسه در داده ارسالی معتبر نیست یا با زمینه مجاز مطابقت ندارد.',
         );
       }
 
@@ -784,6 +916,14 @@ export function createFirestoreTenantRepository(
             'UNAVAILABLE',
             'پایگاه داده موقتاً در دسترس نیست.',
           );
+        }
+
+        if (lookup.status === 'INVALID_DATA') {
+          throw new FirestoreRestRepositoryError('INVALID_FIRESTORE_DATA', lookup.message);
+        }
+
+        if (lookup.status === 'INVALID_DATA') {
+          throw new FirestoreRestRepositoryError('INVALID_FIRESTORE_DATA', lookup.message);
         }
 
         assertScopedDocumentOwnership(lookup.data, firmCtx);

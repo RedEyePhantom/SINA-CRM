@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { FirestoreRestRepositoryError } from '../lib/firestoreRestClient.ts';
 import type { TracedRequest } from './traceId.ts';
 
 export class AppHttpError extends Error {
@@ -32,6 +33,17 @@ export function errorHandler(
 
   if (err instanceof AppHttpError) {
     res.status(err.statusCode).json({
+      error: {
+        code: err.code,
+        message: err.message,
+        traceId,
+      },
+    });
+    return;
+  }
+
+  if (err instanceof FirestoreRestRepositoryError) {
+    res.status(err.httpStatus).json({
       error: {
         code: err.code,
         message: err.message,

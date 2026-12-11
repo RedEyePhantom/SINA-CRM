@@ -311,4 +311,88 @@ describe('Client FirmRepository Integrity, Tenant Isolation & MVCC Transactions'
       repo.runFirmTransaction(FIRM_A, async (tx) => tx.getScoped(['counters', 'inv_seq'])),
     ).rejects.toMatchObject({ code: 'DATABASE_UNAVAILABLE' });
   });
+
+  it('A1: rejects missing, empty, malformed, and mismatched firmId/firmOwnerUid across read, update, delete, create, and transactions', async () => {
+    const adapter = new SimulatedFirestoreAdapter();
+    const repo = createFirmRepository(adapter, { throwRawDomainErrors: true });
+
+    const invalidDocs: Array<{ id: string; data: Record<string, unknown> }> = [
+      { id: 'missing_firm_id', data: { noteId: 'x', firmOwnerUid: 'owner_a', title: 'تست', amount: 1 } },
+      { id: 'missing_owner_uid', data: { noteId: 'x', firmId: 'firm_a', title: 'تست', amount: 1 } },
+      { id: 'empty_owner_uid', data: { noteId: 'x', firmId: 'firm_a', firmOwnerUid: '   ', title: 'تست', amount: 1 } },
+      { id: 'malformed_owner_uid', data: { noteId: 'x', firmId: 'firm_a', firmOwnerUid: '../evil', title: 'تست', amount: 1 } },
+      { id: 'non_string_owner_uid', data: { noteId: 'x', firmId: 'firm_a', firmOwnerUid: 12345, title: 'تست', amount: 1 } },
+      { id: 'mismatched_firm_id', data: { noteId: 'x', firmId: 'firm_b', firmOwnerUid: 'owner_a', title: 'تست', amount: 1 } },
+      { id: 'mismatched_owner_uid', data: { noteId: 'x', firmId: 'firm_a', firmOwnerUid: 'owner_b', title: 'تست', amount: 1 } },
+    ];
+
+    for (const item of invalidDocs) {
+      adapter.seedDoc(['firms', 'firm_a', 'notes', item.id], item.data);
+
+      await expect(repo.getFirmDoc(FIRM_A, ['notes', item.id]), `get ${item.id}`).rejects.toMatchObject({
+        code: 'TENANT_ISOLATION_VIOLATION',
+      });
+      await expect(
+        repo.updateFirmDoc(
+          FIRM_A,
+          ['notes', item.id],
+          { title: 'ویرایش' },
+          { allowedKeys: new Set(['title']) },
+        ),
+        `update ${item.id}`,
+      ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+      await expect(repo.deleteFirmDoc(FIRM_A, ['notes', item.id]), `delete ${item.id}`).rejects.toMatchObject({
+        code: 'TENANT_ISOLATION_VIOLATION',
+      });
+      await expect(
+        repo.runFirmTransaction(FIRM_A, async (tx) => tx.getScoped(['notes', item.id])),
+        `tx.get ${item.id}`,
+      ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+    }
+
+    // createFirmDoc & tx.setScoped reject malformed/mismatched client ownership and stamp authoritative ownership
+    await expect(
+      repo.createFirmDoc(FIRM_A, ['notes', 'bad_create_owner'], {
+        noteId: 'bad_create_owner',
+        firmId: 'firm_a',
+        firmOwnerUid: '../evil',
+        title: 'تست مالکیت',
+        amount: 100,
+      }),
+    ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+
+    await expect(
+      repo.runFirmTransaction(FIRM_A, async (tx) => {
+        tx.setScoped(['notes', 'tx_bad_owner'], {
+          noteId: 'tx_bad_owner',
+          firmId: 'firm_a',
+          firmOwnerUid: 'owner_b',
+          title: 'تزریق مالکیت',
+          amount: 100,
+        });
+      }),
+    ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+
+    // Omitted ownership on create/tx.setScoped is stamped authoritatively from firmCtx
+    await repo.createFirmDoc(FIRM_A, ['notes', 'stamped_create'], {
+      noteId: 'stamped_create',
+      title: 'مهر مالکیت خودکار',
+      amount: 500,
+    });
+    const createdRaw = adapter.readRaw<Record<string, unknown>>(['firms', 'firm_a', 'notes', 'stamped_create']);
+    expect(createdRaw?.firmId).toBe('firm_a');
+    expect(createdRaw?.firmOwnerUid).toBe('owner_a');
+
+    await repo.runFirmTransaction(FIRM_A, async (tx) => {
+      tx.setScoped(['notes', 'stamped_tx'], {
+        noteId: 'stamped_tx',
+        title: 'مهر تراکنش خودکار',
+        amount: 600,
+      });
+    });
+    const txRaw = adapter.readRaw<Record<string, unknown>>(['firms', 'firm_a', 'notes', 'stamped_tx']);
+    expect(txRaw?.firmId).toBe('firm_a');
+    expect(txRaw?.firmOwnerUid).toBe('owner_a');
+  });
 });
+

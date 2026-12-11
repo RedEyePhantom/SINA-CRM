@@ -23,7 +23,8 @@ export type StoreLookupResult<T> =
   | { status: 'FOUND'; data: T }
   | { status: 'NOT_FOUND' }
   | { status: 'PERMISSION_DENIED' }
-  | { status: 'UNAVAILABLE' };
+  | { status: 'UNAVAILABLE' }
+  | { status: 'INVALID_DATA'; message?: string };
 
 export interface TrustedUserRecord {
   uid: string;
@@ -195,6 +196,10 @@ function asNonEmptyString(val: unknown): string | undefined {
   return typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined;
 }
 
+function asValidResourceId(val: unknown): string | undefined {
+  return typeof val === 'string' && isValidResourceId(val) ? val : undefined;
+}
+
 function asSafeInt(val: unknown): number | undefined {
   return typeof val === 'number' && Number.isSafeInteger(val) ? val : undefined;
 }
@@ -205,6 +210,10 @@ export interface FirestoreRestStoreOptions {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }
+
+type DocumentMapOutcome<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: 'PERMISSION_DENIED' | 'INVALID_DATA'; message?: string };
 
 export function createFirestoreRestAuthorizationStore(
   options: FirestoreRestStoreOptions = {},
@@ -219,55 +228,66 @@ export function createFirestoreRestAuthorizationStore(
   async function fetchDocument<T>(
     rawToken: string,
     segments: readonly string[],
-    mapper: (raw: Record<string, unknown>) => T | null,
+    mapper: (raw: Record<string, unknown>) => DocumentMapOutcome<T>,
   ): Promise<StoreLookupResult<T>> {
     const lookup = await restClient.readRawDocument(rawToken, segments);
+    if (lookup.status === 'INVALID_DATA') {
+      return { status: 'INVALID_DATA', message: lookup.message };
+    }
     if (lookup.status !== 'FOUND') {
       return lookup;
     }
     const mapped = mapper(lookup.data);
-    if (!mapped) {
-      return { status: 'PERMISSION_DENIED' };
+    if (!mapped.ok) {
+      return mapped.status === 'INVALID_DATA'
+        ? { status: 'INVALID_DATA', message: mapped.message }
+        : { status: 'PERMISSION_DENIED' };
     }
-    return { status: 'FOUND', data: mapped };
+    return { status: 'FOUND', data: mapped.data };
   }
 
   return {
     getUser(rawToken, uid) {
       return fetchDocument(rawToken, ['users', uid], (d) => {
-        const docUid = asNonEmptyString(d.uid);
+        const docUid = asValidResourceId(d.uid);
         const status = asNonEmptyString(d.accountStatus);
-        if (!docUid || !status) return null;
-        return { uid: docUid, accountStatus: status };
+        if (!docUid || docUid !== uid || !status) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
+        }
+        return { ok: true, data: { uid: docUid, accountStatus: status } };
       });
     },
 
     getSystemAdmin(rawToken, uid) {
       return fetchDocument(rawToken, ['systemAdmins', uid], (d) => {
-        const docUid = asNonEmptyString(d.uid);
+        const docUid = asValidResourceId(d.uid);
         const role = d.role === 'PLATFORM_SUPER_ADMIN' ? d.role : null;
         const active = typeof d.active === 'boolean' ? d.active : null;
-        if (!docUid || !role || active === null) return null;
-        return { uid: docUid, role, active };
+        if (!docUid || docUid !== uid || !role || active === null) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
+        }
+        return { ok: true, data: { uid: docUid, role, active } };
       });
     },
 
     getFirm(rawToken, firmId) {
       return fetchDocument(rawToken, ['firms', firmId], (d) => {
-        const id = asNonEmptyString(d.firmId);
-        const ownerUid = asNonEmptyString(d.ownerUid);
+        const id = asValidResourceId(d.firmId);
+        const ownerUid = asValidResourceId(d.ownerUid);
         const status = d.status === 'ACTIVE' || d.status === 'SUSPENDED' ? d.status : null;
         const currencyUnit = d.currencyUnit === 'IRR' || d.currencyUnit === 'IRT' ? d.currencyUnit : null;
-        if (!id || !ownerUid || !status || !currencyUnit) return null;
-        return { firmId: id, ownerUid, status, currencyUnit };
+        if (!id || id !== firmId || !ownerUid || !status || !currencyUnit) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
+        }
+        return { ok: true, data: { firmId: id, ownerUid, status, currencyUnit } };
       });
     },
 
     getFirmMembership(rawToken, firmId, uid) {
       return fetchDocument(rawToken, ['firms', firmId, 'memberships', uid], (d) => {
-        const docUid = asNonEmptyString(d.uid);
-        const docFirmId = asNonEmptyString(d.firmId);
-        const firmOwnerUid = asNonEmptyString(d.firmOwnerUid);
+        const docUid = asValidResourceId(d.uid);
+        const docFirmId = asValidResourceId(d.firmId);
+        const firmOwnerUid = asValidResourceId(d.firmOwnerUid);
         const roles = normalizeSystemRoles(d.roles);
         const status =
           d.status === 'ACTIVE' ||
@@ -276,17 +296,25 @@ export function createFirestoreRestAuthorizationStore(
           d.status === 'INVITED'
             ? d.status
             : null;
-        if (!docUid || !docFirmId || !firmOwnerUid || roles.length === 0 || !status) {
-          return null;
+        if (
+          !docUid ||
+          docUid !== uid ||
+          !docFirmId ||
+          docFirmId !== firmId ||
+          !firmOwnerUid ||
+          roles.length === 0 ||
+          !status
+        ) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
         }
-        return { uid: docUid, firmId: docFirmId, firmOwnerUid, roles, status };
+        return { ok: true, data: { uid: docUid, firmId: docFirmId, firmOwnerUid, roles, status } };
       });
     },
 
     getUserFirmLink(rawToken, uid, firmId) {
       return fetchDocument(rawToken, ['users', uid, 'memberships', firmId], (d) => {
-        const docUid = asNonEmptyString(d.uid);
-        const docFirmId = asNonEmptyString(d.firmId);
+        const docUid = asValidResourceId(d.uid);
+        const docFirmId = asValidResourceId(d.firmId);
         const roles = normalizeSystemRoles(d.roles);
         const status =
           d.status === 'ACTIVE' ||
@@ -295,175 +323,226 @@ export function createFirestoreRestAuthorizationStore(
           d.status === 'INVITED'
             ? d.status
             : null;
-        if (!docUid || !docFirmId || roles.length === 0 || !status) {
-          return null;
+        if (!docUid || docUid !== uid || !docFirmId || docFirmId !== firmId || roles.length === 0 || !status) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
         }
-        return { uid: docUid, firmId: docFirmId, roles, status };
+        return { ok: true, data: { uid: docUid, firmId: docFirmId, roles, status } };
       });
     },
 
     getAiPolicy(rawToken, firmId) {
       return fetchDocument(rawToken, ['firms', firmId, 'aiPolicies', 'default'], (d) => {
-        const docFirmId = asNonEmptyString(d.firmId);
-        const firmOwnerUid = asNonEmptyString(d.firmOwnerUid);
+        const docFirmId = asValidResourceId(d.firmId);
+        const firmOwnerUid = asValidResourceId(d.firmOwnerUid);
         if (
           !docFirmId ||
+          docFirmId !== firmId ||
           !firmOwnerUid ||
           typeof d.aiEnabled !== 'boolean' ||
           typeof d.allowPrivateFirmContext !== 'boolean' ||
           typeof d.allowOfficialLegalSources !== 'boolean' ||
           typeof d.allowInternetSources !== 'boolean'
         ) {
-          return null;
+          return { ok: false, status: 'PERMISSION_DENIED' };
         }
         return {
-          policyId: 'default',
-          firmId: docFirmId,
-          firmOwnerUid,
-          aiEnabled: d.aiEnabled,
-          allowPrivateFirmContext: d.allowPrivateFirmContext,
-          allowOfficialLegalSources: d.allowOfficialLegalSources,
-          allowInternetSources: d.allowInternetSources,
+          ok: true,
+          data: {
+            policyId: 'default',
+            firmId: docFirmId,
+            firmOwnerUid,
+            aiEnabled: d.aiEnabled,
+            allowPrivateFirmContext: d.allowPrivateFirmContext,
+            allowOfficialLegalSources: d.allowOfficialLegalSources,
+            allowInternetSources: d.allowInternetSources,
+          },
         };
       });
     },
 
     getMatter(rawToken, firmId, matterId) {
       return fetchDocument(rawToken, ['firms', firmId, 'matters', matterId], (d) => {
-        const docId = asNonEmptyString(d.matterId);
-        const docFirmId = asNonEmptyString(d.firmId);
-        const firmOwnerUid = asNonEmptyString(d.firmOwnerUid);
-        if (!docId || !docFirmId || !firmOwnerUid) return null;
+        const docId = asValidResourceId(d.matterId);
+        const docFirmId = asValidResourceId(d.firmId);
+        const firmOwnerUid = asValidResourceId(d.firmOwnerUid);
+        if (!docId || docId !== matterId || !docFirmId || docFirmId !== firmId || !firmOwnerUid) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
+        }
         return {
-          matterId: docId,
-          firmId: docFirmId,
-          firmOwnerUid,
-          status: asNonEmptyString(d.status),
-          clientPortalVisible: typeof d.clientPortalVisible === 'boolean' ? d.clientPortalVisible : undefined,
-          linkedClientPortalUid: asNonEmptyString(d.linkedClientPortalUid),
+          ok: true,
+          data: {
+            matterId: docId,
+            firmId: docFirmId,
+            firmOwnerUid,
+            status: asNonEmptyString(d.status),
+            clientPortalVisible: typeof d.clientPortalVisible === 'boolean' ? d.clientPortalVisible : undefined,
+            linkedClientPortalUid: asValidResourceId(d.linkedClientPortalUid),
+          },
         };
       });
     },
 
     getDocument(rawToken, firmId, docId) {
       return fetchDocument(rawToken, ['firms', firmId, 'documents', docId], (d) => {
-        const id = asNonEmptyString(d.docId);
-        const docFirmId = asNonEmptyString(d.firmId);
-        const firmOwnerUid = asNonEmptyString(d.firmOwnerUid);
-        if (!id || !docFirmId || !firmOwnerUid) return null;
+        const id = asValidResourceId(d.docId);
+        const docFirmId = asValidResourceId(d.firmId);
+        const firmOwnerUid = asValidResourceId(d.firmOwnerUid);
+        if (!id || id !== docId || !docFirmId || docFirmId !== firmId || !firmOwnerUid) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
+        }
         return {
-          docId: id,
-          firmId: docFirmId,
-          firmOwnerUid,
-          matterId: asNonEmptyString(d.matterId),
-          clientVisible: typeof d.clientVisible === 'boolean' ? d.clientVisible : undefined,
-          linkedClientPortalUid: asNonEmptyString(d.linkedClientPortalUid),
+          ok: true,
+          data: {
+            docId: id,
+            firmId: docFirmId,
+            firmOwnerUid,
+            matterId: asValidResourceId(d.matterId),
+            clientVisible: typeof d.clientVisible === 'boolean' ? d.clientVisible : undefined,
+            linkedClientPortalUid: asValidResourceId(d.linkedClientPortalUid),
+          },
         };
       });
     },
 
     getKnowledgeSource(rawToken, firmId, sourceId) {
       return fetchDocument(rawToken, ['firms', firmId, 'knowledgeSources', sourceId], (d) => {
-        const id = asNonEmptyString(d.sourceId);
-        const docFirmId = asNonEmptyString(d.firmId);
-        const firmOwnerUid = asNonEmptyString(d.firmOwnerUid);
-        if (!id || !docFirmId || !firmOwnerUid) return null;
+        const id = asValidResourceId(d.sourceId);
+        const docFirmId = asValidResourceId(d.firmId);
+        const firmOwnerUid = asValidResourceId(d.firmOwnerUid);
+        if (!id || id !== sourceId || !docFirmId || docFirmId !== firmId || !firmOwnerUid) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
+        }
         return {
-          sourceId: id,
-          firmId: docFirmId,
-          firmOwnerUid,
-          matterId: asNonEmptyString(d.matterId),
-          isActive: typeof d.isActive === 'boolean' ? d.isActive : undefined,
+          ok: true,
+          data: {
+            sourceId: id,
+            firmId: docFirmId,
+            firmOwnerUid,
+            matterId: asValidResourceId(d.matterId),
+            isActive: typeof d.isActive === 'boolean' ? d.isActive : undefined,
+          },
         };
       });
     },
 
     getAiDraft(rawToken, firmId, draftId) {
       return fetchDocument(rawToken, ['firms', firmId, 'aiDrafts', draftId], (d) => {
-        const id = asNonEmptyString(d.draftId);
-        const docFirmId = asNonEmptyString(d.firmId);
-        const firmOwnerUid = asNonEmptyString(d.firmOwnerUid);
+        const id = asValidResourceId(d.draftId);
+        const docFirmId = asValidResourceId(d.firmId);
+        const firmOwnerUid = asValidResourceId(d.firmOwnerUid);
         const status = asNonEmptyString(d.status);
-        if (!id || !docFirmId || !firmOwnerUid || !status) return null;
+        if (!id || id !== draftId || !docFirmId || docFirmId !== firmId || !firmOwnerUid || !status) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
+        }
         return {
-          draftId: id,
-          firmId: docFirmId,
-          firmOwnerUid,
-          status,
-          matterId: asNonEmptyString(d.matterId),
+          ok: true,
+          data: {
+            draftId: id,
+            firmId: docFirmId,
+            firmOwnerUid,
+            status,
+            matterId: asValidResourceId(d.matterId),
+          },
         };
       });
     },
 
     getInvoice(rawToken, firmId, invoiceId) {
       return fetchDocument(rawToken, ['firms', firmId, 'invoices', invoiceId], (d) => {
-        const id = asNonEmptyString(d.invoiceId);
-        const docFirmId = asNonEmptyString(d.firmId);
-        const firmOwnerUid = asNonEmptyString(d.firmOwnerUid);
+        const id = asValidResourceId(d.invoiceId);
+        const docFirmId = asValidResourceId(d.firmId);
+        const firmOwnerUid = asValidResourceId(d.firmOwnerUid);
         const status = asNonEmptyString(d.status);
         const currencyUnit = d.currencyUnit === 'IRR' || d.currencyUnit === 'IRT' ? d.currencyUnit : null;
+        if (!id || id !== invoiceId || !docFirmId || docFirmId !== firmId || !firmOwnerUid || !status || !currencyUnit) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
+        }
         const totalAmount = asSafeInt(d.totalAmount);
         const paidAmount = asSafeInt(d.paidAmount);
-        const refundedAmount = asSafeInt(d.refundedAmount) ?? 0;
+        const refundedAmount = asSafeInt(d.refundedAmount);
         if (
-          !id ||
-          !docFirmId ||
-          !firmOwnerUid ||
-          !status ||
-          !currencyUnit ||
           totalAmount === undefined ||
-          paidAmount === undefined
+          paidAmount === undefined ||
+          refundedAmount === undefined ||
+          totalAmount < 1 ||
+          paidAmount < 0 ||
+          paidAmount > totalAmount ||
+          refundedAmount < 0 ||
+          refundedAmount > paidAmount
         ) {
-          return null;
+          return {
+            ok: false,
+            status: 'INVALID_DATA',
+            message: 'مقادیر عددی مالی صورتحساب در پایگاه داده ناقص یا نامعتبر است.',
+          };
         }
         return {
-          invoiceId: id,
-          firmId: docFirmId,
-          firmOwnerUid,
-          status,
-          currencyUnit,
-          totalAmount,
-          paidAmount,
-          refundedAmount,
-          clientVisible: Boolean(d.clientVisible),
-          linkedClientPortalUid: asNonEmptyString(d.linkedClientPortalUid),
+          ok: true,
+          data: {
+            invoiceId: id,
+            firmId: docFirmId,
+            firmOwnerUid,
+            status,
+            currencyUnit,
+            totalAmount,
+            paidAmount,
+            refundedAmount,
+            clientVisible: Boolean(d.clientVisible),
+            linkedClientPortalUid: asValidResourceId(d.linkedClientPortalUid),
+          },
         };
       });
     },
 
     getInstallment(rawToken, firmId, installmentId) {
       return fetchDocument(rawToken, ['firms', firmId, 'installments', installmentId], (d) => {
-        const id = asNonEmptyString(d.installmentId);
-        const invoiceId = asNonEmptyString(d.invoiceId);
-        const docFirmId = asNonEmptyString(d.firmId);
-        const firmOwnerUid = asNonEmptyString(d.firmOwnerUid);
+        const id = asValidResourceId(d.installmentId);
+        const invoiceId = asValidResourceId(d.invoiceId);
+        const docFirmId = asValidResourceId(d.firmId);
+        const firmOwnerUid = asValidResourceId(d.firmOwnerUid);
         const status = asNonEmptyString(d.status);
         const currencyUnit = d.currencyUnit === 'IRR' || d.currencyUnit === 'IRT' ? d.currencyUnit : null;
+        if (
+          !id ||
+          id !== installmentId ||
+          !invoiceId ||
+          !docFirmId ||
+          docFirmId !== firmId ||
+          !firmOwnerUid ||
+          !status ||
+          !currencyUnit
+        ) {
+          return { ok: false, status: 'PERMISSION_DENIED' };
+        }
         const amount = asSafeInt(d.amount);
         const paidAmount = asSafeInt(d.paidAmount);
         if (
-          !id ||
-          !invoiceId ||
-          !docFirmId ||
-          !firmOwnerUid ||
-          !status ||
-          !currencyUnit ||
           amount === undefined ||
-          paidAmount === undefined
+          paidAmount === undefined ||
+          amount < 1 ||
+          paidAmount < 0 ||
+          paidAmount > amount
         ) {
-          return null;
+          return {
+            ok: false,
+            status: 'INVALID_DATA',
+            message: 'مقادیر عددی قسط در پایگاه داده ناقص یا نامعتبر است.',
+          };
         }
         return {
-          installmentId: id,
-          invoiceId,
-          firmId: docFirmId,
-          firmOwnerUid,
-          status,
-          currencyUnit,
-          amount,
-          paidAmount,
-          clientVisible: Boolean(d.clientVisible),
-          linkedClientPortalUid: asNonEmptyString(d.linkedClientPortalUid),
+          ok: true,
+          data: {
+            installmentId: id,
+            invoiceId,
+            firmId: docFirmId,
+            firmOwnerUid,
+            status,
+            currencyUnit,
+            amount,
+            paidAmount,
+            clientVisible: Boolean(d.clientVisible),
+            linkedClientPortalUid: asValidResourceId(d.linkedClientPortalUid),
+          },
         };
       });
     },
@@ -493,6 +572,7 @@ export async function authorizeSystemAdminOperation(params: {
   store: TrustedAuthorizationStore;
   authUser: DecodedIdToken | undefined;
   rawToken: string | undefined;
+  preloadedUser?: TrustedUserRecord;
 }): Promise<AuthorizedSystemAdminContext> {
   const uid = params.authUser?.uid?.trim();
   const rawToken = params.rawToken?.trim();
@@ -504,7 +584,25 @@ export async function authorizeSystemAdminOperation(params: {
     );
   }
 
-  const userRes = await params.store.getUser(rawToken, uid);
+  const [userRes, adminRes] = await Promise.all([
+    params.preloadedUser
+      ? Promise.resolve<StoreLookupResult<TrustedUserRecord>>({
+          status: 'FOUND',
+          data: params.preloadedUser,
+        })
+      : params.store.getUser(rawToken, uid),
+    // Authoritative check: never trust custom token claims alone for system-admin privileges.
+    // Always verify an active /systemAdmins/{uid} Firestore record with matching UID and role.
+    params.store.getSystemAdmin(rawToken, uid),
+  ]);
+
+  if (userRes.status === 'INVALID_DATA') {
+    throw new AppHttpError(
+      422,
+      'INVALID_DATABASE_RECORD',
+      userRes.message ?? 'اطلاعات حساب کاربری در پایگاه داده معتبر نیست.',
+    );
+  }
   if (userRes.status === 'UNAVAILABLE') {
     throw new AppHttpError(
       503,
@@ -534,9 +632,13 @@ export async function authorizeSystemAdminOperation(params: {
     );
   }
 
-  // Authoritative check: never trust custom token claims alone for system-admin privileges.
-  // Always verify an active /systemAdmins/{uid} Firestore record with matching UID and role.
-  const adminRes = await params.store.getSystemAdmin(rawToken, uid);
+  if (adminRes.status === 'INVALID_DATA') {
+    throw new AppHttpError(
+      422,
+      'INVALID_DATABASE_RECORD',
+      adminRes.message ?? 'رکورد مدیر ارشد سامانه در پایگاه داده نامعتبر است.',
+    );
+  }
   if (adminRes.status === 'UNAVAILABLE') {
     throw new AppHttpError(
       503,
@@ -570,6 +672,7 @@ export interface AuthorizeFirmOperationParams {
   store: TrustedAuthorizationStore;
   authUser: DecodedIdToken | undefined;
   rawToken: string | undefined;
+  preloadedUser?: TrustedUserRecord;
   firmId: string;
   requiredAnyPermissions: readonly PermissionCode[];
   requireStaff?: boolean;
@@ -619,7 +722,24 @@ export async function authorizeFirmOperation(
     throw new AppHttpError(400, 'INVALID_FIRM_ID', 'شناسه موسسه حقوقی معتبر نیست.');
   }
 
-  const userRes = await params.store.getUser(rawToken, uid);
+  const [userRes, membershipRes, firmRes] = await Promise.all([
+    params.preloadedUser
+      ? Promise.resolve<StoreLookupResult<TrustedUserRecord>>({
+          status: 'FOUND',
+          data: params.preloadedUser,
+        })
+      : params.store.getUser(rawToken, uid),
+    params.store.getFirmMembership(rawToken, params.firmId, uid),
+    params.store.getFirm(rawToken, params.firmId),
+  ]);
+
+  if (userRes.status === 'INVALID_DATA') {
+    throw new AppHttpError(
+      422,
+      'INVALID_DATABASE_RECORD',
+      userRes.message ?? 'اطلاعات حساب کاربری در پایگاه داده نامعتبر است.',
+    );
+  }
   if (userRes.status === 'UNAVAILABLE') {
     throw new AppHttpError(
       503,
@@ -649,7 +769,13 @@ export async function authorizeFirmOperation(
     );
   }
 
-  const membershipRes = await params.store.getFirmMembership(rawToken, params.firmId, uid);
+  if (membershipRes.status === 'INVALID_DATA') {
+    throw new AppHttpError(
+      422,
+      'INVALID_DATABASE_RECORD',
+      membershipRes.message ?? 'اطلاعات عضویت موسسه در پایگاه داده نامعتبر است.',
+    );
+  }
   if (membershipRes.status === 'UNAVAILABLE') {
     throw new AppHttpError(
       503,
@@ -690,7 +816,13 @@ export async function authorizeFirmOperation(
     );
   }
 
-  const firmRes = await params.store.getFirm(rawToken, params.firmId);
+  if (firmRes.status === 'INVALID_DATA') {
+    throw new AppHttpError(
+      422,
+      'INVALID_DATABASE_RECORD',
+      firmRes.message ?? 'اطلاعات موسسه حقوقی در پایگاه داده نامعتبر است.',
+    );
+  }
   if (firmRes.status === 'UNAVAILABLE') {
     throw new AppHttpError(
       503,
@@ -763,6 +895,13 @@ function unwrapFirmResource<T extends { firmId: string; firmOwnerUid: string }>(
   firm: TrustedFirmRecord,
   notFoundMessage: string,
 ): T {
+  if (result.status === 'INVALID_DATA') {
+    throw new AppHttpError(
+      422,
+      'INVALID_DATABASE_RECORD',
+      result.message ?? 'اطلاعات رکورد پایگاه داده ناقص یا مخدوش است.',
+    );
+  }
   if (result.status === 'UNAVAILABLE') {
     throw new AppHttpError(
       503,
@@ -796,6 +935,13 @@ export async function verifyAiFirmPolicyAndSources(
   enabledSources: readonly AiSourceCategory[],
 ): Promise<void> {
   const policyRes = await store.getAiPolicy(authCtx.rawToken, authCtx.firm.firmId);
+  if (policyRes.status === 'INVALID_DATA') {
+    throw new AppHttpError(
+      422,
+      'INVALID_DATABASE_RECORD',
+      policyRes.message ?? 'سیاست هوش مصنوعی موسسه در پایگاه داده نامعتبر است.',
+    );
+  }
   if (policyRes.status === 'UNAVAILABLE') {
     throw new AppHttpError(
       503,
@@ -925,8 +1071,17 @@ export async function verifyFirmPaymentAuthorization(
   if (!isValidResourceId(params.invoiceId)) {
     throw new AppHttpError(400, 'INVALID_RESOURCE_ID', 'شناسه صورتحساب معتبر نیست.');
   }
+  if (params.installmentId !== undefined && !isValidResourceId(params.installmentId)) {
+    throw new AppHttpError(400, 'INVALID_RESOURCE_ID', 'شناسه قسط معتبر نیست.');
+  }
 
-  const invRes = await store.getInvoice(authCtx.rawToken, authCtx.firm.firmId, params.invoiceId);
+  const [invRes, instRes] = await Promise.all([
+    store.getInvoice(authCtx.rawToken, authCtx.firm.firmId, params.invoiceId),
+    params.installmentId
+      ? store.getInstallment(authCtx.rawToken, authCtx.firm.firmId, params.installmentId)
+      : Promise.resolve(null),
+  ]);
+
   const invoice = unwrapFirmResource(
     invRes,
     authCtx.firm,
@@ -960,7 +1115,24 @@ export async function verifyFirmPaymentAuthorization(
     );
   }
 
-  const remainingInvoiceBalance = Math.max(0, invoice.totalAmount - invoice.paidAmount);
+  if (
+    !Number.isSafeInteger(invoice.totalAmount) ||
+    !Number.isSafeInteger(invoice.paidAmount) ||
+    !Number.isSafeInteger(invoice.refundedAmount) ||
+    invoice.totalAmount < 1 ||
+    invoice.paidAmount < 0 ||
+    invoice.paidAmount > invoice.totalAmount ||
+    invoice.refundedAmount < 0 ||
+    invoice.refundedAmount > invoice.paidAmount
+  ) {
+    throw new AppHttpError(
+      422,
+      'INVALID_DATABASE_RECORD',
+      'مقادیر مالی صورتحساب در پایگاه داده معتبر نیست.',
+    );
+  }
+
+  const remainingInvoiceBalance = invoice.totalAmount - invoice.paidAmount;
   if (!Number.isSafeInteger(params.amount) || params.amount < 1 || params.amount > remainingInvoiceBalance) {
     throw new AppHttpError(
       400,
@@ -969,19 +1141,10 @@ export async function verifyFirmPaymentAuthorization(
     );
   }
 
-  if (!params.installmentId) {
+  if (!params.installmentId || !instRes) {
     return { invoice };
   }
 
-  if (!isValidResourceId(params.installmentId)) {
-    throw new AppHttpError(400, 'INVALID_RESOURCE_ID', 'شناسه قسط معتبر نیست.');
-  }
-
-  const instRes = await store.getInstallment(
-    authCtx.rawToken,
-    authCtx.firm.firmId,
-    params.installmentId,
-  );
   const installment = unwrapFirmResource(
     instRes,
     authCtx.firm,
@@ -1022,7 +1185,21 @@ export async function verifyFirmPaymentAuthorization(
     );
   }
 
-  const remainingInstallmentBalance = Math.max(0, installment.amount - installment.paidAmount);
+  if (
+    !Number.isSafeInteger(installment.amount) ||
+    !Number.isSafeInteger(installment.paidAmount) ||
+    installment.amount < 1 ||
+    installment.paidAmount < 0 ||
+    installment.paidAmount > installment.amount
+  ) {
+    throw new AppHttpError(
+      422,
+      'INVALID_DATABASE_RECORD',
+      'مقادیر مالی قسط در پایگاه داده معتبر نیست.',
+    );
+  }
+
+  const remainingInstallmentBalance = installment.amount - installment.paidAmount;
   if (params.amount > remainingInstallmentBalance) {
     throw new AppHttpError(
       400,

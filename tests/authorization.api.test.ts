@@ -664,4 +664,71 @@ describe('Backend Authorization & Tenant Isolation (Execution Block 01)', () => 
     expect(await restStore.getFirm('id_tok_1', '../evil')).toEqual({ status: 'PERMISSION_DENIED' });
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
+
+  it('A3: fails closed with INVALID_DATA and 422 INVALID_DATABASE_RECORD when invoice or installment numeric fields are missing or corrupt', async () => {
+    const { app, store } = setupMultiTenantHarness();
+
+    // REST store rejects missing refundedAmount (no silent ?? 0 coercion) and non-integer paidAmount
+    const restPayloads = new Map<string, Record<string, unknown>>([
+      [
+        'firms/firm_a/invoices/inv_missing_refund',
+        {
+          invoiceId: { stringValue: 'inv_missing_refund' },
+          firmId: { stringValue: 'firm_a' },
+          firmOwnerUid: { stringValue: 'uid_owner_a' },
+          status: { stringValue: 'ISSUED' },
+          currencyUnit: { stringValue: 'IRT' },
+          totalAmount: { integerValue: '5000000' },
+          paidAmount: { integerValue: '0' },
+          clientVisible: { booleanValue: true },
+          linkedClientPortalUid: { stringValue: 'uid_client_a1' },
+        },
+      ],
+      [
+        'firms/firm_a/installments/inst_bad_paid',
+        {
+          installmentId: { stringValue: 'inst_bad_paid' },
+          invoiceId: { stringValue: 'inv_a1' },
+          firmId: { stringValue: 'firm_a' },
+          firmOwnerUid: { stringValue: 'uid_owner_a' },
+          status: { stringValue: 'PENDING' },
+          currencyUnit: { stringValue: 'IRT' },
+          amount: { integerValue: '2500000' },
+          paidAmount: { doubleValue: 100.5 },
+          clientVisible: { booleanValue: true },
+          linkedClientPortalUid: { stringValue: 'uid_client_a1' },
+        },
+      ],
+    ]);
+
+    const restStore = createFirestoreRestAuthorizationStore({
+      projectId: 'proj-test',
+      databaseId: 'db-test',
+      fetchImpl: async (url) => {
+        const u = String(url);
+        const marker = '/documents/';
+        const relPath = decodeURIComponent(u.slice(u.indexOf(marker) + marker.length).split('?')[0]);
+        const fields = restPayloads.get(relPath);
+        if (!fields) return new Response('{}', { status: 404 });
+        return new Response(JSON.stringify({ fields }), { status: 200 });
+      },
+    });
+
+    expect((await restStore.getInvoice('tok', 'firm_a', 'inv_missing_refund')).status).toBe('INVALID_DATA');
+    expect((await restStore.getInstallment('tok', 'firm_a', 'inst_bad_paid')).status).toBe('INVALID_DATA');
+
+    // Out-of-bounds paidAmount (> totalAmount) on stored invoice fails closed with 422 INVALID_DATABASE_RECORD
+    const validInv = store.invoices.get('firm_a:inv_a1')!;
+    store.invoices.set('firm_a:inv_a1', {
+      ...validInv,
+      paidAmount: 9_000_000, // exceeds totalAmount 5,000,000
+    });
+    const corruptCheckout = await request(app)
+      .post('/api/v1/payments/sandbox/checkout')
+      .set('Authorization', 'Bearer tok_client_a1')
+      .send(VALID_BODIES.checkout('firm_a', 'inv_a1'));
+    expect(corruptCheckout.status).toBe(422);
+    expect(corruptCheckout.body.error.code).toBe('INVALID_DATABASE_RECORD');
+  });
 });
+

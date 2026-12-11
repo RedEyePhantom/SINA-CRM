@@ -168,20 +168,21 @@ export function assertDocBelongsToFirm(
   firmCtx: FirmScopeContext,
   path: string,
 ): void {
+  assertFirmScopeContext(firmCtx);
   const rec = raw as Record<string, unknown>;
-  const docFirmId = typeof rec.firmId === 'string' ? rec.firmId.trim() : '';
-  const docOwnerUid = typeof rec.firmOwnerUid === 'string' ? rec.firmOwnerUid.trim() : '';
+  const docFirmId = typeof rec.firmId === 'string' ? rec.firmId : '';
+  const docOwnerUid = typeof rec.firmOwnerUid === 'string' ? rec.firmOwnerUid : '';
 
-  if (docFirmId !== firmCtx.firmId) {
+  if (!isValidClientResourceId(docFirmId) || docFirmId !== firmCtx.firmId) {
     throw new ClientRepositoryError(
       'TENANT_ISOLATION_VIOLATION',
-      `تعارض جداسازی مستاجر در مسیر ${path}: شناسه موسسه سند با موسسه فعال مطابقت ندارد.`,
+      `تعارض جداسازی مستاجر در مسیر ${path}: شناسه موسسه سند معتبر نیست یا با موسسه فعال مطابقت ندارد.`,
     );
   }
-  if (docOwnerUid && docOwnerUid !== firmCtx.ownerUid) {
+  if (!isValidClientResourceId(docOwnerUid) || docOwnerUid !== firmCtx.ownerUid) {
     throw new ClientRepositoryError(
       'TENANT_ISOLATION_VIOLATION',
-      `تعارض مالکیت موسسه در مسیر ${path}: شناسه مالک موسسه سند مطابقت ندارد.`,
+      `تعارض مالکیت موسسه در مسیر ${path}: شناسه مالک موسسه سند معتبر نیست یا مطابقت ندارد.`,
     );
   }
 }
@@ -502,21 +503,34 @@ export function createFirmRepository(
       const path = adapter.docPath(full);
       try {
         const rawRec = payload as Record<string, unknown>;
-        if (rawRec.firmId !== undefined && String(rawRec.firmId) !== firmCtx.firmId) {
-          throw new ClientRepositoryError(
-            'TENANT_ISOLATION_VIOLATION',
-            'شناسه موسسه در داده ایجاد با موسسه فعال مطابقت ندارد.',
-          );
-        }
-        if (
-          rawRec.firmOwnerUid !== undefined &&
-          String(rawRec.firmOwnerUid) !== firmCtx.ownerUid
-        ) {
-          throw new ClientRepositoryError(
-            'TENANT_ISOLATION_VIOLATION',
-            'شناسه مالک موسسه در داده ایجاد با موسسه فعال مطابقت ندارد.',
-          );
-        }
+        const extraRec = createOptions?.extraFields;
+        const validateOptionalOwnershipInput = (source: Record<string, unknown> | undefined) => {
+          if (!source) return;
+          if (
+            source.firmId !== undefined &&
+            (typeof source.firmId !== 'string' ||
+              !isValidClientResourceId(source.firmId) ||
+              source.firmId !== firmCtx.firmId)
+          ) {
+            throw new ClientRepositoryError(
+              'TENANT_ISOLATION_VIOLATION',
+              'شناسه موسسه در داده ایجاد معتبر نیست یا با موسسه فعال مطابقت ندارد.',
+            );
+          }
+          if (
+            source.firmOwnerUid !== undefined &&
+            (typeof source.firmOwnerUid !== 'string' ||
+              !isValidClientResourceId(source.firmOwnerUid) ||
+              source.firmOwnerUid !== firmCtx.ownerUid)
+          ) {
+            throw new ClientRepositoryError(
+              'TENANT_ISOLATION_VIOLATION',
+              'شناسه مالک موسسه در داده ایجاد معتبر نیست یا با موسسه فعال مطابقت ندارد.',
+            );
+          }
+        };
+        validateOptionalOwnershipInput(rawRec);
+        validateOptionalOwnershipInput(extraRec);
 
         let validatedPayload: Record<string, unknown> = rawRec;
         if (createOptions?.schema) {
@@ -683,10 +697,26 @@ export function createFirmRepository(
             },
             setScoped(segmentsAfterFirm, data) {
               const full = fullDocSegments(firmCtx, segmentsAfterFirm);
-              if (data.firmId !== undefined && String(data.firmId) !== firmCtx.firmId) {
+              if (
+                data.firmId !== undefined &&
+                (typeof data.firmId !== 'string' ||
+                  !isValidClientResourceId(data.firmId) ||
+                  data.firmId !== firmCtx.firmId)
+              ) {
                 throw new ClientRepositoryError(
                   'TENANT_ISOLATION_VIOLATION',
-                  'شناسه موسسه در عملیات تراکنش مطابقت ندارد.',
+                  'شناسه موسسه در عملیات تراکنش معتبر نیست یا مطابقت ندارد.',
+                );
+              }
+              if (
+                data.firmOwnerUid !== undefined &&
+                (typeof data.firmOwnerUid !== 'string' ||
+                  !isValidClientResourceId(data.firmOwnerUid) ||
+                  data.firmOwnerUid !== firmCtx.ownerUid)
+              ) {
+                throw new ClientRepositoryError(
+                  'TENANT_ISOLATION_VIOLATION',
+                  'شناسه مالک موسسه در عملیات تراکنش معتبر نیست یا مطابقت ندارد.',
                 );
               }
               rawTx.set(

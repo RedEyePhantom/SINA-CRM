@@ -156,6 +156,29 @@ async function queryFirmCollectionDocs(
   }));
 }
 
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const limitCount = Math.max(1, Math.min(items.length, Math.floor(concurrency)));
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker(): Promise<void> {
+    while (true) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      if (idx >= items.length) return;
+      results[idx] = await worker(items[idx]!, idx);
+    }
+  }
+
+  await Promise.all(Array.from({ length: limitCount }, () => runWorker()));
+  return results;
+}
+
 function hydrateTimestampForRestore(
   raw: Record<string, unknown>,
   firm: FirmDoc,
@@ -535,32 +558,70 @@ export async function permanentlyDeleteTrash(
 // 2. Full Firm Backup & Safe Restore (Cloud Vault + User File Destination)
 // ---------------------------------------------------------------------------
 
-async function collectAllFirmDataForBackup(
+export interface BackupCollectionQueryDeps {
+  queryCollectionDocs?: (
+    collectionSegments: string[],
+    actorUid: string,
+    firmOwnerUid?: string,
+  ) => Promise<Array<{ id: string; ref: DocumentReference; data: Record<string, unknown> }>>;
+  readSingletonDoc?: (
+    segments: string[],
+  ) => Promise<Record<string, unknown> | null>;
+  queryInvitations?: (
+    firmId: string,
+    firmOwnerUid: string,
+  ) => Promise<Array<{ id: string; data: Record<string, unknown> }>>;
+}
+
+export async function collectAllFirmDataForBackup(
   firm: FirmDoc,
   actorUid: string,
   includeTestData: boolean,
   onProgress?: (pct: number, label: string) => void,
+  deps?: BackupCollectionQueryDeps,
 ): Promise<{ collections: BackupCollectionDump[]; totalRecords: number }> {
   const collections: BackupCollectionDump[] = [];
   let totalRecords = 0;
+  const queryDocs = deps?.queryCollectionDocs ?? queryFirmCollectionDocs;
+  const readSingleton =
+    deps?.readSingletonDoc ??
+    (async (segments: string[]) => {
+      const snap = await getDoc(doc(db, segments[0]!, ...segments.slice(1)));
+      return snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+    });
+  const queryInvites =
+    deps?.queryInvitations ??
+    (async (firmId: string, ownerUid: string) => {
+      const invSnap = await getDocs(
+        query(
+          collection(db, 'invitations'),
+          where('firmOwnerUid', '==', ownerUid),
+          limit(MAX_FIRM_QUERY_LIMIT),
+        ),
+      );
+      return invSnap.docs
+        .filter((d) => (d.data() as Record<string, unknown>).firmId === firmId)
+        .map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    });
 
   const filterDoc = (id: string) => includeTestData || !isTestDataId(id);
 
   onProgress?.(8, 'خواندن تنظیمات پایه و سیاست‌های هوشمند...');
-  const practiceSnap = await getDoc(doc(db, 'firms', firm.firmId, 'settings', 'practice'));
-  if (practiceSnap.exists()) {
+  const [practiceData, aiPolicyData] = await Promise.all([
+    readSingleton(['firms', firm.firmId, 'settings', 'practice']),
+    readSingleton(['firms', firm.firmId, 'aiPolicies', 'default']),
+  ]);
+  if (practiceData) {
     collections.push({
       path: `firms/${firm.firmId}/settings`,
-      documents: [{ id: 'practice', data: serializeBackupRecord(practiceSnap.data()) }],
+      documents: [{ id: 'practice', data: serializeBackupRecord(practiceData) }],
     });
     totalRecords += 1;
   }
-
-  const aiPolicySnap = await getDoc(doc(db, 'firms', firm.firmId, 'aiPolicies', 'default'));
-  if (aiPolicySnap.exists()) {
+  if (aiPolicyData) {
     collections.push({
       path: `firms/${firm.firmId}/aiPolicies`,
-      documents: [{ id: 'default', data: serializeBackupRecord(aiPolicySnap.data()) }],
+      documents: [{ id: 'default', data: serializeBackupRecord(aiPolicyData) }],
     });
     totalRecords += 1;
   }
@@ -593,149 +654,146 @@ async function collectAllFirmDataForBackup(
   ] as const;
 
   const collectedByName: Record<string, Array<{ id: string; data: Record<string, unknown> }>> = {};
+  let completedTop = 0;
 
-  for (let idx = 0; idx < topCollections.length; idx += 1) {
-    const colName = topCollections[idx]!;
-    const pct = 10 + Math.round(((idx + 1) / topCollections.length) * 45);
-    onProgress?.(pct, `جمع‌آوری مجموعه ${colName}...`);
-    const docs = await queryFirmCollectionDocs(['firms', firm.firmId, colName], actorUid, firm.ownerUid);
+  await mapWithConcurrency(topCollections, 5, async (colName) => {
+    const docs = await queryDocs(['firms', firm.firmId, colName], actorUid, firm.ownerUid);
     const filtered = docs.filter((d) => filterDoc(d.id));
-    collectedByName[colName] = filtered.map((d) => ({
+    const serialized = filtered.map((d) => ({
       id: d.id,
       data: serializeBackupRecord(d.data),
     }));
+    collectedByName[colName] = serialized;
     if (filtered.length > 0) {
       collections.push({
         path: `firms/${firm.firmId}/${colName}`,
-        documents: collectedByName[colName]!,
+        documents: serialized,
       });
       totalRecords += filtered.length;
     }
-  }
+    completedTop += 1;
+    const pct = 10 + Math.round((completedTop / topCollections.length) * 45);
+    onProgress?.(pct, `جمع‌آوری مجموعه ${colName}...`);
+  });
 
-  // Subcollections under matters
+  // Subcollections under matters (bounded concurrency 5)
   onProgress?.(58, 'استخراج زیرمجموعه‌های پرونده‌ها...');
+  const matterSubcols = ['proceedings', 'caseReferences', 'parties', 'events', 'notes'] as const;
+  const matterTasks: Array<{ matterId: string; subCol: (typeof matterSubcols)[number] }> = [];
   for (const matter of collectedByName.matters ?? []) {
-    for (const subCol of ['proceedings', 'caseReferences', 'parties', 'events', 'notes'] as const) {
-      const subDocs = await queryFirmCollectionDocs(
-        ['firms', firm.firmId, 'matters', matter.id, subCol],
-        actorUid,
-        firm.ownerUid,
-      );
-      const filtered = subDocs.filter((d) => filterDoc(d.id));
-      if (filtered.length > 0) {
-        collections.push({
-          path: `firms/${firm.firmId}/matters/${matter.id}/${subCol}`,
-          documents: filtered.map((d) => ({ id: d.id, data: serializeBackupRecord(d.data) })),
-        });
-        totalRecords += filtered.length;
-      }
+    for (const subCol of matterSubcols) {
+      matterTasks.push({ matterId: matter.id, subCol });
     }
   }
+  await mapWithConcurrency(matterTasks, 5, async ({ matterId, subCol }) => {
+    const subDocs = await queryDocs(
+      ['firms', firm.firmId, 'matters', matterId, subCol],
+      actorUid,
+      firm.ownerUid,
+    );
+    const filtered = subDocs.filter((d) => filterDoc(d.id));
+    if (filtered.length > 0) {
+      collections.push({
+        path: `firms/${firm.firmId}/matters/${matterId}/${subCol}`,
+        documents: filtered.map((d) => ({ id: d.id, data: serializeBackupRecord(d.data) })),
+      });
+      totalRecords += filtered.length;
+    }
+  });
 
   // Subcollections under documents (versions + file chunks + ocrRecords)
   onProgress?.(66, 'استخراج فایل‌ها، نسخه‌ها و داده‌های OCR...');
-  for (const docItem of collectedByName.documents ?? []) {
-    const versions = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'documents', docItem.id, 'versions'],
-      actorUid,
-      firm.ownerUid,
-    );
-    if (versions.length > 0) {
-      collections.push({
-        path: `firms/${firm.firmId}/documents/${docItem.id}/versions`,
-        documents: versions.map((v) => ({ id: v.id, data: serializeBackupRecord(v.data) })),
-      });
-      totalRecords += versions.length;
-
-      for (const ver of versions) {
-        const chunks = await queryFirmCollectionDocs(
-          ['firms', firm.firmId, 'documents', docItem.id, 'versions', ver.id, 'chunks'],
-          actorUid,
-          firm.ownerUid,
-        );
-        if (chunks.length > 0) {
-          collections.push({
-            path: `firms/${firm.firmId}/documents/${docItem.id}/versions/${ver.id}/chunks`,
-            documents: chunks.map((c) => ({ id: c.id, data: serializeBackupRecord(c.data) })),
-          });
-          totalRecords += chunks.length;
+  const docVersionTasks: Array<{ docId: string; versionId: string }> = [];
+  const docTasks = (collectedByName.documents ?? []).flatMap((docItem) => [
+    { kind: 'versions' as const, docId: docItem.id },
+    { kind: 'ocrRecords' as const, docId: docItem.id },
+  ]);
+  await mapWithConcurrency(docTasks, 5, async (task) => {
+    if (task.kind === 'versions') {
+      const versions = await queryDocs(
+        ['firms', firm.firmId, 'documents', task.docId, 'versions'],
+        actorUid,
+        firm.ownerUid,
+      );
+      if (versions.length > 0) {
+        collections.push({
+          path: `firms/${firm.firmId}/documents/${task.docId}/versions`,
+          documents: versions.map((v) => ({ id: v.id, data: serializeBackupRecord(v.data) })),
+        });
+        totalRecords += versions.length;
+        for (const ver of versions) {
+          docVersionTasks.push({ docId: task.docId, versionId: ver.id });
         }
       }
+    } else {
+      const ocrRecs = await queryDocs(
+        ['firms', firm.firmId, 'documents', task.docId, 'ocrRecords'],
+        actorUid,
+        firm.ownerUid,
+      );
+      if (ocrRecs.length > 0) {
+        collections.push({
+          path: `firms/${firm.firmId}/documents/${task.docId}/ocrRecords`,
+          documents: ocrRecs.map((o) => ({ id: o.id, data: serializeBackupRecord(o.data) })),
+        });
+        totalRecords += ocrRecs.length;
+      }
     }
-
-    const ocrRecs = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'documents', docItem.id, 'ocrRecords'],
+  });
+  await mapWithConcurrency(docVersionTasks, 5, async ({ docId, versionId }) => {
+    const chunks = await queryDocs(
+      ['firms', firm.firmId, 'documents', docId, 'versions', versionId, 'chunks'],
       actorUid,
       firm.ownerUid,
     );
-    if (ocrRecs.length > 0) {
+    if (chunks.length > 0) {
       collections.push({
-        path: `firms/${firm.firmId}/documents/${docItem.id}/ocrRecords`,
-        documents: ocrRecs.map((o) => ({ id: o.id, data: serializeBackupRecord(o.data) })),
+        path: `firms/${firm.firmId}/documents/${docId}/versions/${versionId}/chunks`,
+        documents: chunks.map((c) => ({ id: c.id, data: serializeBackupRecord(c.data) })),
       });
-      totalRecords += ocrRecs.length;
+      totalRecords += chunks.length;
     }
-  }
+  });
 
-  // Subcollections under threads, aiSessions, aiDrafts
+  // Subcollections under threads, aiSessions, aiDrafts (bounded concurrency 5)
   onProgress?.(74, 'استخراج پیام‌ها و پیش‌نویس‌های هوشمند...');
-  for (const thr of collectedByName.threads ?? []) {
-    const msgs = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'threads', thr.id, 'messages'],
+  const nestedCommTasks = [
+    ...(collectedByName.threads ?? []).map((thr) => ({
+      parentCol: 'threads' as const,
+      parentId: thr.id,
+      subCol: 'messages' as const,
+    })),
+    ...(collectedByName.aiSessions ?? []).map((sess) => ({
+      parentCol: 'aiSessions' as const,
+      parentId: sess.id,
+      subCol: 'messages' as const,
+    })),
+    ...(collectedByName.aiDrafts ?? []).map((draft) => ({
+      parentCol: 'aiDrafts' as const,
+      parentId: draft.id,
+      subCol: 'versions' as const,
+    })),
+  ];
+  await mapWithConcurrency(nestedCommTasks, 5, async (task) => {
+    const subDocs = await queryDocs(
+      ['firms', firm.firmId, task.parentCol, task.parentId, task.subCol],
       actorUid,
       firm.ownerUid,
     );
-    if (msgs.length > 0) {
+    if (subDocs.length > 0) {
       collections.push({
-        path: `firms/${firm.firmId}/threads/${thr.id}/messages`,
-        documents: msgs.map((m) => ({ id: m.id, data: serializeBackupRecord(m.data) })),
+        path: `firms/${firm.firmId}/${task.parentCol}/${task.parentId}/${task.subCol}`,
+        documents: subDocs.map((item) => ({ id: item.id, data: serializeBackupRecord(item.data) })),
       });
-      totalRecords += msgs.length;
+      totalRecords += subDocs.length;
     }
-  }
-
-  for (const sess of collectedByName.aiSessions ?? []) {
-    const msgs = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'aiSessions', sess.id, 'messages'],
-      actorUid,
-      firm.ownerUid,
-    );
-    if (msgs.length > 0) {
-      collections.push({
-        path: `firms/${firm.firmId}/aiSessions/${sess.id}/messages`,
-        documents: msgs.map((m) => ({ id: m.id, data: serializeBackupRecord(m.data) })),
-      });
-      totalRecords += msgs.length;
-    }
-  }
-
-  for (const draft of collectedByName.aiDrafts ?? []) {
-    const vers = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'aiDrafts', draft.id, 'versions'],
-      actorUid,
-      firm.ownerUid,
-    );
-    if (vers.length > 0) {
-      collections.push({
-        path: `firms/${firm.firmId}/aiDrafts/${draft.id}/versions`,
-        documents: vers.map((v) => ({ id: v.id, data: serializeBackupRecord(v.data) })),
-      });
-      totalRecords += vers.length;
-    }
-  }
+  });
 
   // Firm invitations
-  const invSnap = await getDocs(
-    query(
-      collection(db, 'invitations'),
-      where('firmOwnerUid', '==', firm.ownerUid),
-      limit(MAX_FIRM_QUERY_LIMIT),
-    ),
-  );
-  const firmInvs = invSnap.docs
-    .filter((d) => (d.data() as Record<string, unknown>).firmId === firm.firmId && filterDoc(d.id))
-    .map((d) => ({ id: d.id, data: serializeBackupRecord(d.data() as Record<string, unknown>) }));
+  const rawInvites = await queryInvites(firm.firmId, firm.ownerUid);
+  const firmInvs = rawInvites
+    .filter((d) => filterDoc(d.id))
+    .map((d) => ({ id: d.id, data: serializeBackupRecord(d.data) }));
   if (firmInvs.length > 0) {
     collections.push({ path: 'invitations', documents: firmInvs });
     totalRecords += firmInvs.length;
@@ -1001,88 +1059,88 @@ async function purgeFirmOperationalCollections(
   const shouldInclude = (id: string) => (!opts.onlyTestData ? true : isTestDataId(id));
 
   onProgress?.(25, 'بررسی زیرمجموعه‌های پرونده‌ها، اسناد و نشست‌ها...');
-  // Clean subcollections under matters
-  const matters = await queryFirmCollectionDocs(['firms', firm.firmId, 'matters'], actorUid, firm.ownerUid);
+  const [matters, docs, threads, aiSessions, aiDrafts] = await Promise.all([
+    queryFirmCollectionDocs(['firms', firm.firmId, 'matters'], actorUid, firm.ownerUid),
+    queryFirmCollectionDocs(['firms', firm.firmId, 'documents'], actorUid, firm.ownerUid),
+    queryFirmCollectionDocs(['firms', firm.firmId, 'threads'], actorUid, firm.ownerUid),
+    queryFirmCollectionDocs(['firms', firm.firmId, 'aiSessions'], actorUid, firm.ownerUid),
+    queryFirmCollectionDocs(['firms', firm.firmId, 'aiDrafts'], actorUid, firm.ownerUid),
+  ]);
+
+  const matterPurgeTasks: Array<{ matterId: string; sub: 'proceedings' | 'caseReferences' | 'parties' | 'events' | 'notes' }> = [];
   for (const m of matters) {
     for (const sub of ['proceedings', 'caseReferences', 'parties', 'events', 'notes'] as const) {
-      const subDocs = await queryFirmCollectionDocs(
-        ['firms', firm.firmId, 'matters', m.id, sub],
+      matterPurgeTasks.push({ matterId: m.id, sub });
+    }
+  }
+  await mapWithConcurrency(matterPurgeTasks, 5, async ({ matterId, sub }) => {
+    const subDocs = await queryFirmCollectionDocs(
+      ['firms', firm.firmId, 'matters', matterId, sub],
+      actorUid,
+      firm.ownerUid,
+    );
+    for (const sd of subDocs) {
+      if (shouldInclude(sd.id) || !opts.onlyTestData) {
+        refsToDelete.push(sd.ref);
+      }
+    }
+  });
+
+  const versionChunkTasks: Array<{ docId: string; versionId: string }> = [];
+  const docSubTasks = docs.flatMap((d) => [
+    { kind: 'versions' as const, docId: d.id },
+    { kind: 'ocrRecords' as const, docId: d.id },
+  ]);
+  await mapWithConcurrency(docSubTasks, 5, async (task) => {
+    if (task.kind === 'versions') {
+      const versions = await queryFirmCollectionDocs(
+        ['firms', firm.firmId, 'documents', task.docId, 'versions'],
         actorUid,
         firm.ownerUid,
       );
-      for (const sd of subDocs) {
-        if (shouldInclude(sd.id) || !opts.onlyTestData) {
-          refsToDelete.push(sd.ref);
-        }
+      for (const v of versions) {
+        versionChunkTasks.push({ docId: task.docId, versionId: v.id });
+        if (shouldInclude(task.docId) || shouldInclude(v.id)) refsToDelete.push(v.ref);
       }
-    }
-  }
-
-  // Clean subcollections under documents
-  const docs = await queryFirmCollectionDocs(['firms', firm.firmId, 'documents'], actorUid, firm.ownerUid);
-  for (const d of docs) {
-    const versions = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'documents', d.id, 'versions'],
-      actorUid,
-      firm.ownerUid,
-    );
-    for (const v of versions) {
-      const chunks = await queryFirmCollectionDocs(
-        ['firms', firm.firmId, 'documents', d.id, 'versions', v.id, 'chunks'],
+    } else {
+      const ocrs = await queryFirmCollectionDocs(
+        ['firms', firm.firmId, 'documents', task.docId, 'ocrRecords'],
         actorUid,
         firm.ownerUid,
       );
-      for (const c of chunks) {
-        if (shouldInclude(d.id) || shouldInclude(c.id)) refsToDelete.push(c.ref);
+      for (const o of ocrs) {
+        if (shouldInclude(task.docId) || shouldInclude(o.id)) refsToDelete.push(o.ref);
       }
-      if (shouldInclude(d.id) || shouldInclude(v.id)) refsToDelete.push(v.ref);
     }
-    const ocrs = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'documents', d.id, 'ocrRecords'],
+  });
+  await mapWithConcurrency(versionChunkTasks, 5, async ({ docId, versionId }) => {
+    const chunks = await queryFirmCollectionDocs(
+      ['firms', firm.firmId, 'documents', docId, 'versions', versionId, 'chunks'],
       actorUid,
       firm.ownerUid,
     );
-    for (const o of ocrs) {
-      if (shouldInclude(d.id) || shouldInclude(o.id)) refsToDelete.push(o.ref);
+    for (const c of chunks) {
+      if (shouldInclude(docId) || shouldInclude(c.id)) refsToDelete.push(c.ref);
     }
-  }
+  });
 
-  // Clean subcollections under threads, aiSessions, aiDrafts
-  const threads = await queryFirmCollectionDocs(['firms', firm.firmId, 'threads'], actorUid, firm.ownerUid);
-  for (const t of threads) {
-    const msgs = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'threads', t.id, 'messages'],
+  const nestedPurgeTasks = [
+    ...threads.map((t) => ({ parentCol: 'threads' as const, parentId: t.id, subCol: 'messages' as const })),
+    ...aiSessions.map((s) => ({ parentCol: 'aiSessions' as const, parentId: s.id, subCol: 'messages' as const })),
+    ...aiDrafts.map((dr) => ({ parentCol: 'aiDrafts' as const, parentId: dr.id, subCol: 'versions' as const })),
+  ];
+  await mapWithConcurrency(nestedPurgeTasks, 5, async (task) => {
+    const subDocs = await queryFirmCollectionDocs(
+      ['firms', firm.firmId, task.parentCol, task.parentId, task.subCol],
       actorUid,
       firm.ownerUid,
     );
-    for (const msg of msgs) {
-      if (shouldInclude(t.id) || shouldInclude(msg.id)) refsToDelete.push(msg.ref);
+    for (const item of subDocs) {
+      if (shouldInclude(task.parentId) || shouldInclude(item.id)) {
+        refsToDelete.push(item.ref);
+      }
     }
-  }
-
-  const aiSessions = await queryFirmCollectionDocs(['firms', firm.firmId, 'aiSessions'], actorUid, firm.ownerUid);
-  for (const s of aiSessions) {
-    const msgs = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'aiSessions', s.id, 'messages'],
-      actorUid,
-      firm.ownerUid,
-    );
-    for (const msg of msgs) {
-      if (shouldInclude(s.id) || shouldInclude(msg.id)) refsToDelete.push(msg.ref);
-    }
-  }
-
-  const aiDrafts = await queryFirmCollectionDocs(['firms', firm.firmId, 'aiDrafts'], actorUid, firm.ownerUid);
-  for (const dr of aiDrafts) {
-    const vers = await queryFirmCollectionDocs(
-      ['firms', firm.firmId, 'aiDrafts', dr.id, 'versions'],
-      actorUid,
-      firm.ownerUid,
-    );
-    for (const v of vers) {
-      if (shouldInclude(dr.id) || shouldInclude(v.id)) refsToDelete.push(v.ref);
-    }
-  }
+  });
 
   // First delete child subcollection docs cleanly
   if (refsToDelete.length > 0) {
@@ -1119,16 +1177,17 @@ async function purgeFirmOperationalCollections(
     ...(opts.includeTrash ? ['trash'] : []),
   ];
 
-  for (let i = 0; i < topNames.length; i += 1) {
-    const col = topNames[i]!;
+  let doneCols = 0;
+  await mapWithConcurrency(topNames, 5, async (col) => {
     const found = await queryFirmCollectionDocs(['firms', firm.firmId, col], actorUid, firm.ownerUid);
     for (const item of found) {
       if (shouldInclude(item.id)) {
         topRefs.push(item.ref);
       }
     }
-    onProgress?.(50 + Math.round(((i + 1) / topNames.length) * 30), `پاک‌سازی بخش ${col}...`);
-  }
+    doneCols += 1;
+    onProgress?.(50 + Math.round((doneCols / topNames.length) * 30), `پاک‌سازی بخش ${col}...`);
+  });
 
   // Invitations for this firm
   const invSnap = await getDocs(
@@ -1383,14 +1442,12 @@ export async function getTestDataSummary(firm: FirmDoc, actorUid: string): Promi
   const byModule: Record<string, number> = {};
   let totalTestRecords = 0;
 
-  await Promise.all(
-    modules.map(async (m) => {
-      const docs = await queryFirmCollectionDocs(['firms', firm.firmId, m.key], actorUid, firm.ownerUid);
-      const count = docs.filter((d) => isTestDataId(d.id)).length;
-      byModule[m.label] = count;
-      totalTestRecords += count;
-    }),
-  );
+  await mapWithConcurrency(modules, 5, async (m) => {
+    const docs = await queryFirmCollectionDocs(['firms', firm.firmId, m.key], actorUid, firm.ownerUid);
+    const count = docs.filter((d) => isTestDataId(d.id)).length;
+    byModule[m.label] = count;
+    totalTestRecords += count;
+  });
 
   return { totalTestRecords, byModule };
 }

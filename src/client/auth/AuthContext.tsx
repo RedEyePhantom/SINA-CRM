@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -18,8 +18,10 @@ import {
   query,
   where,
 } from 'firebase/firestore';
+import { fetchApiWithTimeout } from '../lib/apiClient.ts';
 import { auth, db, googleAuthProvider, testFirestoreConnection } from '../lib/firebase.ts';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors.ts';
+import { clearRagCaches } from '../modules/rag/knowledgeService.ts';
 import {
   revokeServerSession,
   revokeSession,
@@ -94,6 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (!nextUser) {
+        clearRagCaches();
         setIdToken(null);
         setServerSession(null);
         setCurrentSessionId(null);
@@ -118,9 +121,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIdToken(token);
 
         if (nextUser.emailVerified) {
-          const res = await fetch('/api/v1/auth/session', {
-            headers: { Authorization: `Bearer ${token}` },
-          });
+          const res = await fetchApiWithTimeout(
+            fetch,
+            '/api/v1/auth/session',
+            { headers: { Authorization: `Bearer ${token}` } },
+            { timeoutMs: 15_000, retryOnGetOnly: true, maxGetRetries: 1 },
+          );
           if (res.ok) {
             const verifiedData = (await res.json()) as ServerSessionStatus;
             setServerSession(verifiedData);
@@ -133,9 +139,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (res.status === 403 && errBody?.error?.code === 'USER_ACCOUNT_NOT_FOUND') {
               const sessionId = await syncUserOnLogin(nextUser);
               setCurrentSessionId(sessionId);
-              const retryRes = await fetch('/api/v1/auth/session', {
-                headers: { Authorization: `Bearer ${token}` },
-              });
+              const retryRes = await fetchApiWithTimeout(
+                fetch,
+                '/api/v1/auth/session',
+                { headers: { Authorization: `Bearer ${token}` } },
+                { timeoutMs: 15_000, retryOnGetOnly: true, maxGetRetries: 1 },
+              );
               if (retryRes.ok) {
                 const verifiedData = (await retryRes.json()) as ServerSessionStatus;
                 setServerSession(verifiedData);
@@ -247,6 +256,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setActiveFirmId(userFirmLinks[0].firmId);
     }
   }, [userFirmLinks, activeFirmId]);
+
+  const prevFirmIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prevFirmId = prevFirmIdRef.current;
+    if (prevFirmId && prevFirmId !== activeFirmId) {
+      clearRagCaches(prevFirmId);
+    }
+    prevFirmIdRef.current = activeFirmId;
+  }, [activeFirmId]);
 
   // Firm-scoped Firestore listeners (strictly scoped to activeFirmId)
   useEffect(() => {
@@ -402,31 +420,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signOut(auth);
   }, [user, currentSessionId]);
 
-  const value: AuthContextValue = {
-    authReady,
-    user,
-    idToken,
-    serverSession,
-    profile,
-    privateInfo,
-    sessions,
-    currentSessionId,
-    personalAuditLogs,
-    userFirmLinks,
-    pendingInvitations,
-    activeFirmId,
-    setActiveFirmId,
-    activeFirm,
-    activeMembership,
-    firmMemberships,
-    firmInvitations,
-    firmAuditLogs,
-    signInWithGoogle,
-    signInWithEmail,
-    registerWithEmail,
-    sendPasswordReset,
-    signOutUser,
-  };
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      authReady,
+      user,
+      idToken,
+      serverSession,
+      profile,
+      privateInfo,
+      sessions,
+      currentSessionId,
+      personalAuditLogs,
+      userFirmLinks,
+      pendingInvitations,
+      activeFirmId,
+      setActiveFirmId,
+      activeFirm,
+      activeMembership,
+      firmMemberships,
+      firmInvitations,
+      firmAuditLogs,
+      signInWithGoogle,
+      signInWithEmail,
+      registerWithEmail,
+      sendPasswordReset,
+      signOutUser,
+    }),
+    [
+      authReady,
+      user,
+      idToken,
+      serverSession,
+      profile,
+      privateInfo,
+      sessions,
+      currentSessionId,
+      personalAuditLogs,
+      userFirmLinks,
+      pendingInvitations,
+      activeFirmId,
+      activeFirm,
+      activeMembership,
+      firmMemberships,
+      firmInvitations,
+      firmAuditLogs,
+      signInWithGoogle,
+      signInWithEmail,
+      registerWithEmail,
+      sendPasswordReset,
+      signOutUser,
+    ],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

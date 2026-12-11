@@ -1,6 +1,7 @@
 import express, { Router } from 'express';
 import { ocrExtractRequestSchema } from '../../shared/documents/documentTypes.ts';
 import {
+  classifyGeminiRouteError,
   extractDocumentOcrWithGemini,
   type OcrExtractor,
 } from '../lib/gemini.ts';
@@ -77,20 +78,22 @@ export function createOcrRouter(
         });
       } catch (err) {
         const traceId = req.traceId ?? 'unknown';
-        const isMissingKey = (err as Error & { code?: string })?.code === 'GEMINI_API_KEY_MISSING';
-        if (!isMissingKey) {
+        const mapped = classifyGeminiRouteError(
+          err,
+          'OCR_EXTRACTION_FAILED',
+          'خطا در برقراری ارتباط با سرویس استخراج متن اسناد.',
+        );
+        if (!mapped.isMissingKey) {
           console.error(
-            `[${traceId}] OCR extraction error:`,
+            `[${traceId}] OCR extraction error (${mapped.code}):`,
             err instanceof Error ? err.message : 'Unknown error',
           );
         }
 
-        res.status(isMissingKey ? 503 : 502).json({
+        res.status(mapped.httpStatus).json({
           error: {
-            code: isMissingKey ? 'GEMINI_API_KEY_MISSING' : 'OCR_EXTRACTION_FAILED',
-            message: isMissingKey
-              ? 'کلید سرویس هوش مصنوعی (GEMINI_API_KEY) در تنظیمات سرور تعریف نشده است.'
-              : 'خطا در برقراری ارتباط با سرویس استخراج متن اسناد.',
+            code: mapped.code,
+            message: mapped.message,
             traceId,
           },
         });

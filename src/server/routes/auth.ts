@@ -45,34 +45,51 @@ export function createAuthRouter(
         );
       }
 
-      const userRes = await authorizationStore.getUser(rawToken, uid);
-      if (userRes.status === 'UNAVAILABLE') {
-        throw new AppHttpError(
-          503,
-          'AUTHORIZATION_BACKEND_UNAVAILABLE',
-          'سرویس بررسی وضعیت حساب کاربری موقتاً در دسترس نیست.',
-        );
-      }
-      if (userRes.status === 'PERMISSION_DENIED') {
-        throw new AppHttpError(
-          403,
-          'USER_ACCESS_DENIED',
-          'دسترسی به اطلاعات حساب کاربری مجاز نیست.',
-        );
-      }
-      if (userRes.status === 'NOT_FOUND') {
-        throw new AppHttpError(
-          403,
-          'USER_ACCOUNT_NOT_FOUND',
-          'پروفایل کاربری فعال برای این حساب در سامانه یافت نشد.',
-        );
-      }
-      if (userRes.data.uid !== uid || userRes.data.accountStatus !== 'ACTIVE') {
-        throw new AppHttpError(
-          403,
-          'USER_ACCOUNT_INACTIVE',
-          'حساب کاربری شما غیرفعال یا مسدود شده است.',
-        );
+      if (req.trustedUser) {
+        if (req.trustedUser.uid !== uid || req.trustedUser.accountStatus !== 'ACTIVE') {
+          throw new AppHttpError(
+            403,
+            'USER_ACCOUNT_INACTIVE',
+            'حساب کاربری شما غیرفعال یا مسدود شده است.',
+          );
+        }
+      } else {
+        const userRes = await authorizationStore.getUser(rawToken, uid);
+        if (userRes.status === 'UNAVAILABLE') {
+          throw new AppHttpError(
+            503,
+            'AUTHORIZATION_BACKEND_UNAVAILABLE',
+            'سرویس بررسی وضعیت حساب کاربری موقتاً در دسترس نیست.',
+          );
+        }
+        if (userRes.status === 'PERMISSION_DENIED') {
+          throw new AppHttpError(
+            403,
+            'USER_ACCESS_DENIED',
+            'دسترسی به اطلاعات حساب کاربری مجاز نیست.',
+          );
+        }
+        if (userRes.status === 'NOT_FOUND') {
+          throw new AppHttpError(
+            403,
+            'USER_ACCOUNT_NOT_FOUND',
+            'پروفایل کاربری فعال برای این حساب در سامانه یافت نشد.',
+          );
+        }
+        if (userRes.status === 'INVALID_DATA') {
+          throw new AppHttpError(
+            422,
+            'INVALID_DATABASE_RECORD',
+            'داده‌های پروفایل کاربری در پایگاه‌داده معتبر نیست یا آسیب دیده است.',
+          );
+        }
+        if (userRes.data.uid !== uid || userRes.data.accountStatus !== 'ACTIVE') {
+          throw new AppHttpError(
+            403,
+            'USER_ACCOUNT_INACTIVE',
+            'حساب کاربری شما غیرفعال یا مسدود شده است.',
+          );
+        }
       }
 
       res.status(200).json({

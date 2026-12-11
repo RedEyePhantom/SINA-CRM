@@ -84,7 +84,7 @@ export type CreatePaymentSessionResult =
 
 export type GetPaymentSessionResult =
   | { status: 'FOUND'; session: PaymentSessionRecord }
-  | { status: 'NOT_FOUND' | 'PERMISSION_DENIED' | 'UNAVAILABLE' };
+  | { status: 'NOT_FOUND' | 'PERMISSION_DENIED' | 'UNAVAILABLE' | 'INVALID_DATA' };
 
 export type ConsumePaymentSessionResult =
   | { status: 'CONSUMED'; session: PaymentSessionRecord }
@@ -95,7 +95,8 @@ export type ConsumePaymentSessionResult =
         | 'EXPIRED'
         | 'MISMATCH'
         | 'PERMISSION_DENIED'
-        | 'UNAVAILABLE';
+        | 'UNAVAILABLE'
+        | 'INVALID_DATA';
     };
 
 export interface PaymentSessionStore {
@@ -250,7 +251,7 @@ export function createFirestorePaymentSessionStore(
     sessionId: string,
   ): Promise<
     | { status: 'FOUND'; session: PaymentSessionRecord; updateTime?: string }
-    | { status: 'NOT_FOUND' | 'PERMISSION_DENIED' | 'UNAVAILABLE' }
+    | { status: 'NOT_FOUND' | 'PERMISSION_DENIED' | 'UNAVAILABLE' | 'INVALID_DATA' }
   > {
     if (!rawToken.trim() || !isValidResourceId(firmId) || !isValidResourceId(sessionId)) {
       return { status: 'PERMISSION_DENIED' };
@@ -262,13 +263,16 @@ export function createFirestorePaymentSessionStore(
       'paymentSessions',
       sessionId,
     ]);
+    if (lookup.status === 'INVALID_DATA') {
+      return { status: 'INVALID_DATA' };
+    }
     if (lookup.status !== 'FOUND') {
       return lookup;
     }
 
     const parsed = parseFirestoreSessionRecord(lookup.data);
     if (!parsed || parsed.firmId !== firmId || parsed.sessionId !== sessionId) {
-      return { status: 'PERMISSION_DENIED' };
+      return { status: 'INVALID_DATA' };
     }
 
     return {
@@ -368,13 +372,16 @@ export function createFirestorePaymentSessionStore(
             'paymentSessions',
             params.sessionId,
           ]);
+          if (txRead.status === 'INVALID_DATA') {
+            return { action: 'ABORT', value: { status: 'INVALID_DATA' } };
+          }
           if (txRead.status !== 'FOUND') {
             return { action: 'ABORT', value: { status: txRead.status } };
           }
 
           const existing = parseFirestoreSessionRecord(txRead.data);
           if (!existing || existing.firmId !== params.firmId || existing.sessionId !== params.sessionId) {
-            return { action: 'ABORT', value: { status: 'PERMISSION_DENIED' } };
+            return { action: 'ABORT', value: { status: 'INVALID_DATA' } };
           }
           if (existing.status === 'CONSUMED') {
             return { action: 'ABORT', value: { status: 'ALREADY_CONSUMED' } };
@@ -451,6 +458,9 @@ export function createFirestorePaymentSessionStore(
           params.firmId,
           params.sessionId,
         );
+        if (verifyAfterConflict.status === 'INVALID_DATA') {
+          return { status: 'INVALID_DATA' };
+        }
         if (
           verifyAfterConflict.status === 'FOUND' &&
           verifyAfterConflict.session.status === 'CONSUMED'
@@ -739,6 +749,13 @@ export function createPaymentGateway(
       if (res.status === 'FOUND') {
         return res.session;
       }
+      if (res.status === 'INVALID_DATA') {
+        throw new AppHttpError(
+          422,
+          'INVALID_DATABASE_RECORD',
+          'اطلاعات نشست پرداخت در پایگاه داده مخدوش یا نامعتبر است.',
+        );
+      }
       if (res.status === 'UNAVAILABLE') {
         throw new PaymentSessionStoreUnavailableError();
       }
@@ -804,6 +821,13 @@ export function createPaymentGateway(
           throw new SandboxTokenError(
             'اطلاعات نشست پرداخت آزمایشی با سوابق ثبت‌شده سرور مطابقت ندارد.',
             'INVALID_SANDBOX_TOKEN',
+          );
+        }
+        if (consumeRes.status === 'INVALID_DATA') {
+          throw new AppHttpError(
+            422,
+            'INVALID_DATABASE_RECORD',
+            'رکورد نشست پرداخت در پایگاه داده مخدوش یا نامعتبر است.',
           );
         }
         if (consumeRes.status === 'PERMISSION_DENIED') {

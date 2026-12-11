@@ -324,10 +324,12 @@ export function PortalInvoicesSection() {
                   </h4>
                   <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
                     {selectedInstallments.map((inst) => {
+                      const instRemaining = Math.max(0, inst.amount - inst.paidAmount);
                       const canPayInstallment =
                         ['PENDING', 'OVERDUE'].includes(inst.status) &&
                         ['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(selectedInvoice.status) &&
-                        inst.amount <= selectedInvoice.totalAmount - selectedInvoice.paidAmount;
+                        instRemaining > 0 &&
+                        instRemaining <= selectedInvoice.totalAmount - selectedInvoice.paidAmount;
                       return (
                         <div
                           key={inst.installmentId}
@@ -362,7 +364,7 @@ export function PortalInvoicesSection() {
                                   setCheckoutTarget({
                                     invoice: selectedInvoice,
                                     installment: inst,
-                                    amount: inst.amount,
+                                    amount: instRemaining,
                                   })
                                 }
                               >

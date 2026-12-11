@@ -7,12 +7,14 @@ import type {
   NotificationCategory,
   ThreadStatus,
 } from '../../../shared/messaging/messagingTypes.ts';
+import { fetchApiWithTimeout } from '../../lib/apiClient.ts';
 import {
   assertDocBelongsToFirm,
   assertFirmScopeContext,
   assertValidResourceId,
   ClientRepositoryError,
   defaultFirmRepository,
+  isValidClientResourceId,
   type FirmRepository,
   type FirmScopeContext,
 } from '../../lib/firestoreRepository.ts';
@@ -473,10 +475,14 @@ export async function markThreadMessagesRead(
   actorUid: string,
   messages: readonly ThreadMessageDoc[],
   repo: FirmRepository = defaultFirmRepository,
+  expectedOwnerUid?: string,
 ): Promise<void> {
   assertValidResourceId(firmId, 'شناسه موسسه');
   assertValidResourceId(threadId, 'شناسه گفتگو');
   assertValidResourceId(actorUid, 'شناسه کاربر');
+  if (expectedOwnerUid !== undefined) {
+    assertValidResourceId(expectedOwnerUid, 'شناسه مالک موسسه');
+  }
 
   const unread = messages.filter((m) => !m.readByUids.includes(actorUid)).slice(0, 40);
   if (unread.length === 0) return;
@@ -485,8 +491,8 @@ export async function markThreadMessagesRead(
     assertValidResourceId(m.messageId, 'شناسه پیام');
   }
 
-  const ownerUidHint = unread[0]?.firmOwnerUid;
-  if (ownerUidHint) {
+  const ownerUidHint = expectedOwnerUid ?? unread[0]?.firmOwnerUid;
+  if (isValidClientResourceId(ownerUidHint)) {
     const firmCtx: FirmScopeContext = { firmId, ownerUid: ownerUidHint, actorUid };
     await repo.runFirmTransaction(
       firmCtx,
@@ -520,6 +526,12 @@ export async function markThreadMessagesRead(
     );
     for (const snap of snaps) {
       if (!snap.exists || !snap.data) continue;
+      if (!isValidClientResourceId(snap.data.firmOwnerUid)) {
+        throw new ClientRepositoryError(
+          'TENANT_ISOLATION_VIOLATION',
+          `تعارض مالکیت موسسه در مسیر ${snap.path}: شناسه مالک موسسه پیام وجود ندارد یا معتبر نیست.`,
+        );
+      }
       assertDocBelongsToFirm(
         snap.data as unknown as Record<string, unknown>,
         { firmId, ownerUid: snap.data.firmOwnerUid },
@@ -712,14 +724,19 @@ export async function sendExternalChannelNotice(
 }> {
   assertValidResourceId(payload.firmId, 'شناسه موسسه');
   const idToken = await user.getIdToken();
-  const res = await fetchImpl('/api/v1/notifications/dispatch', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+  const res = await fetchApiWithTimeout(
+    fetchImpl,
+    '/api/v1/notifications/dispatch',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+    { timeoutMs: 20_000, retryOnGetOnly: true, maxGetRetries: 0 },
+  );
 
   const json = (await res.json().catch(() => null)) as {
     status?: 'ACCEPTED_BY_PROVIDER' | 'DELIVERY_FAILED' | 'NOT_CONFIGURED_SANDBOX';

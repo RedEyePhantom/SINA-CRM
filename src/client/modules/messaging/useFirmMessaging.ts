@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { hasPermission, isStaffRoleList } from '../../../shared/auth/roles.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
@@ -229,6 +229,9 @@ export function useFirmNotifications(): {
     };
   }, [authReady, user, activeFirm, isActiveMember]);
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.isRead).length,
+    [notifications],
+  );
   return { loading, error, notifications, unreadCount, preferences };
 }

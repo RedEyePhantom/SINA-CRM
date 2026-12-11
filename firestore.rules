@@ -2894,16 +2894,29 @@ service cloud.firestore {
               && existing().clientVisible == true
               && existing().linkedClientPortalUid == request.auth.uid
               && existing().status in ['PENDING', 'OVERDUE']
-              && incoming().paidAmount == existing().amount
-              && incoming().status == 'PAID'
               && 'lastPaymentId' in incoming()
               && isValidId(incoming().lastPaymentId)
               && paymentAfterDoc(firmId, incoming().lastPaymentId).data.invoiceId == existing().invoiceId
+              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.installmentId == installmentId
               && paymentAfterDoc(firmId, incoming().lastPaymentId).data.paymentMethod == 'SANDBOX_GATEWAY'
-              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.amount == existing().amount
-              && incoming().diff(existing()).affectedKeys().hasOnly([
-                'paidAmount', 'status', 'paidAtIso', 'lastPaymentId', 'updatedAt'
-              ])
+              && paymentAfterDoc(firmId, incoming().lastPaymentId).data.status == 'VERIFIED'
+              && incoming().paidAmount == existing().paidAmount + paymentAfterDoc(firmId, incoming().lastPaymentId).data.amount
+              && (
+                (
+                  incoming().paidAmount == existing().amount
+                  && incoming().status == 'PAID'
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'paidAmount', 'status', 'paidAtIso', 'lastPaymentId', 'updatedAt'
+                  ])
+                )
+                || (
+                  incoming().paidAmount < existing().amount
+                  && incoming().status == existing().status
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'paidAmount', 'lastPaymentId', 'updatedAt'
+                  ])
+                )
+              )
             )
           );
         allow delete: if canManageFinance(firmId) && (existing().paidAmount == 0 || isAdminRoleOnly(firmId));
