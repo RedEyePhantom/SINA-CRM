@@ -3,7 +3,6 @@ import { collection, limit, onSnapshot, query, where } from 'firebase/firestore'
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { db } from '../../lib/firebase.ts';
-import { handleFirestoreError, OperationType } from '../../lib/firestoreErrors.ts';
 import type { AiDraftDoc, AiDraftVersionDoc } from './draftingService.ts';
 
 export interface FirmDraftsState {
@@ -11,6 +10,7 @@ export interface FirmDraftsState {
   loadingVersions: boolean;
   drafts: AiDraftDoc[];
   versions: AiDraftVersionDoc[];
+  error: string | null;
 }
 
 export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
@@ -20,6 +20,7 @@ export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [drafts, setDrafts] = useState<AiDraftDoc[]>([]);
   const [versions, setVersions] = useState<AiDraftVersionDoc[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   const isActiveMember = Boolean(activeMembership && activeMembership.status === 'ACTIVE');
   const roles = activeMembership?.roles ?? [];
@@ -36,6 +37,7 @@ export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
     }
 
     setLoadingDrafts(true);
+    setError(null);
     const firmId = activeFirm.firmId;
     const isOwner = activeFirm.ownerUid === user.uid;
 
@@ -59,8 +61,8 @@ export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
         setDrafts(list);
         setLoadingDrafts(false);
       },
-      (error) => {
-        console.warn('AI drafts listener warning:', error.message);
+      (err) => {
+        setError(`خطا در دریافت فهرست پیش‌نویس‌ها: ${err.message}`);
         setLoadingDrafts(false);
       },
     );
@@ -103,8 +105,8 @@ export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
         setVersions(list);
         setLoadingVersions(false);
       },
-      (error) => {
-        console.warn('AI draft versions listener warning:', error.message);
+      (err) => {
+        setError(`خطا در دریافت تاریخچه نسخه‌های پیش‌نویس: ${err.message}`);
         setLoadingVersions(false);
       },
     );
@@ -117,5 +119,6 @@ export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
     loadingVersions,
     drafts,
     versions,
+    error,
   };
 }

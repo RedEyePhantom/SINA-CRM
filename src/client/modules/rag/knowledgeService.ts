@@ -1,9 +1,4 @@
-import {
-  doc,
-  serverTimestamp,
-  Timestamp,
-  writeBatch,
-} from 'firebase/firestore';
+import type { Timestamp } from 'firebase/firestore';
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import type { AiSourceCategory } from '../../../shared/ai/aiTypes.ts';
 import {
@@ -17,8 +12,15 @@ import {
   type KnowledgeVerificationStatus,
   type RankedKnowledgeHit,
 } from '../../../shared/rag/ragTypes.ts';
-import { auth, db } from '../../lib/firebase.ts';
-import { handleFirestoreError, OperationType } from '../../lib/firestoreErrors.ts';
+import { auth } from '../../lib/firebase.ts';
+import {
+  assertFirmScopeContext,
+  assertValidResourceId,
+  ClientRepositoryError,
+  defaultFirmRepository,
+  type FirmRepository,
+  type FirmScopeContext,
+} from '../../lib/firestoreRepository.ts';
 import { buildStaffAccessUids } from '../crm/crmService.ts';
 import type { FirmDoc, FirmMembershipDoc } from '../identity/identityService.ts';
 import type { MatterDoc } from '../matters/matterService.ts';
@@ -53,6 +55,21 @@ interface RagQueryEmbedApiResponse {
   embeddingVector: number[];
 }
 
+const KNOWLEDGE_SOURCE_VERIFY_KEYS = new Set<string>([
+  'verificationStatus',
+  'isActive',
+  'verifiedByUid',
+  'verifiedByName',
+  'verifiedAt',
+  'staffAccessUids',
+]);
+
+const KNOWLEDGE_CHUNK_VERIFY_KEYS = new Set<string>([
+  'verificationStatus',
+  'isActive',
+  'staffAccessUids',
+]);
+
 function generateId(prefix: string): string {
   const raw =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -78,7 +95,29 @@ export async function ingestKnowledgeSource(params: {
     matterId?: string;
     rawText: string;
   };
+  repo?: FirmRepository;
+  fetchImpl?: typeof fetch;
 }): Promise<{ sourceId: string; chunkCount: number; modelName: string }> {
+  const repo = params.repo ?? defaultFirmRepository;
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const firmCtx: FirmScopeContext = {
+    firmId: params.firm.firmId,
+    ownerUid: params.firm.ownerUid,
+    actorUid: params.actorUid,
+  };
+  assertFirmScopeContext(firmCtx);
+  assertValidResourceId(params.actorUid, 'شناسه کاربر');
+
+  if (params.matter) {
+    assertValidResourceId(params.matter.matterId, 'شناسه پرونده');
+    if (params.matter.firmId !== params.firm.firmId) {
+      throw new ClientRepositoryError('TENANT_ISOLATION_VIOLATION', 'پرونده متعلق به این موسسه نیست.');
+    }
+  }
+  if (params.linkedDocumentId) {
+    assertValidResourceId(params.linkedDocumentId, 'شناسه سند');
+  }
+
   if (!hasPermission(params.actorRoles, 'ai.knowledge.write')) {
     throw new Error('نقش فعلی شما مجوز افزودن منبع به پایگاه دانش حقوقی را ندارد.');
   }
@@ -100,7 +139,7 @@ export async function ingestKnowledgeSource(params: {
   }
 
   const idToken = await currentUser.getIdToken();
-  const response = await fetch('/api/v1/rag/embed', {
+  const response = await fetchImpl('/api/v1/rag/embed', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -130,11 +169,17 @@ export async function ingestKnowledgeSource(params: {
   if (!Array.isArray(embedData.chunks) || embedData.chunks.length === 0) {
     throw new Error('هیچ قطعه قابل نمایه‌سازی از متن دریافتی تولید نشد.');
   }
+  if (embedData.chunks.length > 25) {
+    throw new ClientRepositoryError(
+      'VALIDATION_FAILED',
+      'تعداد قطعات دانش بیش از سقف مجاز (۲۵ قطعه) است.',
+    );
+  }
 
   const sourceId = generateId('ksrc');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(params.firm, params.memberships, params.actorUid);
-  const nowServer = serverTimestamp();
+  const nowServer = repo.adapter.serverTimestamp();
 
   const sourcePayload: Record<string, unknown> = {
     sourceId,
@@ -173,63 +218,62 @@ export async function ingestKnowledgeSource(params: {
     sourcePayload.verifiedAt = nowServer;
   }
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', params.firm.firmId, 'knowledgeSources', sourceId), sourcePayload);
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      tx.setScoped(['knowledgeSources', sourceId], sourcePayload);
 
-  for (const slice of embedData.chunks) {
-    const chunkId = `${sourceId}_c${slice.chunkIndex}`;
-    const chunkPayload: Record<string, unknown> = {
-      chunkId,
-      sourceId,
-      firmId: params.firm.firmId,
-      firmOwnerUid: params.firm.ownerUid,
-      chunkIndex: slice.chunkIndex,
-      sourceTitle: parsed.data.title.trim(),
-      sourceType: parsed.data.sourceType,
-      sourceCategory: parsed.data.sourceCategory,
-      verificationStatus: effectiveVerificationStatus,
-      textContent: slice.textContent,
-      normalizedKeywords: slice.normalizedKeywords,
-      tokenEstimate: slice.tokenEstimate,
-      embeddingModel: embedData.modelName,
-      embeddingDimensions: slice.embeddingVector.length,
-      embeddingVector: slice.embeddingVector,
-      isActive: true,
-      staffAccessUids,
-      createdByUid: params.actorUid,
-      createdAt: nowServer,
-      updatedAt: nowServer,
-    };
+      for (const slice of embedData.chunks) {
+        const chunkId = `${sourceId}_c${slice.chunkIndex}`;
+        const chunkPayload: Record<string, unknown> = {
+          chunkId,
+          sourceId,
+          firmId: params.firm.firmId,
+          firmOwnerUid: params.firm.ownerUid,
+          chunkIndex: slice.chunkIndex,
+          sourceTitle: parsed.data.title.trim(),
+          sourceType: parsed.data.sourceType,
+          sourceCategory: parsed.data.sourceCategory,
+          verificationStatus: effectiveVerificationStatus,
+          textContent: slice.textContent,
+          normalizedKeywords: slice.normalizedKeywords,
+          tokenEstimate: slice.tokenEstimate,
+          embeddingModel: embedData.modelName,
+          embeddingDimensions: slice.embeddingVector.length,
+          embeddingVector: slice.embeddingVector,
+          isActive: true,
+          staffAccessUids,
+          createdByUid: params.actorUid,
+          createdAt: nowServer,
+          updatedAt: nowServer,
+        };
 
-    if (parsed.data.citationRef?.trim()) {
-      chunkPayload.citationRef = parsed.data.citationRef.trim();
-    }
-    if (params.matter) {
-      chunkPayload.matterId = params.matter.matterId;
-      chunkPayload.matterInternalRef = params.matter.internalRef;
-    }
+        if (parsed.data.citationRef?.trim()) {
+          chunkPayload.citationRef = parsed.data.citationRef.trim();
+        }
+        if (params.matter) {
+          chunkPayload.matterId = params.matter.matterId;
+          chunkPayload.matterInternalRef = params.matter.internalRef;
+        }
 
-    batch.set(doc(db, 'firms', params.firm.firmId, 'knowledgeChunks', chunkId), chunkPayload);
-  }
+        tx.setScoped(['knowledgeChunks', chunkId], chunkPayload);
+      }
 
-  batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    actorUid: params.actorUid,
-    action: 'KNOWLEDGE_SOURCE_INGESTED',
-    resourceType: 'KNOWLEDGE_SOURCE',
-    resourceId: sourceId,
-    outcome: 'SUCCESS',
-    summary: `ثبت منبع حقوقی «${parsed.data.title.trim().slice(0, 60)}» (${embedData.chunks.length} قطعه · ${effectiveVerificationStatus})`,
-    createdAt: nowServer,
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `firms/${params.firm.firmId}/knowledgeSources/${sourceId}`);
-  }
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        actorUid: params.actorUid,
+        action: 'KNOWLEDGE_SOURCE_INGESTED',
+        resourceType: 'KNOWLEDGE_SOURCE',
+        resourceId: sourceId,
+        outcome: 'SUCCESS',
+        summary: `ثبت منبع حقوقی «${parsed.data.title.trim().slice(0, 60)}» (${embedData.chunks.length} قطعه · ${effectiveVerificationStatus})`,
+        createdAt: nowServer,
+      });
+    },
+    `firms/${params.firm.firmId}/knowledgeSources/${sourceId}`,
+  );
 
   return {
     sourceId,
@@ -248,7 +292,28 @@ export async function verifyKnowledgeSourceAndChunks(params: {
   sourceChunks: readonly KnowledgeChunkDoc[];
   verificationStatus: KnowledgeVerificationStatus;
   isActive: boolean;
+  repo?: FirmRepository;
 }): Promise<void> {
+  const repo = params.repo ?? defaultFirmRepository;
+  const firmCtx: FirmScopeContext = {
+    firmId: params.firm.firmId,
+    ownerUid: params.firm.ownerUid,
+    actorUid: params.actorUid,
+  };
+  assertFirmScopeContext(firmCtx);
+  assertValidResourceId(params.actorUid, 'شناسه کاربر');
+  assertValidResourceId(params.source.sourceId, 'شناسه منبع');
+
+  for (const chunk of params.sourceChunks) {
+    assertValidResourceId(chunk.chunkId, 'شناسه قطعه دانش');
+    if (chunk.firmId !== params.firm.firmId || chunk.sourceId !== params.source.sourceId) {
+      throw new ClientRepositoryError(
+        'TENANT_ISOLATION_VIOLATION',
+        'قطعه دانش متعلق به این منبع یا موسسه نیست.',
+      );
+    }
+  }
+
   if (!hasPermission(params.actorRoles, 'ai.knowledge.verify')) {
     throw new Error('تنها مالک، مدیر موسسه یا وکیل مسئول مجاز به تایید یا تغییر وضعیت منابع پایگاه دانش است.');
   }
@@ -263,50 +328,56 @@ export async function verifyKnowledgeSourceAndChunks(params: {
 
   const staffAccessUids = buildStaffAccessUids(params.firm, params.memberships, params.actorUid);
   const auditId = generateId('aud');
-  const nowServer = serverTimestamp();
 
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', params.firm.firmId, 'knowledgeSources', params.source.sourceId), {
-    verificationStatus: parsed.data.verificationStatus,
-    isActive: parsed.data.isActive,
-    verifiedByUid: params.actorUid,
-    verifiedByName: params.actorName.trim(),
-    verifiedAt: nowServer,
-    staffAccessUids,
-    updatedAt: nowServer,
-  });
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveSource = await tx.getScoped<KnowledgeSourceDoc>([
+        'knowledgeSources',
+        params.source.sourceId,
+      ]);
+      const nowServer = repo.adapter.serverTimestamp();
 
-  for (const chunk of params.sourceChunks) {
-    batch.update(doc(db, 'firms', params.firm.firmId, 'knowledgeChunks', chunk.chunkId), {
-      verificationStatus: parsed.data.verificationStatus,
-      isActive: parsed.data.isActive,
-      staffAccessUids,
-      updatedAt: nowServer,
-    });
-  }
+      tx.updateScoped(
+        ['knowledgeSources', liveSource.sourceId],
+        {
+          verificationStatus: parsed.data.verificationStatus,
+          isActive: parsed.data.isActive,
+          verifiedByUid: params.actorUid,
+          verifiedByName: params.actorName.trim(),
+          verifiedAt: nowServer,
+          staffAccessUids,
+        },
+        { allowedKeys: KNOWLEDGE_SOURCE_VERIFY_KEYS },
+      );
 
-  batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    actorUid: params.actorUid,
-    action: 'KNOWLEDGE_SOURCE_VERIFIED',
-    resourceType: 'KNOWLEDGE_SOURCE',
-    resourceId: params.source.sourceId,
-    outcome: 'SUCCESS',
-    summary: `به‌روزرسانی وضعیت اعتبار منبع «${params.source.title.slice(0, 60)}» به ${parsed.data.verificationStatus} (${parsed.data.isActive ? 'فعال' : 'غیرفعال'})`,
-    createdAt: nowServer,
-  });
+      for (const chunk of params.sourceChunks) {
+        tx.updateScoped(
+          ['knowledgeChunks', chunk.chunkId],
+          {
+            verificationStatus: parsed.data.verificationStatus,
+            isActive: parsed.data.isActive,
+            staffAccessUids,
+          },
+          { allowedKeys: KNOWLEDGE_CHUNK_VERIFY_KEYS },
+        );
+      }
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `firms/${params.firm.firmId}/knowledgeSources/${params.source.sourceId}`,
-    );
-  }
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        actorUid: params.actorUid,
+        action: 'KNOWLEDGE_SOURCE_VERIFIED',
+        resourceType: 'KNOWLEDGE_SOURCE',
+        resourceId: liveSource.sourceId,
+        outcome: 'SUCCESS',
+        summary: `به‌روزرسانی وضعیت اعتبار منبع «${liveSource.title.slice(0, 60)}» به ${parsed.data.verificationStatus} (${parsed.data.isActive ? 'فعال' : 'غیرفعال'})`,
+        createdAt: nowServer,
+      });
+    },
+    `firms/${params.firm.firmId}/knowledgeSources/${params.source.sourceId}`,
+  );
 }
 
 export async function retrieveGroundedRagHits(params: {
@@ -317,9 +388,17 @@ export async function retrieveGroundedRagHits(params: {
   activeMatterId?: string | null;
   restrictToMatter?: boolean;
   topK?: number;
+  fetchImpl?: typeof fetch;
 }): Promise<{ hits: RankedKnowledgeHit[]; embeddingModel: string | null }> {
+  assertValidResourceId(params.firmId, 'شناسه موسسه');
+  if (params.activeMatterId) {
+    assertValidResourceId(params.activeMatterId, 'شناسه پرونده');
+  }
+  const fetchImpl = params.fetchImpl ?? fetch;
+
   const allowedSet = new Set<AiSourceCategory>(params.allowedSources);
   const eligible = params.chunks.filter((chunk) => {
+    if (chunk.firmId !== params.firmId) return false;
     if (!chunk.isActive) return false;
     if (!allowedSet.has(chunk.sourceCategory)) return false;
     if (chunk.matterId && params.activeMatterId && chunk.matterId !== params.activeMatterId) return false;
@@ -339,7 +418,7 @@ export async function retrieveGroundedRagHits(params: {
   }
 
   const idToken = await currentUser.getIdToken();
-  const response = await fetch('/api/v1/rag/query-embed', {
+  const response = await fetchImpl('/api/v1/rag/query-embed', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

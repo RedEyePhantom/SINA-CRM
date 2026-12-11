@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import firebaseConfig from '../../../firebase-applet-config.json' with { type: 'json' };
-import { decodeFirestoreFields, isValidResourceId } from './serverAuthorization.ts';
+import {
+  createFirestoreRestClient,
+  encodeFirestoreFields,
+  isValidResourceId,
+  parseValidIsoTimestamp,
+} from './firestoreRestClient.ts';
 
-const FIRESTORE_REVOCATION_TIMEOUT_MS = 6_000;
 const DEFAULT_MAX_TX_RETRIES = 6;
 const DEFAULT_SINGLE_TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
 
@@ -110,11 +113,6 @@ export interface FirestoreSessionRevocationStoreOptions {
   maxTxRetries?: number;
 }
 
-type FirestoreWriteValue =
-  | { stringValue: string }
-  | { integerValue: string }
-  | { booleanValue: boolean };
-
 export function hashBearerToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken.trim()).digest('hex');
 }
@@ -133,11 +131,40 @@ export function resolveTokenIssuedAtSec(decoded: DecodedIdToken): number {
   return 0;
 }
 
+const ACCOUNT_STATE_ALLOWED_KEYS = new Set([
+  'revocationId',
+  'uid',
+  'scope',
+  'tokensValidAfterSec',
+  'sessionVersion',
+  'accountSuspended',
+  'revokedAt',
+  'updatedAt',
+]);
+
+const SINGLE_SESSION_ALLOWED_KEYS = new Set([
+  'revocationId',
+  'uid',
+  'scope',
+  'tokenHash',
+  'expiresAtMs',
+  'expiresAtIso',
+  'revokedAt',
+  'updatedAt',
+]);
+
+
 function parseRevokedTokenRecord(
   decoded: Record<string, unknown>,
   expectedUid: string,
   expectedHash: string,
 ): RevokedTokenRecord | null {
+  for (const key of Object.keys(decoded)) {
+    if (!SINGLE_SESSION_ALLOWED_KEYS.has(key)) {
+      return null;
+    }
+  }
+
   const revocationId =
     typeof decoded.revocationId === 'string' ? decoded.revocationId.trim() : '';
   const uid = typeof decoded.uid === 'string' ? decoded.uid.trim() : '';
@@ -147,16 +174,21 @@ function parseRevokedTokenRecord(
     typeof decoded.expiresAtMs === 'number' && Number.isSafeInteger(decoded.expiresAtMs)
       ? decoded.expiresAtMs
       : -1;
-  const expiresAtIso =
-    typeof decoded.expiresAtIso === 'string' ? decoded.expiresAtIso.trim() : '';
+  const expiresAtIso = parseValidIsoTimestamp(decoded.expiresAtIso);
+  const revokedAt = parseValidIsoTimestamp(decoded.revokedAt);
+  const updatedAt = parseValidIsoTimestamp(decoded.updatedAt);
 
   if (
     !isValidResourceId(revocationId) ||
+    !/^tok_[a-f0-9]{56}$/.test(revocationId) ||
     uid !== expectedUid ||
     scope !== 'SINGLE_SESSION' ||
+    !/^[a-f0-9]{64}$/.test(tokenHash) ||
     tokenHash !== expectedHash ||
     expiresAtMs < 1 ||
-    !expiresAtIso
+    !expiresAtIso ||
+    !revokedAt ||
+    !updatedAt
   ) {
     return null;
   }
@@ -171,156 +203,74 @@ function parseRevokedTokenRecord(
   };
 }
 
-function parseAccountStateRecord(
+export function parseAccountStateRecord(
   decoded: Record<string, unknown>,
   expectedUid: string,
 ): UserRevocationState | null {
+  if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+    return null;
+  }
+
+  for (const key of Object.keys(decoded)) {
+    if (!ACCOUNT_STATE_ALLOWED_KEYS.has(key)) {
+      return null;
+    }
+  }
+
   const revocationId =
     typeof decoded.revocationId === 'string' ? decoded.revocationId.trim() : '';
   const uid = typeof decoded.uid === 'string' ? decoded.uid.trim() : '';
   const scope =
     decoded.scope === 'ALL_SESSIONS' || decoded.scope === 'ACCOUNT_STATE' ? decoded.scope : null;
-  const tokensValidAfterSec =
-    typeof decoded.tokensValidAfterSec === 'number' && Number.isSafeInteger(decoded.tokensValidAfterSec)
-      ? decoded.tokensValidAfterSec
-      : -1;
-  const sessionVersion =
-    typeof decoded.sessionVersion === 'number' && Number.isSafeInteger(decoded.sessionVersion)
-      ? decoded.sessionVersion
-      : 0;
-  const accountSuspended =
-    typeof decoded.accountSuspended === 'boolean' ? decoded.accountSuspended : false;
-  const updatedAtIso =
-    typeof decoded.updatedAt === 'string' && decoded.updatedAt.trim().length > 0
-      ? decoded.updatedAt.trim()
-      : undefined;
 
   if (
     revocationId !== 'account_state' ||
     uid !== expectedUid ||
     !scope ||
-    tokensValidAfterSec < 0 ||
-    sessionVersion < 1
+    typeof decoded.tokensValidAfterSec !== 'number' ||
+    !Number.isSafeInteger(decoded.tokensValidAfterSec) ||
+    decoded.tokensValidAfterSec < 0 ||
+    typeof decoded.sessionVersion !== 'number' ||
+    !Number.isSafeInteger(decoded.sessionVersion) ||
+    decoded.sessionVersion < 1 ||
+    typeof decoded.accountSuspended !== 'boolean'
   ) {
+    return null;
+  }
+
+  const revokedAtIso = parseValidIsoTimestamp(decoded.revokedAt);
+  const updatedAtIso = parseValidIsoTimestamp(decoded.updatedAt);
+  if (!revokedAtIso || !updatedAtIso) {
     return null;
   }
 
   return {
     uid,
-    tokensValidAfterSec,
-    sessionVersion,
-    accountSuspended,
-    ...(updatedAtIso ? { updatedAtIso } : {}),
+    tokensValidAfterSec: decoded.tokensValidAfterSec,
+    sessionVersion: decoded.sessionVersion,
+    accountSuspended: decoded.accountSuspended,
+    updatedAtIso,
   };
-}
-
-async function pauseBriefly(ms: number): Promise<void> {
-  if (ms <= 0) return;
-  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export function createFirestoreSessionRevocationStore(
   options: FirestoreSessionRevocationStoreOptions = {},
 ): SessionRevocationStore {
-  const projectId = options.projectId ?? firebaseConfig.projectId;
-  const databaseId = options.databaseId ?? firebaseConfig.firestoreDatabaseId;
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  const timeoutMs = options.timeoutMs ?? FIRESTORE_REVOCATION_TIMEOUT_MS;
   const maxTxRetries = Math.max(1, options.maxTxRetries ?? DEFAULT_MAX_TX_RETRIES);
-
-  const docsBaseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-    projectId,
-  )}/databases/${encodeURIComponent(databaseId)}/documents`;
+  const restClient = createFirestoreRestClient({
+    projectId: options.projectId,
+    databaseId: options.databaseId,
+    fetchImpl: options.fetchImpl,
+    timeoutMs: options.timeoutMs,
+    maxTxRetries,
+  });
 
   function buildDocName(uid: string, revocationId: string): string {
-    return `projects/${projectId}/databases/${databaseId}/documents/users/${uid}/revocations/${revocationId}`;
+    return restClient.buildDocName(['users', uid, 'revocations', revocationId]);
   }
 
   function buildUserDocName(uid: string): string {
-    return `projects/${projectId}/databases/${databaseId}/documents/users/${uid}`;
-  }
-
-  async function timedFetch(url: string, init: RequestInit): Promise<Response> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      return await fetchImpl(url, { ...init, signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function rollbackTransaction(rawToken: string, transaction: string): Promise<void> {
-    try {
-      await timedFetch(`${docsBaseUrl}:rollback`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${rawToken}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({ transaction }),
-      });
-    } catch {
-      // Best-effort cleanup only
-    }
-  }
-
-  async function readDocumentPath(
-    rawToken: string,
-    segments: readonly string[],
-    transaction?: string,
-  ): Promise<
-    | { status: 'FOUND'; fields: Record<string, unknown>; updateTime?: string }
-    | { status: 'NOT_FOUND' }
-    | { status: 'PERMISSION_DENIED' }
-    | { status: 'UNAVAILABLE' }
-  > {
-    const cleanToken = rawToken.trim();
-    if (!cleanToken || segments.some((s) => !isValidResourceId(s))) {
-      return { status: 'UNAVAILABLE' };
-    }
-
-    const encodedPath = segments.map((s) => encodeURIComponent(s)).join('/');
-    const txQuery = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
-    const url = `${docsBaseUrl}/${encodedPath}${txQuery}`;
-
-    try {
-      const response = await timedFetch(url, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${cleanToken}`,
-          Accept: 'application/json',
-        },
-      });
-
-      if (response.status === 404) {
-        return { status: 'NOT_FOUND' };
-      }
-      if (response.status === 401 || response.status === 403) {
-        return { status: 'PERMISSION_DENIED' };
-      }
-      if (!response.ok) {
-        return { status: 'UNAVAILABLE' };
-      }
-
-      const payload = (await response.json().catch(() => null)) as {
-        fields?: Record<string, Parameters<typeof decodeFirestoreFields>[0][string]>;
-        updateTime?: string;
-      } | null;
-
-      if (!payload || !payload.fields || typeof payload.fields !== 'object') {
-        return { status: 'UNAVAILABLE' };
-      }
-
-      return {
-        status: 'FOUND',
-        fields: decodeFirestoreFields(payload.fields),
-        updateTime: typeof payload.updateTime === 'string' ? payload.updateTime : undefined,
-      };
-    } catch {
-      return { status: 'UNAVAILABLE' };
-    }
+    return restClient.buildDocName(['users', uid]);
   }
 
   async function readRevocationDocument(
@@ -332,9 +282,13 @@ export function createFirestoreSessionRevocationStore(
     | { status: 'FOUND'; fields: Record<string, unknown>; updateTime?: string }
     | { status: 'NOT_FOUND' | 'UNAVAILABLE' }
   > {
-    const res = await readDocumentPath(rawToken, ['users', uid, 'revocations', revocationId], transaction);
+    const res = await restClient.readRawDocument(
+      rawToken,
+      ['users', uid, 'revocations', revocationId],
+      transaction,
+    );
     if (res.status === 'FOUND') {
-      return res;
+      return { status: 'FOUND', fields: res.data, updateTime: res.updateTime };
     }
     if (res.status === 'NOT_FOUND') {
       return { status: 'NOT_FOUND' };
@@ -355,152 +309,78 @@ export function createFirestoreSessionRevocationStore(
       throw new SessionRevocationStoreUnavailableError();
     }
 
-    for (let attempt = 0; attempt < maxTxRetries; attempt += 1) {
-      let transactionId = '';
-      try {
-        const beginRes = await timedFetch(`${docsBaseUrl}:beginTransaction`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${cleanToken}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({ options: { readWrite: {} } }),
+    const txRes = await restClient.runReadWriteTransaction<UserRevocationState>(
+      cleanToken,
+      async (tx) => {
+        const txRead = await tx.readRawDocument(['users', params.uid, 'revocations', 'account_state']);
+        if (txRead.status === 'UNAVAILABLE' || txRead.status === 'PERMISSION_DENIED') {
+          throw new SessionRevocationStoreUnavailableError();
+        }
+
+        let existingState: UserRevocationState | null = null;
+        let existingUpdateTime: string | undefined;
+        if (txRead.status === 'FOUND') {
+          existingState = parseAccountStateRecord(txRead.data, params.uid);
+          if (!existingState || !txRead.updateTime) {
+            throw new SessionRevocationStoreUnavailableError();
+          }
+          existingUpdateTime = txRead.updateTime;
+        }
+
+        const prevCutoff = existingState?.tokensValidAfterSec ?? 0;
+        const requestedCutoff = Math.max(0, Math.floor(params.revokedAtSec));
+        const nextCutoff = Math.max(prevCutoff, requestedCutoff);
+        const nextVersion = (existingState?.sessionVersion ?? 0) + 1;
+        const nextSuspended =
+          params.scope === 'ACCOUNT_STATE' && typeof params.explicitSuspended === 'boolean'
+            ? params.explicitSuspended
+            : typeof params.explicitSuspended === 'boolean'
+              ? existingState?.accountSuspended
+                ? true
+                : params.explicitSuspended
+              : Boolean(existingState?.accountSuspended);
+
+        const fields = encodeFirestoreFields({
+          revocationId: 'account_state',
+          uid: params.uid,
+          scope: params.scope,
+          tokensValidAfterSec: nextCutoff,
+          sessionVersion: nextVersion,
+          accountSuspended: nextSuspended,
         });
 
-        if (!beginRes.ok) {
-          throw new SessionRevocationStoreUnavailableError();
-        }
-
-        const beginBody = (await beginRes.json().catch(() => null)) as {
-          transaction?: string;
-        } | null;
-        if (!beginBody?.transaction) {
-          throw new SessionRevocationStoreUnavailableError();
-        }
-        transactionId = beginBody.transaction;
-      } catch (err) {
-        if (err instanceof SessionRevocationStoreUnavailableError) {
-          throw err;
-        }
-        throw new SessionRevocationStoreUnavailableError();
-      }
-
-      const txRead = await readRevocationDocument(
-        cleanToken,
-        params.uid,
-        'account_state',
-        transactionId,
-      );
-
-      if (txRead.status === 'UNAVAILABLE') {
-        await rollbackTransaction(cleanToken, transactionId);
-        throw new SessionRevocationStoreUnavailableError();
-      }
-
-      let existingState: UserRevocationState | null = null;
-      let existingUpdateTime: string | undefined;
-      if (txRead.status === 'FOUND') {
-        existingState = parseAccountStateRecord(txRead.fields, params.uid);
-        if (!existingState || !txRead.updateTime) {
-          await rollbackTransaction(cleanToken, transactionId);
-          throw new SessionRevocationStoreUnavailableError();
-        }
-        existingUpdateTime = txRead.updateTime;
-      }
-
-      const prevCutoff = existingState?.tokensValidAfterSec ?? 0;
-      const requestedCutoff = Math.max(0, Math.floor(params.revokedAtSec));
-      const nextCutoff = Math.max(prevCutoff, requestedCutoff);
-      const nextVersion = (existingState?.sessionVersion ?? 0) + 1;
-      const nextSuspended =
-        params.scope === 'ACCOUNT_STATE' && typeof params.explicitSuspended === 'boolean'
-          ? params.explicitSuspended
-          : typeof params.explicitSuspended === 'boolean'
-            ? existingState?.accountSuspended
-              ? true
-              : params.explicitSuspended
-            : Boolean(existingState?.accountSuspended);
-
-      const fields: Record<string, FirestoreWriteValue> = {
-        revocationId: { stringValue: 'account_state' },
-        uid: { stringValue: params.uid },
-        scope: { stringValue: params.scope },
-        tokensValidAfterSec: { integerValue: String(nextCutoff) },
-        sessionVersion: { integerValue: String(nextVersion) },
-        accountSuspended: { booleanValue: nextSuspended },
-      };
-
-      const currentDocument = existingUpdateTime
-        ? { updateTime: existingUpdateTime }
-        : { exists: false };
-
-      try {
-        const commitRes = await timedFetch(`${docsBaseUrl}:commit`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${cleanToken}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            transaction: transactionId,
-            writes: [
-              {
-                update: {
-                  name: buildDocName(params.uid, 'account_state'),
-                  fields,
-                },
-                updateTransforms: [
-                  { fieldPath: 'revokedAt', setToServerValue: 'REQUEST_TIME' },
-                  { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
-                ],
-                currentDocument,
-              },
-            ],
-          }),
-        });
-
-        if (commitRes.ok) {
-          return {
+        return {
+          action: 'COMMIT',
+          result: {
             uid: params.uid,
             tokensValidAfterSec: nextCutoff,
             sessionVersion: nextVersion,
             accountSuspended: nextSuspended,
-          };
-        }
+          },
+          writes: [
+            {
+              update: {
+                name: buildDocName(params.uid, 'account_state'),
+                fields,
+              },
+              updateTransforms: [
+                { fieldPath: 'revokedAt', setToServerValue: 'REQUEST_TIME' },
+                { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+              ],
+              currentDocument: existingUpdateTime
+                ? { updateTime: existingUpdateTime }
+                : { exists: false },
+            },
+          ],
+        };
+      },
+      { maxRetries: maxTxRetries, baseDelayMs: 3 },
+    );
 
-        if (commitRes.status === 409) {
-          await pauseBriefly(Math.min(20, (attempt + 1) * 3));
-          continue;
-        }
-
-        if (commitRes.status === 400) {
-          const errJson = (await commitRes.json().catch(() => null)) as {
-            error?: { status?: string };
-          } | null;
-          if (
-            errJson?.error?.status === 'ABORTED' ||
-            errJson?.error?.status === 'ALREADY_EXISTS' ||
-            errJson?.error?.status === 'FAILED_PRECONDITION'
-          ) {
-            await pauseBriefly(Math.min(20, (attempt + 1) * 3));
-            continue;
-          }
-        }
-
-        await rollbackTransaction(cleanToken, transactionId);
-        throw new SessionRevocationStoreUnavailableError();
-      } catch (err) {
-        await rollbackTransaction(cleanToken, transactionId);
-        if (err instanceof SessionRevocationStoreUnavailableError) {
-          throw err;
-        }
-        throw new SessionRevocationStoreUnavailableError();
-      }
+    if (txRes.status !== 'OK') {
+      throw new SessionRevocationStoreUnavailableError();
     }
-
-    throw new SessionRevocationStoreUnavailableError();
+    return txRes.value;
   }
 
   async function setAccountLifecycleAtomically(params: {
@@ -514,193 +394,102 @@ export function createFirestoreSessionRevocationStore(
       throw new SessionRevocationStoreUnavailableError();
     }
 
-    for (let attempt = 0; attempt < maxTxRetries; attempt += 1) {
-      let transactionId = '';
-      try {
-        const beginRes = await timedFetch(`${docsBaseUrl}:beginTransaction`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${cleanToken}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({ options: { readWrite: {} } }),
-        });
+    const txRes = await restClient.runReadWriteTransaction<AccountLifecycleResult>(
+      cleanToken,
+      async (tx) => {
+        const [userRead, stateRead] = await Promise.all([
+          tx.readRawDocument(['users', params.targetUid]),
+          tx.readRawDocument(['users', params.targetUid, 'revocations', 'account_state']),
+        ]);
 
-        if (beginRes.status === 401 || beginRes.status === 403) {
+        if (userRead.status === 'NOT_FOUND') {
+          throw new AccountLifecycleTargetNotFoundError();
+        }
+        if (userRead.status === 'PERMISSION_DENIED' || stateRead.status === 'PERMISSION_DENIED') {
           throw new AccountLifecyclePermissionDeniedError();
         }
-        if (!beginRes.ok) {
+        if (userRead.status !== 'FOUND' || stateRead.status === 'UNAVAILABLE') {
           throw new SessionRevocationStoreUnavailableError();
         }
 
-        const beginBody = (await beginRes.json().catch(() => null)) as {
-          transaction?: string;
-        } | null;
-        if (!beginBody?.transaction) {
+        const targetDocUid =
+          typeof userRead.data.uid === 'string' ? userRead.data.uid.trim() : '';
+        if (targetDocUid !== params.targetUid || !userRead.updateTime) {
           throw new SessionRevocationStoreUnavailableError();
         }
-        transactionId = beginBody.transaction;
-      } catch (err) {
-        if (
-          err instanceof AccountLifecyclePermissionDeniedError ||
-          err instanceof SessionRevocationStoreUnavailableError
-        ) {
-          throw err;
+
+        let existingState: UserRevocationState | null = null;
+        let existingStateUpdateTime: string | undefined;
+        if (stateRead.status === 'FOUND') {
+          existingState = parseAccountStateRecord(stateRead.data, params.targetUid);
+          if (!existingState || !stateRead.updateTime) {
+            throw new SessionRevocationStoreUnavailableError();
+          }
+          existingStateUpdateTime = stateRead.updateTime;
         }
-        throw new SessionRevocationStoreUnavailableError();
-      }
 
-      const [userRead, stateRead] = await Promise.all([
-        readDocumentPath(cleanToken, ['users', params.targetUid], transactionId),
-        readDocumentPath(
-          cleanToken,
-          ['users', params.targetUid, 'revocations', 'account_state'],
-          transactionId,
-        ),
-      ]);
+        const prevCutoff = existingState?.tokensValidAfterSec ?? 0;
+        const requestedCutoff = Math.max(0, Math.floor(params.revokedAtSec));
+        const nextCutoff = Math.max(prevCutoff, requestedCutoff);
+        const nextVersion = (existingState?.sessionVersion ?? 0) + 1;
+        const nextSuspended = params.accountStatus === 'SUSPENDED';
 
-      if (userRead.status === 'NOT_FOUND') {
-        await rollbackTransaction(cleanToken, transactionId);
-        throw new AccountLifecycleTargetNotFoundError();
-      }
-      if (userRead.status === 'PERMISSION_DENIED' || stateRead.status === 'PERMISSION_DENIED') {
-        await rollbackTransaction(cleanToken, transactionId);
-        throw new AccountLifecyclePermissionDeniedError();
-      }
-      if (userRead.status !== 'FOUND' || stateRead.status === 'UNAVAILABLE') {
-        await rollbackTransaction(cleanToken, transactionId);
-        throw new SessionRevocationStoreUnavailableError();
-      }
-
-      const targetDocUid =
-        typeof userRead.fields.uid === 'string' ? userRead.fields.uid.trim() : '';
-      if (targetDocUid !== params.targetUid || !userRead.updateTime) {
-        await rollbackTransaction(cleanToken, transactionId);
-        throw new SessionRevocationStoreUnavailableError();
-      }
-
-      let existingState: UserRevocationState | null = null;
-      let existingStateUpdateTime: string | undefined;
-      if (stateRead.status === 'FOUND') {
-        existingState = parseAccountStateRecord(stateRead.fields, params.targetUid);
-        if (!existingState || !stateRead.updateTime) {
-          await rollbackTransaction(cleanToken, transactionId);
-          throw new SessionRevocationStoreUnavailableError();
-        }
-        existingStateUpdateTime = stateRead.updateTime;
-      }
-
-      const prevCutoff = existingState?.tokensValidAfterSec ?? 0;
-      const requestedCutoff = Math.max(0, Math.floor(params.revokedAtSec));
-      const nextCutoff = Math.max(prevCutoff, requestedCutoff);
-      const nextVersion = (existingState?.sessionVersion ?? 0) + 1;
-      const nextSuspended = params.accountStatus === 'SUSPENDED';
-
-      const stateFields: Record<string, FirestoreWriteValue> = {
-        revocationId: { stringValue: 'account_state' },
-        uid: { stringValue: params.targetUid },
-        scope: { stringValue: 'ACCOUNT_STATE' },
-        tokensValidAfterSec: { integerValue: String(nextCutoff) },
-        sessionVersion: { integerValue: String(nextVersion) },
-        accountSuspended: { booleanValue: nextSuspended },
-      };
-
-      const stateCurrentDocument = existingStateUpdateTime
-        ? { updateTime: existingStateUpdateTime }
-        : { exists: false };
-
-      try {
-        const commitRes = await timedFetch(`${docsBaseUrl}:commit`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${cleanToken}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            transaction: transactionId,
-            writes: [
-              {
-                update: {
-                  name: buildUserDocName(params.targetUid),
-                  fields: {
-                    accountStatus: { stringValue: params.accountStatus },
-                  },
-                },
-                updateMask: {
-                  fieldPaths: ['accountStatus'],
-                },
-                updateTransforms: [
-                  { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
-                ],
-                currentDocument: { updateTime: userRead.updateTime },
-              },
-              {
-                update: {
-                  name: buildDocName(params.targetUid, 'account_state'),
-                  fields: stateFields,
-                },
-                updateTransforms: [
-                  { fieldPath: 'revokedAt', setToServerValue: 'REQUEST_TIME' },
-                  { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
-                ],
-                currentDocument: stateCurrentDocument,
-              },
-            ],
-          }),
-        });
-
-        if (commitRes.ok) {
-          return {
+        return {
+          action: 'COMMIT',
+          result: {
             uid: params.targetUid,
             accountStatus: params.accountStatus,
             accountSuspended: nextSuspended,
             tokensValidAfterSec: nextCutoff,
             sessionVersion: nextVersion,
             updatedAtIso: new Date().toISOString(),
-          };
-        }
+          },
+          writes: [
+            {
+              update: {
+                name: buildUserDocName(params.targetUid),
+                fields: encodeFirestoreFields({ accountStatus: params.accountStatus }),
+              },
+              updateMask: {
+                fieldPaths: ['accountStatus'],
+              },
+              updateTransforms: [
+                { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+              ],
+              currentDocument: { updateTime: userRead.updateTime },
+            },
+            {
+              update: {
+                name: buildDocName(params.targetUid, 'account_state'),
+                fields: encodeFirestoreFields({
+                  revocationId: 'account_state',
+                  uid: params.targetUid,
+                  scope: 'ACCOUNT_STATE',
+                  tokensValidAfterSec: nextCutoff,
+                  sessionVersion: nextVersion,
+                  accountSuspended: nextSuspended,
+                }),
+              },
+              updateTransforms: [
+                { fieldPath: 'revokedAt', setToServerValue: 'REQUEST_TIME' },
+                { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+              ],
+              currentDocument: existingStateUpdateTime
+                ? { updateTime: existingStateUpdateTime }
+                : { exists: false },
+            },
+          ],
+        };
+      },
+      { maxRetries: maxTxRetries, baseDelayMs: 3 },
+    );
 
-        if (commitRes.status === 401 || commitRes.status === 403) {
-          await rollbackTransaction(cleanToken, transactionId);
-          throw new AccountLifecyclePermissionDeniedError();
-        }
-
-        if (commitRes.status === 409) {
-          await pauseBriefly(Math.min(20, (attempt + 1) * 3));
-          continue;
-        }
-
-        if (commitRes.status === 400) {
-          const errJson = (await commitRes.json().catch(() => null)) as {
-            error?: { status?: string };
-          } | null;
-          if (
-            errJson?.error?.status === 'ABORTED' ||
-            errJson?.error?.status === 'ALREADY_EXISTS' ||
-            errJson?.error?.status === 'FAILED_PRECONDITION'
-          ) {
-            await pauseBriefly(Math.min(20, (attempt + 1) * 3));
-            continue;
-          }
-        }
-
-        await rollbackTransaction(cleanToken, transactionId);
-        throw new SessionRevocationStoreUnavailableError();
-      } catch (err) {
-        await rollbackTransaction(cleanToken, transactionId);
-        if (
-          err instanceof AccountLifecyclePermissionDeniedError ||
-          err instanceof AccountLifecycleTargetNotFoundError ||
-          err instanceof SessionRevocationStoreUnavailableError
-        ) {
-          throw err;
-        }
-        throw new SessionRevocationStoreUnavailableError();
-      }
+    if (txRes.status === 'OK') {
+      return txRes.value;
     }
-
+    if (txRes.status === 'PERMISSION_DENIED') {
+      throw new AccountLifecyclePermissionDeniedError();
+    }
     throw new SessionRevocationStoreUnavailableError();
   }
 
@@ -721,80 +510,49 @@ export function createFirestoreSessionRevocationStore(
       );
       const expiresAtIso = new Date(safeExpMs).toISOString();
 
-      const fields: Record<string, FirestoreWriteValue> = {
-        revocationId: { stringValue: revocationId },
-        uid: { stringValue: uid },
-        scope: { stringValue: 'SINGLE_SESSION' },
-        tokenHash: { stringValue: tokenHash },
-        expiresAtMs: { integerValue: String(safeExpMs) },
-        expiresAtIso: { stringValue: expiresAtIso },
-      };
-
-      try {
-        const response = await timedFetch(`${docsBaseUrl}:commit`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${cleanToken}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+      const commit = await restClient.commitWrites(cleanToken, [
+        {
+          update: {
+            name: buildDocName(uid, revocationId),
+            fields: encodeFirestoreFields({
+              revocationId,
+              uid,
+              scope: 'SINGLE_SESSION',
+              tokenHash,
+              expiresAtMs: safeExpMs,
+              expiresAtIso,
+            }),
           },
-          body: JSON.stringify({
-            writes: [
-              {
-                update: {
-                  name: buildDocName(uid, revocationId),
-                  fields,
-                },
-                updateTransforms: [
-                  { fieldPath: 'revokedAt', setToServerValue: 'REQUEST_TIME' },
-                  { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
-                ],
-                currentDocument: { exists: false },
-              },
-            ],
-          }),
-        });
+          updateTransforms: [
+            { fieldPath: 'revokedAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+          currentDocument: { exists: false },
+        },
+      ]);
 
-        if (response.ok) {
-          return {
-            revocationId,
-            tokenHash,
-            uid,
-            scope: 'SINGLE_SESSION',
-            expiresAtMs: safeExpMs,
-            expiresAtIso,
-          };
-        }
-
-        if (response.status === 409 || response.status === 400) {
-          if (response.status === 400) {
-            const errJson = (await response.json().catch(() => null)) as {
-              error?: { status?: string };
-            } | null;
-            if (
-              errJson?.error?.status !== 'ALREADY_EXISTS' &&
-              errJson?.error?.status !== 'FAILED_PRECONDITION'
-            ) {
-              throw new SessionRevocationStoreUnavailableError();
-            }
-          }
-
-          const existingRead = await readRevocationDocument(cleanToken, uid, revocationId);
-          if (existingRead.status === 'FOUND') {
-            const parsed = parseRevokedTokenRecord(existingRead.fields, uid, tokenHash);
-            if (parsed) {
-              return parsed;
-            }
-          }
-        }
-
-        throw new SessionRevocationStoreUnavailableError();
-      } catch (err) {
-        if (err instanceof SessionRevocationStoreUnavailableError) {
-          throw err;
-        }
-        throw new SessionRevocationStoreUnavailableError();
+      if (commit.status === 'COMMITTED') {
+        return {
+          revocationId,
+          tokenHash,
+          uid,
+          scope: 'SINGLE_SESSION',
+          expiresAtMs: safeExpMs,
+          expiresAtIso,
+        };
       }
+
+      if (commit.status === 'CONFLICT') {
+        const existingRead = await readRevocationDocument(cleanToken, uid, revocationId);
+        if (existingRead.status === 'FOUND') {
+          const parsed = parseRevokedTokenRecord(existingRead.fields, uid, tokenHash);
+          if (parsed) {
+            return parsed;
+          }
+        }
+      }
+
+      throw new SessionRevocationStoreUnavailableError();
     },
 
     async revokeAllForUid({

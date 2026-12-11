@@ -1,6 +1,5 @@
 import type { Request } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import firebaseConfig from '../../../firebase-applet-config.json' with { type: 'json' };
 import type { AiSourceCategory } from '../../shared/ai/aiTypes.ts';
 import {
   hasPermission,
@@ -11,13 +10,14 @@ import {
 } from '../../shared/auth/roles.ts';
 import type { CurrencyUnit } from '../../shared/localization/currency.ts';
 import { AppHttpError } from '../middleware/errorHandler.ts';
+import {
+  createFirestoreRestClient,
+  decodeFirestoreFields,
+  decodeFirestoreValue,
+  isValidResourceId,
+} from './firestoreRestClient.ts';
 
-const SAFE_RESOURCE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
-const FIRESTORE_REST_TIMEOUT_MS = 6_000;
-
-export function isValidResourceId(value: unknown): value is string {
-  return typeof value === 'string' && SAFE_RESOURCE_ID_RE.test(value);
-}
+export { decodeFirestoreFields, decodeFirestoreValue, isValidResourceId };
 
 export type StoreLookupResult<T> =
   | { status: 'FOUND'; data: T }
@@ -178,47 +178,6 @@ export interface TrustedAuthorizationStore {
   ): Promise<StoreLookupResult<TrustedInstallmentRecord>>;
 }
 
-type FirestoreRestValue =
-  | { stringValue: string }
-  | { booleanValue: boolean }
-  | { integerValue: string }
-  | { doubleValue: number }
-  | { timestampValue: string }
-  | { nullValue: null }
-  | { arrayValue: { values?: FirestoreRestValue[] } }
-  | { mapValue: { fields?: Record<string, FirestoreRestValue> } };
-
-export function decodeFirestoreValue(value: FirestoreRestValue | undefined): unknown {
-  if (!value || typeof value !== 'object') return undefined;
-  if ('stringValue' in value) return value.stringValue;
-  if ('booleanValue' in value) return value.booleanValue;
-  if ('integerValue' in value) {
-    const parsed = Number(value.integerValue);
-    return Number.isSafeInteger(parsed) ? parsed : 0;
-  }
-  if ('doubleValue' in value) return value.doubleValue;
-  if ('timestampValue' in value) return value.timestampValue;
-  if ('nullValue' in value) return null;
-  if ('arrayValue' in value) {
-    return Array.isArray(value.arrayValue.values)
-      ? value.arrayValue.values.map((entry) => decodeFirestoreValue(entry))
-      : [];
-  }
-  if ('mapValue' in value) {
-    return decodeFirestoreFields(value.mapValue.fields ?? {});
-  }
-  return undefined;
-}
-
-export function decodeFirestoreFields(
-  fields: Record<string, FirestoreRestValue>,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(fields)) {
-    out[key] = decodeFirestoreValue(val);
-  }
-  return out;
-}
 
 function normalizeSystemRoles(rawRoles: unknown): SystemRole[] {
   if (!Array.isArray(rawRoles)) return [];
@@ -250,65 +209,27 @@ export interface FirestoreRestStoreOptions {
 export function createFirestoreRestAuthorizationStore(
   options: FirestoreRestStoreOptions = {},
 ): TrustedAuthorizationStore {
-  const projectId = options.projectId ?? firebaseConfig.projectId;
-  const databaseId = options.databaseId ?? firebaseConfig.firestoreDatabaseId;
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  const timeoutMs = options.timeoutMs ?? FIRESTORE_REST_TIMEOUT_MS;
+  const restClient = createFirestoreRestClient({
+    projectId: options.projectId,
+    databaseId: options.databaseId,
+    fetchImpl: options.fetchImpl,
+    timeoutMs: options.timeoutMs,
+  });
 
   async function fetchDocument<T>(
     rawToken: string,
     segments: readonly string[],
     mapper: (raw: Record<string, unknown>) => T | null,
   ): Promise<StoreLookupResult<T>> {
-    if (!rawToken || segments.some((s) => !isValidResourceId(s))) {
+    const lookup = await restClient.readRawDocument(rawToken, segments);
+    if (lookup.status !== 'FOUND') {
+      return lookup;
+    }
+    const mapped = mapper(lookup.data);
+    if (!mapped) {
       return { status: 'PERMISSION_DENIED' };
     }
-
-    const encodedPath = segments.map((s) => encodeURIComponent(s)).join('/');
-    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      projectId,
-    )}/databases/${encodeURIComponent(databaseId)}/documents/${encodedPath}`;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetchImpl(url, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${rawToken}`,
-          Accept: 'application/json',
-        },
-        signal: controller.signal,
-      });
-
-      if (response.status === 401 || response.status === 403) {
-        return { status: 'PERMISSION_DENIED' };
-      }
-      if (response.status === 404) {
-        return { status: 'NOT_FOUND' };
-      }
-      if (!response.ok) {
-        return { status: 'UNAVAILABLE' };
-      }
-
-      const payload = (await response.json().catch(() => null)) as {
-        fields?: Record<string, FirestoreRestValue>;
-      } | null;
-      if (!payload || !payload.fields || typeof payload.fields !== 'object') {
-        return { status: 'NOT_FOUND' };
-      }
-
-      const decoded = decodeFirestoreFields(payload.fields);
-      const mapped = mapper(decoded);
-      if (!mapped) {
-        return { status: 'PERMISSION_DENIED' };
-      }
-      return { status: 'FOUND', data: mapped };
-    } catch {
-      return { status: 'UNAVAILABLE' };
-    } finally {
-      clearTimeout(timer);
-    }
+    return { status: 'FOUND', data: mapped };
   }
 
   return {
@@ -564,7 +485,8 @@ export interface AuthorizedSystemAdminContext {
   uid: string;
   rawToken: string;
   user: TrustedUserRecord;
-  source: 'SYSTEM_ADMIN_DOC' | 'TOKEN_CLAIM';
+  adminRecord: TrustedSystemAdminRecord;
+  source: 'SYSTEM_ADMIN_DOC';
 }
 
 export async function authorizeSystemAdminOperation(params: {
@@ -612,16 +534,8 @@ export async function authorizeSystemAdminOperation(params: {
     );
   }
 
-  const hasPlatformAdminClaim = (params.authUser as Record<string, unknown>)?.platformAdmin === true;
-  if (hasPlatformAdminClaim) {
-    return {
-      uid,
-      rawToken,
-      user: userRes.data,
-      source: 'TOKEN_CLAIM',
-    };
-  }
-
+  // Authoritative check: never trust custom token claims alone for system-admin privileges.
+  // Always verify an active /systemAdmins/{uid} Firestore record with matching UID and role.
   const adminRes = await params.store.getSystemAdmin(rawToken, uid);
   if (adminRes.status === 'UNAVAILABLE') {
     throw new AppHttpError(
@@ -633,7 +547,7 @@ export async function authorizeSystemAdminOperation(params: {
   if (
     adminRes.status !== 'FOUND' ||
     adminRes.data.uid !== uid ||
-    !adminRes.data.active ||
+    adminRes.data.active !== true ||
     adminRes.data.role !== 'PLATFORM_SUPER_ADMIN'
   ) {
     throw new AppHttpError(
@@ -647,6 +561,7 @@ export async function authorizeSystemAdminOperation(params: {
     uid,
     rawToken,
     user: userRes.data,
+    adminRecord: adminRes.data,
     source: 'SYSTEM_ADMIN_DOC',
   };
 }

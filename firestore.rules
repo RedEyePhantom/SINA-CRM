@@ -142,15 +142,10 @@ service cloud.firestore {
 
     function isSystemAdmin() {
       return isVerifiedUser()
-        && (
-          request.auth.token.get('platformAdmin', false) == true
-          || (
-            exists(/databases/$(database)/documents/systemAdmins/$(request.auth.uid))
-            && get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.active == true
-            && get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.uid == request.auth.uid
-            && get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.role == 'PLATFORM_SUPER_ADMIN'
-          )
-        );
+        && exists(/databases/$(database)/documents/systemAdmins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.active == true
+        && get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.role == 'PLATFORM_SUPER_ADMIN';
     }
 
     function isClientOwnerGet(firmId) {

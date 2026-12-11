@@ -312,4 +312,17 @@ describe('Firebase Blueprint and Firestore Security Rules Invariants', () => {
     expect(rulesText).toContain('incoming().tokensValidAfterSec >= existing().tokensValidAfterSec');
     expect(rulesText).toContain('incoming().sessionVersion > existing().sessionVersion');
   });
+
+  it('requires active /systemAdmins/{uid} Firestore record in isSystemAdmin() and never accepts platformAdmin claim alone (A1)', () => {
+    const fnStart = rulesText.indexOf('function isSystemAdmin(');
+    expect(fnStart).toBeGreaterThan(-1);
+    const nextFnStart = rulesText.indexOf('\n    function ', fnStart + 10);
+    const body = rulesText.slice(fnStart, nextFnStart);
+
+    expect(body).not.toContain('platformAdmin');
+    expect(body).toContain('exists(/databases/$(database)/documents/systemAdmins/$(request.auth.uid))');
+    expect(body).toContain('get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.active == true');
+    expect(body).toContain('get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.uid == request.auth.uid');
+    expect(body).toContain("get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.role == 'PLATFORM_SUPER_ADMIN'");
+  });
 });

@@ -7,6 +7,7 @@ import {
   buildRevokedTokenDocId,
   createFirestoreSessionRevocationStore,
   hashBearerToken,
+  parseAccountStateRecord,
   SessionRevocationStoreUnavailableError,
 } from '../src/server/lib/sessionRevocation.ts';
 import {
@@ -1131,5 +1132,247 @@ describe('Execution Block 03 — Persistent Session Revocation & Cross-Instance 
     });
     expect(cleared.accountSuspended).toBe(false);
     expect(cleared.tokensValidAfterSec).toBe(1700002400);
+  });
+});
+
+describe('Execution Block 04 Part A — Stale Admin Claim Elimination & Fail-Closed Malformed Account State', () => {
+  it('A1. Never grants system-admin privileges from platformAdmin token claim alone and enforces active /systemAdmins/{uid}', async () => {
+    const baseSec = Math.floor(Date.now() / 1000);
+    const authStore = new InMemoryAuthorizationStore({
+      users: [
+        { uid: 'uid_admin_claimed', accountStatus: 'ACTIVE' },
+        { uid: 'uid_target', accountStatus: 'ACTIVE' },
+      ],
+      systemAdmins: [],
+    });
+    const revocationStore = new InMemoryPersistentSessionRevocationStore({
+      authorizationStore: authStore,
+    });
+
+    const tokenMap = new Map<string, DecodedIdToken>([
+      [
+        'tok_with_claim',
+        buildTestDecodedToken('uid_admin_claimed', {
+          iat: baseSec - 30,
+          platformAdmin: true,
+        } as Partial<DecodedIdToken>),
+      ],
+      [
+        'tok_no_claim',
+        buildTestDecodedToken('uid_admin_claimed', {
+          iat: baseSec - 30,
+        }),
+      ],
+    ]);
+
+    const app = createApiApp({
+      revocationStore,
+      authorizationStore: authStore,
+      verifyToken: async (tok) => {
+        const d = tokenMap.get(tok);
+        if (!d) throw new Error('Invalid token');
+        return d;
+      },
+    });
+
+    // 1. Valid platformAdmin claim + MISSING systemAdmins record -> MUST reject 403
+    const missingDocRes = await request(app)
+      .post('/api/v1/admin/users/uid_target/account-status')
+      .set('Authorization', 'Bearer tok_with_claim')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(missingDocRes.status).toBe(403);
+    expect(missingDocRes.body.error.code).toBe('PLATFORM_ADMIN_REQUIRED');
+
+    // 2. Valid platformAdmin claim + INACTIVE systemAdmins record -> MUST reject 403
+    authStore.systemAdmins.set('uid_admin_claimed', {
+      uid: 'uid_admin_claimed',
+      role: 'PLATFORM_SUPER_ADMIN',
+      active: false,
+    });
+    const inactiveDocRes = await request(app)
+      .post('/api/v1/admin/users/uid_target/account-status')
+      .set('Authorization', 'Bearer tok_with_claim')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(inactiveDocRes.status).toBe(403);
+    expect(inactiveDocRes.body.error.code).toBe('PLATFORM_ADMIN_REQUIRED');
+
+    // 3. Valid platformAdmin claim + WRONG role -> MUST reject 403
+    authStore.systemAdmins.set('uid_admin_claimed', {
+      uid: 'uid_admin_claimed',
+      role: 'SUPPORT_ADMIN' as 'PLATFORM_SUPER_ADMIN',
+      active: true,
+    });
+    const wrongRoleRes = await request(app)
+      .post('/api/v1/admin/users/uid_target/account-status')
+      .set('Authorization', 'Bearer tok_with_claim')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(wrongRoleRes.status).toBe(403);
+    expect(wrongRoleRes.body.error.code).toBe('PLATFORM_ADMIN_REQUIRED');
+
+    // 4. Valid platformAdmin claim + valid ACTIVE systemAdmins record -> authorized 200
+    authStore.systemAdmins.set('uid_admin_claimed', {
+      uid: 'uid_admin_claimed',
+      role: 'PLATFORM_SUPER_ADMIN',
+      active: true,
+    });
+    const activeWithClaimRes = await request(app)
+      .post('/api/v1/admin/users/uid_target/account-status')
+      .set('Authorization', 'Bearer tok_with_claim')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(activeWithClaimRes.status).toBe(200);
+    expect(activeWithClaimRes.body.accountStatus).toBe('SUSPENDED');
+
+    // 5. No platformAdmin claim + valid ACTIVE systemAdmins record -> follows authoritative DB policy (authorized 200)
+    const noClaimActiveRes = await request(app)
+      .post('/api/v1/admin/users/uid_target/account-status')
+      .set('Authorization', 'Bearer tok_no_claim')
+      .send({ accountStatus: 'ACTIVE' });
+    expect(noClaimActiveRes.status).toBe(200);
+    expect(noClaimActiveRes.body.accountStatus).toBe('ACTIVE');
+
+    // 6. Deactivated systemAdmins record immediately rejects next call even with cached valid claim
+    authStore.systemAdmins.set('uid_admin_claimed', {
+      uid: 'uid_admin_claimed',
+      role: 'PLATFORM_SUPER_ADMIN',
+      active: false,
+    });
+    const deactivatedRes = await request(app)
+      .post('/api/v1/admin/users/uid_target/account-status')
+      .set('Authorization', 'Bearer tok_with_claim')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(deactivatedRes.status).toBe(403);
+    expect(deactivatedRes.body.error.code).toBe('PLATFORM_ADMIN_REQUIRED');
+
+    // 7. SystemAdmin backend unavailable -> fails closed 503 even with platformAdmin claim
+    const prevGetAdmin = authStore.getSystemAdmin.bind(authStore);
+    authStore.getSystemAdmin = async () => ({ status: 'UNAVAILABLE' });
+    const unavailableRes = await request(app)
+      .post('/api/v1/admin/users/uid_target/account-status')
+      .set('Authorization', 'Bearer tok_with_claim')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(unavailableRes.status).toBe(503);
+    expect(unavailableRes.body.error.code).toBe('AUTHORIZATION_BACKEND_UNAVAILABLE');
+    authStore.getSystemAdmin = prevGetAdmin;
+  });
+
+  it('A2. Fails closed on missing/malformed account_state fields (never defaults missing accountSuspended to active)', async () => {
+    const validBase = {
+      revocationId: 'account_state',
+      uid: 'uid_malformed_1',
+      scope: 'ACCOUNT_STATE',
+      tokensValidAfterSec: 1700000000,
+      sessionVersion: 2,
+      accountSuspended: false,
+      revokedAt: '2026-12-10T00:00:00.000Z',
+      updatedAt: '2026-12-10T00:00:00.000Z',
+    };
+
+    // Valid active & suspended records parse cleanly
+    expect(parseAccountStateRecord(validBase, 'uid_malformed_1')).toEqual({
+      uid: 'uid_malformed_1',
+      tokensValidAfterSec: 1700000000,
+      sessionVersion: 2,
+      accountSuspended: false,
+      updatedAtIso: '2026-12-10T00:00:00.000Z',
+    });
+    expect(
+      parseAccountStateRecord({ ...validBase, accountSuspended: true }, 'uid_malformed_1')
+        ?.accountSuspended,
+    ).toBe(true);
+
+    // Missing accountSuspended MUST return null (never default to false)
+    const { accountSuspended: _omitted, ...missingSuspended } = validBase;
+    expect(parseAccountStateRecord(missingSuspended, 'uid_malformed_1')).toBeNull();
+
+    // Invalid accountSuspended types
+    expect(parseAccountStateRecord({ ...validBase, accountSuspended: 'false' }, 'uid_malformed_1')).toBeNull();
+    expect(parseAccountStateRecord({ ...validBase, accountSuspended: 0 }, 'uid_malformed_1')).toBeNull();
+    expect(parseAccountStateRecord({ ...validBase, accountSuspended: null }, 'uid_malformed_1')).toBeNull();
+
+    // Missing or invalid tokensValidAfterSec / sessionVersion / timestamps / scope / extra fields
+    const { tokensValidAfterSec: _tva, ...missingCutoff } = validBase;
+    expect(parseAccountStateRecord(missingCutoff, 'uid_malformed_1')).toBeNull();
+    expect(parseAccountStateRecord({ ...validBase, tokensValidAfterSec: -1 }, 'uid_malformed_1')).toBeNull();
+    expect(parseAccountStateRecord({ ...validBase, sessionVersion: 0 }, 'uid_malformed_1')).toBeNull();
+    expect(parseAccountStateRecord({ ...validBase, sessionVersion: '2' }, 'uid_malformed_1')).toBeNull();
+    expect(parseAccountStateRecord({ ...validBase, scope: 'SINGLE_SESSION' }, 'uid_malformed_1')).toBeNull();
+    expect(parseAccountStateRecord({ ...validBase, updatedAt: 'not-a-date' }, 'uid_malformed_1')).toBeNull();
+    expect(parseAccountStateRecord({ ...validBase, extraTamperField: true }, 'uid_malformed_1')).toBeNull();
+
+    // Runtime store & API fail-closed verification against Firestore REST docs missing accountSuspended
+    const { fetchImpl, docs } = createStatefulFirestoreRevocationRestFetch();
+    const store = createFirestoreSessionRevocationStore({
+      projectId: 'proj-sec',
+      databaseId: 'db-sec',
+      fetchImpl,
+    });
+    const decodedFresh = buildTestDecodedToken('uid_malformed_1', { iat: 1700000500 });
+
+    docs.set('users/uid_malformed_1/revocations/account_state', {
+      fields: {
+        revocationId: { stringValue: 'account_state' },
+        uid: { stringValue: 'uid_malformed_1' },
+        scope: { stringValue: 'ACCOUNT_STATE' },
+        tokensValidAfterSec: { integerValue: '1700000000' },
+        sessionVersion: { integerValue: '2' },
+        // accountSuspended intentionally missing!
+        revokedAt: { timestampValue: '2026-12-10T00:00:00.000Z' },
+        updatedAt: { timestampValue: '2026-12-10T00:00:00.000Z' },
+      },
+      updateTime: '2026-12-10T00:00:00.000Z',
+    });
+
+    await expect(store.inspectRevocationReason('tok_test', decodedFresh)).rejects.toBeInstanceOf(
+      SessionRevocationStoreUnavailableError,
+    );
+    await expect(store.isRevoked('tok_test', decodedFresh)).rejects.toBeInstanceOf(
+      SessionRevocationStoreUnavailableError,
+    );
+
+    const authStore = new InMemoryAuthorizationStore({
+      users: [{ uid: 'uid_malformed_1', accountStatus: 'ACTIVE' }],
+    });
+    const app = createApiApp({
+      revocationStore: store,
+      authorizationStore: authStore,
+      verifyToken: async () => decodedFresh,
+    });
+    const res = await request(app)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer tok_test');
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('SESSION_REVOCATION_STORE_UNAVAILABLE');
+
+    // Valid suspended record blocks with 401 TOKEN_REVOKED / ACCOUNT_SUSPENDED
+    docs.set('users/uid_malformed_1/revocations/account_state', {
+      fields: {
+        revocationId: { stringValue: 'account_state' },
+        uid: { stringValue: 'uid_malformed_1' },
+        scope: { stringValue: 'ACCOUNT_STATE' },
+        tokensValidAfterSec: { integerValue: '1700000000' },
+        sessionVersion: { integerValue: '2' },
+        accountSuspended: { booleanValue: true },
+        revokedAt: { timestampValue: '2026-12-10T00:00:00.000Z' },
+        updatedAt: { timestampValue: '2026-12-10T00:00:00.000Z' },
+      },
+      updateTime: '2026-12-10T00:00:01.000Z',
+    });
+    expect(await store.inspectRevocationReason('tok_test', decodedFresh)).toBe('ACCOUNT_SUSPENDED');
+
+    // Valid active record permits fresh token
+    docs.set('users/uid_malformed_1/revocations/account_state', {
+      fields: {
+        revocationId: { stringValue: 'account_state' },
+        uid: { stringValue: 'uid_malformed_1' },
+        scope: { stringValue: 'ACCOUNT_STATE' },
+        tokensValidAfterSec: { integerValue: '1700000000' },
+        sessionVersion: { integerValue: '2' },
+        accountSuspended: { booleanValue: false },
+        revokedAt: { timestampValue: '2026-12-10T00:00:00.000Z' },
+        updatedAt: { timestampValue: '2026-12-10T00:00:00.000Z' },
+      },
+      updateTime: '2026-12-10T00:00:02.000Z',
+    });
+    expect(await store.inspectRevocationReason('tok_test', decodedFresh)).toBe('ACTIVE');
   });
 });

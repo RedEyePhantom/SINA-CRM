@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   query,
   serverTimestamp,
   setDoc,
@@ -36,6 +37,12 @@ import { isStaffRoleList } from '../../../shared/auth/roles.ts';
 import { getJalaliPartsFromGregorian, addGregorianDays } from '../../../shared/schedule/deadlineCalculator.ts';
 import { db } from '../../lib/firebase.ts';
 import { handleFirestoreError, OperationType } from '../../lib/firestoreErrors.ts';
+import {
+  assertFirmScopeContext,
+  assertSafeCollectionSegments,
+  assertValidResourceId,
+  MAX_FIRM_QUERY_LIMIT,
+} from '../../lib/firestoreRepository.ts';
 import type { FirmDoc, FirmMembershipDoc } from '../identity/identityService.ts';
 
 function genId(prefix: string): string {
@@ -131,14 +138,16 @@ async function queryFirmCollectionDocs(
   actorUid: string,
   firmOwnerUid?: string,
 ): Promise<Array<{ id: string; ref: DocumentReference; data: Record<string, unknown> }>> {
+  assertSafeCollectionSegments(collectionSegments);
+  assertValidResourceId(actorUid, 'شناسه کاربر');
   const colRef = collection(db, collectionSegments[0]!, ...collectionSegments.slice(1));
   const lastSeg = collectionSegments[collectionSegments.length - 1];
   const q =
     lastSeg === 'notifications'
-      ? query(colRef, where('recipientUid', '==', actorUid))
+      ? query(colRef, where('recipientUid', '==', actorUid), limit(MAX_FIRM_QUERY_LIMIT))
       : firmOwnerUid && firmOwnerUid === actorUid
-        ? query(colRef, where('firmOwnerUid', '==', firmOwnerUid))
-        : query(colRef, where('staffAccessUids', 'array-contains', actorUid));
+        ? query(colRef, where('firmOwnerUid', '==', firmOwnerUid), limit(MAX_FIRM_QUERY_LIMIT))
+        : query(colRef, where('staffAccessUids', 'array-contains', actorUid), limit(MAX_FIRM_QUERY_LIMIT));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({
     id: d.id,
@@ -203,6 +212,15 @@ export interface SoftDeleteInput {
 }
 
 export async function softDeleteRecordToTrash(input: SoftDeleteInput): Promise<{ trashId: string }> {
+  assertFirmScopeContext({
+    firmId: input.firm.firmId,
+    ownerUid: input.firm.ownerUid,
+    actorUid: input.actorUid,
+  });
+  assertValidResourceId(input.docId, 'شناسه رکورد');
+  const colSegs = input.collectionPath.split('/').filter(Boolean);
+  assertSafeCollectionSegments(colSegs);
+
   const dep = checkDeletionDependencies(input.resourceType, input.record, input.dependencyContext ?? {});
   if (!dep.allowed) {
     throw new Error(dep.blockingReasons.join(' '));
@@ -216,6 +234,7 @@ export async function softDeleteRecordToTrash(input: SoftDeleteInput): Promise<{
       query(
         collection(db, 'firms', input.firm.firmId, 'installments'),
         where('staffAccessUids', 'array-contains', input.actorUid),
+        limit(MAX_FIRM_QUERY_LIMIT),
       ),
     );
     for (const d of instSnap.docs) {
@@ -365,6 +384,10 @@ export async function restoreFromTrash(
   actorUid: string,
   entry: TrashEntryRecord,
 ): Promise<void> {
+  assertFirmScopeContext({ firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid });
+  assertValidResourceId(entry.originalId, 'شناسه رکورد اصلی');
+  assertValidResourceId(entry.trashId, 'شناسه سطل بازیافت');
+
   let parsed: SerializedTrashPayload;
   try {
     parsed = JSON.parse(entry.payloadJson) as SerializedTrashPayload;
@@ -373,6 +396,7 @@ export async function restoreFromTrash(
   }
 
   const colSegs = entry.collectionPath.split('/').filter(Boolean);
+  assertSafeCollectionSegments(colSegs);
   const primaryRef = doc(db, colSegs[0]!, ...colSegs.slice(1), entry.originalId);
   const hasUpdatedAt = 'updatedAt' in parsed.primaryDoc;
   const hasCreatedAt = 'createdAt' in parsed.primaryDoc;
@@ -425,6 +449,10 @@ export async function permanentlyDeleteTrash(
   actorUid: string,
   entry: TrashEntryRecord,
 ): Promise<void> {
+  assertFirmScopeContext({ firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid });
+  assertValidResourceId(entry.originalId, 'شناسه رکورد اصلی');
+  assertValidResourceId(entry.trashId, 'شناسه سطل بازیافت');
+
   try {
     // If deleting a DOCUMENT permanently, clean up its remaining versions/chunks/ocrRecords too
     if (entry.resourceType === 'DOCUMENT') {
@@ -461,7 +489,7 @@ export async function permanentlyDeleteTrash(
         ['firms', firm.firmId, 'threads', entry.originalId, 'messages'],
         actorUid,
         firm.ownerUid,
-      ).catch(() => []);
+      );
       if (msgs.length > 0) {
         await commitBatchedDeletes(msgs.map((m) => m.ref));
       }
@@ -470,7 +498,7 @@ export async function permanentlyDeleteTrash(
         ['firms', firm.firmId, 'aiDrafts', entry.originalId, 'versions'],
         actorUid,
         firm.ownerUid,
-      ).catch(() => []);
+      );
       if (vers.length > 0) {
         await commitBatchedDeletes(vers.map((v) => v.ref));
       }
@@ -481,7 +509,7 @@ export async function permanentlyDeleteTrash(
           ['firms', firm.firmId, 'matters', entry.originalId, sub],
           actorUid,
           firm.ownerUid,
-        ).catch(() => []);
+        );
         toDelete.push(...items.map((x) => x.ref));
       }
       if (toDelete.length > 0) {
@@ -699,7 +727,11 @@ async function collectAllFirmDataForBackup(
 
   // Firm invitations
   const invSnap = await getDocs(
-    query(collection(db, 'invitations'), where('firmOwnerUid', '==', firm.ownerUid)),
+    query(
+      collection(db, 'invitations'),
+      where('firmOwnerUid', '==', firm.ownerUid),
+      limit(MAX_FIRM_QUERY_LIMIT),
+    ),
   );
   const firmInvs = invSnap.docs
     .filter((d) => (d.data() as Record<string, unknown>).firmId === firm.firmId && filterDoc(d.id))
@@ -908,6 +940,7 @@ export async function loadBackupJsonFromVault(
     query(
       collection(db, 'firms', firm.firmId, 'backups', backupId, 'chunks'),
       where('staffAccessUids', 'array-contains', actorUid),
+      limit(MAX_FIRM_QUERY_LIMIT),
     ),
   );
   const chunks = chunksSnap.docs.map((d) => {
@@ -931,11 +964,14 @@ export async function deleteFirmBackup(
   backupId: string,
   label: string,
 ): Promise<void> {
+  assertFirmScopeContext({ firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid });
+  assertValidResourceId(backupId, 'شناسه نسخه پشتیبان');
   try {
     const chunksSnap = await getDocs(
       query(
         collection(db, 'firms', firm.firmId, 'backups', backupId, 'chunks'),
         where('staffAccessUids', 'array-contains', actorUid),
+        limit(MAX_FIRM_QUERY_LIMIT),
       ),
     );
     await commitBatchedDeletes([
@@ -1096,7 +1132,11 @@ async function purgeFirmOperationalCollections(
 
   // Invitations for this firm
   const invSnap = await getDocs(
-    query(collection(db, 'invitations'), where('firmOwnerUid', '==', firm.ownerUid)),
+    query(
+      collection(db, 'invitations'),
+      where('firmOwnerUid', '==', firm.ownerUid),
+      limit(MAX_FIRM_QUERY_LIMIT),
+    ),
   );
   for (const d of invSnap.docs) {
     if ((d.data() as Record<string, unknown>).firmId === firm.firmId && shouldInclude(d.id)) {

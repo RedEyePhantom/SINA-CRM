@@ -1,11 +1,5 @@
 import type { User } from 'firebase/auth';
-import {
-  doc,
-  getDoc,
-  serverTimestamp,
-  Timestamp,
-  writeBatch,
-} from 'firebase/firestore';
+import { Timestamp } from 'firebase/firestore';
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import {
   ALLOWED_DOCUMENT_MIME_TYPES,
@@ -20,8 +14,14 @@ import {
   type DocumentOcrStatus,
   type PortalRequestStatus,
 } from '../../../shared/documents/documentTypes.ts';
-import { db } from '../../lib/firebase.ts';
-import { handleFirestoreError, OperationType } from '../../lib/firestoreErrors.ts';
+import {
+  assertFirmScopeContext,
+  assertValidResourceId,
+  ClientRepositoryError,
+  defaultFirmRepository,
+  type FirmRepository,
+  type FirmScopeContext,
+} from '../../lib/firestoreRepository.ts';
 import { buildStaffAccessUids } from '../crm/crmService.ts';
 import type { FirmDoc, FirmMembershipDoc } from '../identity/identityService.ts';
 import type { MatterDoc } from '../matters/matterService.ts';
@@ -180,6 +180,28 @@ export async function readFileForPrivateUpload(file: File): Promise<EncodedUploa
   };
 }
 
+const DOCUMENT_MUTABLE_KEYS = new Set<string>([
+  'currentVersionNumber',
+  'currentVersionId',
+  'latestFileName',
+  'latestMimeType',
+  'latestSizeBytes',
+  'latestSha256',
+  'ocrStatus',
+  'ocrSummary',
+  'extractedTextPreview',
+  'portalRequestStatus',
+  'confidentiality',
+  'clientVisible',
+  'staffAccessUids',
+]);
+
+function buildDocumentScope(firm: FirmDoc, actorUid: string): FirmScopeContext {
+  const ctx: FirmScopeContext = { firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid };
+  assertFirmScopeContext(ctx);
+  return ctx;
+}
+
 export async function createFirmDocumentWithUpload(
   firm: FirmDoc,
   memberships: readonly FirmMembershipDoc[],
@@ -194,6 +216,7 @@ export async function createFirmDocumentWithUpload(
     confidentiality: DocumentConfidentiality;
     encodedFile: EncodedUploadFile;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<{ docId: string; versionId: string }> {
   const canManageVisibility = hasPermission(actorRoles, 'documents.visibility.manage');
   if (input.confidentiality === 'CLIENT_PORTAL' && !canManageVisibility) {
@@ -209,11 +232,23 @@ export async function createFirmDocumentWithUpload(
     throw new Error('برای نمایش سند در پورتال موکل، پرونده انتخاب‌شده باید به حساب کاربری موکل متصل باشد.');
   }
 
+  const firmCtx = buildDocumentScope(firm, actorUid);
+  if (input.matter) {
+    assertValidResourceId(input.matter.matterId, 'شناسه پرونده');
+  }
+
   const docId = generateId('doc');
   const versionId = generateId('ver');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
   const chunks = splitBase64IntoChunks(input.encodedFile.base64Data, DOCUMENT_CHUNK_CHAR_LIMIT);
+  if (chunks.length > 400) {
+    throw new ClientRepositoryError(
+      'VALIDATION_FAILED',
+      'تعداد قطعات فایل بیش از حد مجاز تراکنش اتمیک است.',
+    );
+  }
+  const nowTs = repo.adapter.serverTimestamp();
 
   const docPayload: Record<string, unknown> = {
     docId,
@@ -235,8 +270,8 @@ export async function createFirmDocumentWithUpload(
     staffAccessUids,
     createdByUid: actorUid,
     createdByName: actorName.trim(),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: nowTs,
+    updatedAt: nowTs,
   };
 
   if (input.description?.trim()) docPayload.description = input.description.trim();
@@ -265,59 +300,55 @@ export async function createFirmDocumentWithUpload(
     uploadedByUid: actorUid,
     uploadedByName: actorName.trim(),
     createdByUid: actorUid,
-    uploadedAt: serverTimestamp(),
+    uploadedAt: nowTs,
   };
   if (input.matter?.linkedClientPortalUid) {
     versionPayload.linkedClientPortalUid = input.matter.linkedClientPortalUid;
   }
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'documents', docId), docPayload);
-  batch.set(doc(db, 'firms', firm.firmId, 'documents', docId, 'versions', versionId), versionPayload);
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      tx.setScoped(['documents', docId], docPayload);
+      tx.setScoped(['documents', docId, 'versions', versionId], versionPayload);
 
-  chunks.forEach((chunkStr, idx) => {
-    const chunkId = `chk_${idx}`;
-    const chunkPayload: Record<string, unknown> = {
-      chunkId,
-      versionId,
-      docId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      chunkIndex: idx,
-      totalChunks: chunks.length,
-      dataBase64: chunkStr,
-      clientVisible,
-      staffAccessUids,
-      createdByUid: actorUid,
-      createdAt: serverTimestamp(),
-    };
-    if (input.matter?.linkedClientPortalUid) {
-      chunkPayload.linkedClientPortalUid = input.matter.linkedClientPortalUid;
-    }
-    batch.set(
-      doc(db, 'firms', firm.firmId, 'documents', docId, 'versions', versionId, 'chunks', chunkId),
-      chunkPayload,
-    );
-  });
+      chunks.forEach((chunkStr, idx) => {
+        const chunkId = `chk_${idx}`;
+        const chunkPayload: Record<string, unknown> = {
+          chunkId,
+          versionId,
+          docId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          chunkIndex: idx,
+          totalChunks: chunks.length,
+          dataBase64: chunkStr,
+          clientVisible,
+          staffAccessUids,
+          createdByUid: actorUid,
+          createdAt: nowTs,
+        };
+        if (input.matter?.linkedClientPortalUid) {
+          chunkPayload.linkedClientPortalUid = input.matter.linkedClientPortalUid;
+        }
+        tx.setScoped(['documents', docId, 'versions', versionId, 'chunks', chunkId], chunkPayload);
+      });
 
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'DOCUMENT_UPLOADED',
-    resourceType: 'DOCUMENT',
-    resourceId: docId,
-    outcome: 'SUCCESS',
-    summary: `بارگذاری سند خصوصی «${input.title.trim()}» (نسخه ۱ — ${input.encodedFile.fileName})`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `firms/${firm.firmId}/documents/${docId}`);
-  }
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'DOCUMENT_UPLOADED',
+        resourceType: 'DOCUMENT',
+        resourceId: docId,
+        outcome: 'SUCCESS',
+        summary: `بارگذاری سند خصوصی «${input.title.trim()}» (نسخه ۱ — ${input.encodedFile.fileName})`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/documents/${docId}`,
+  );
 
   return { docId, versionId };
 }
@@ -329,100 +360,111 @@ export async function addDocumentVersion(
   actorName: string,
   docItem: FirmDocumentDoc,
   encodedFile: EncodedUploadFile,
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
+  const firmCtx = buildDocumentScope(firm, actorUid);
+  assertValidResourceId(docItem.docId, 'شناسه سند');
+
   const versionId = generateId('ver');
-  const nextVersionNumber = docItem.currentVersionNumber + 1;
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
   const chunks = splitBase64IntoChunks(encodedFile.base64Data, DOCUMENT_CHUNK_CHAR_LIMIT);
-
-  const versionPayload: Record<string, unknown> = {
-    versionId,
-    docId: docItem.docId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    versionNumber: nextVersionNumber,
-    fileName: encodedFile.fileName,
-    mimeType: encodedFile.mimeType,
-    sizeBytes: encodedFile.sizeBytes,
-    sha256: encodedFile.sha256,
-    totalChunks: chunks.length,
-    clientVisible: docItem.clientVisible,
-    staffAccessUids,
-    uploadedByUid: actorUid,
-    uploadedByName: actorName.trim(),
-    createdByUid: actorUid,
-    uploadedAt: serverTimestamp(),
-  };
-  if (docItem.linkedClientPortalUid) {
-    versionPayload.linkedClientPortalUid = docItem.linkedClientPortalUid;
+  if (chunks.length > 400) {
+    throw new ClientRepositoryError(
+      'VALIDATION_FAILED',
+      'تعداد قطعات فایل بیش از حد مجاز تراکنش اتمیک است.',
+    );
   }
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const batch = writeBatch(db);
-  batch.set(
-    doc(db, 'firms', firm.firmId, 'documents', docItem.docId, 'versions', versionId),
-    versionPayload,
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveDoc = await tx.getScoped<FirmDocumentDoc>(['documents', docItem.docId]);
+      const nextVersionNumber = liveDoc.currentVersionNumber + 1;
+
+      const versionPayload: Record<string, unknown> = {
+        versionId,
+        docId: liveDoc.docId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        versionNumber: nextVersionNumber,
+        fileName: encodedFile.fileName,
+        mimeType: encodedFile.mimeType,
+        sizeBytes: encodedFile.sizeBytes,
+        sha256: encodedFile.sha256,
+        totalChunks: chunks.length,
+        clientVisible: liveDoc.clientVisible,
+        staffAccessUids,
+        uploadedByUid: actorUid,
+        uploadedByName: actorName.trim(),
+        createdByUid: actorUid,
+        uploadedAt: nowTs,
+      };
+      if (liveDoc.linkedClientPortalUid) {
+        versionPayload.linkedClientPortalUid = liveDoc.linkedClientPortalUid;
+      }
+
+      tx.setScoped(['documents', liveDoc.docId, 'versions', versionId], versionPayload);
+
+      chunks.forEach((chunkStr, idx) => {
+        const chunkId = `chk_${idx}`;
+        const chunkPayload: Record<string, unknown> = {
+          chunkId,
+          versionId,
+          docId: liveDoc.docId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          chunkIndex: idx,
+          totalChunks: chunks.length,
+          dataBase64: chunkStr,
+          clientVisible: liveDoc.clientVisible,
+          staffAccessUids,
+          createdByUid: actorUid,
+          createdAt: nowTs,
+        };
+        if (liveDoc.linkedClientPortalUid) {
+          chunkPayload.linkedClientPortalUid = liveDoc.linkedClientPortalUid;
+        }
+        tx.setScoped(
+          ['documents', liveDoc.docId, 'versions', versionId, 'chunks', chunkId],
+          chunkPayload,
+        );
+      });
+
+      const docUpdate: Record<string, unknown> = {
+        currentVersionNumber: nextVersionNumber,
+        currentVersionId: versionId,
+        latestFileName: encodedFile.fileName,
+        latestMimeType: encodedFile.mimeType,
+        latestSizeBytes: encodedFile.sizeBytes,
+        latestSha256: encodedFile.sha256,
+        ocrStatus: 'NOT_STARTED',
+        staffAccessUids,
+      };
+      if (liveDoc.isPortalUploadRequest && liveDoc.portalRequestStatus === 'UPLOADED') {
+        docUpdate.portalRequestStatus = 'REVIEWED';
+      }
+      tx.updateScoped(['documents', liveDoc.docId], docUpdate, {
+        allowedKeys: DOCUMENT_MUTABLE_KEYS,
+      });
+
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'DOCUMENT_VERSION_ADDED',
+        resourceType: 'DOCUMENT',
+        resourceId: liveDoc.docId,
+        outcome: 'SUCCESS',
+        summary: `افزودن نسخه ${nextVersionNumber} برای سند «${liveDoc.title}» (${encodedFile.fileName})`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/documents/${docItem.docId}`,
   );
 
-  chunks.forEach((chunkStr, idx) => {
-    const chunkId = `chk_${idx}`;
-    const chunkPayload: Record<string, unknown> = {
-      chunkId,
-      versionId,
-      docId: docItem.docId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      chunkIndex: idx,
-      totalChunks: chunks.length,
-      dataBase64: chunkStr,
-      clientVisible: docItem.clientVisible,
-      staffAccessUids,
-      createdByUid: actorUid,
-      createdAt: serverTimestamp(),
-    };
-    if (docItem.linkedClientPortalUid) {
-      chunkPayload.linkedClientPortalUid = docItem.linkedClientPortalUid;
-    }
-    batch.set(
-      doc(db, 'firms', firm.firmId, 'documents', docItem.docId, 'versions', versionId, 'chunks', chunkId),
-      chunkPayload,
-    );
-  });
-
-  const docUpdate: Record<string, unknown> = {
-    currentVersionNumber: nextVersionNumber,
-    currentVersionId: versionId,
-    latestFileName: encodedFile.fileName,
-    latestMimeType: encodedFile.mimeType,
-    latestSizeBytes: encodedFile.sizeBytes,
-    latestSha256: encodedFile.sha256,
-    ocrStatus: 'NOT_STARTED',
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  };
-  if (docItem.isPortalUploadRequest && docItem.portalRequestStatus === 'UPLOADED') {
-    docUpdate.portalRequestStatus = 'REVIEWED';
-  }
-  batch.update(doc(db, 'firms', firm.firmId, 'documents', docItem.docId), docUpdate);
-
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'DOCUMENT_VERSION_ADDED',
-    resourceType: 'DOCUMENT',
-    resourceId: docItem.docId,
-    outcome: 'SUCCESS',
-    summary: `افزودن نسخه ${nextVersionNumber} برای سند «${docItem.title}» (${encodedFile.fileName})`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `firms/${firm.firmId}/documents/${docItem.docId}`);
-  }
   return versionId;
 }
 
@@ -433,42 +475,51 @@ export async function toggleDocumentPortalVisibility(
   actorRoles: readonly string[],
   docItem: FirmDocumentDoc,
   makeVisible: boolean,
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<void> {
   if (!hasPermission(actorRoles, 'documents.visibility.manage')) {
     throw new Error('تنها مدیر موسسه، وکیل ارشد یا وکیل پایه یک مجاز به تغییر سطح دسترسی موکل است.');
   }
-  if (makeVisible && !docItem.linkedClientPortalUid) {
-    throw new Error('این سند به پرونده‌ای با حساب موکل متصل نیست.');
-  }
+  const firmCtx = buildDocumentScope(firm, actorUid);
+  assertValidResourceId(docItem.docId, 'شناسه سند');
 
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', firm.firmId, 'documents', docItem.docId), {
-    confidentiality: makeVisible ? 'CLIENT_PORTAL' : 'INTERNAL_ONLY',
-    clientVisible: makeVisible,
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: makeVisible ? 'DOCUMENT_PORTAL_SHARED' : 'DOCUMENT_PORTAL_REVOKED',
-    resourceType: 'DOCUMENT',
-    resourceId: docItem.docId,
-    outcome: 'SUCCESS',
-    summary: `${makeVisible ? 'فعال‌سازی' : 'لغو'} دسترسی مشاهده سند «${docItem.title}» در پورتال موکل`,
-    createdAt: serverTimestamp(),
-  });
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveDoc = await tx.getScoped<FirmDocumentDoc>(['documents', docItem.docId]);
+      if (makeVisible && !liveDoc.linkedClientPortalUid) {
+        throw new Error('این سند به پرونده‌ای با حساب موکل متصل نیست.');
+      }
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `firms/${firm.firmId}/documents/${docItem.docId}`);
-  }
+      tx.updateScoped(
+        ['documents', liveDoc.docId],
+        {
+          confidentiality: makeVisible ? 'CLIENT_PORTAL' : 'INTERNAL_ONLY',
+          clientVisible: makeVisible,
+          staffAccessUids,
+        },
+        { allowedKeys: DOCUMENT_MUTABLE_KEYS },
+      );
+
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: makeVisible ? 'DOCUMENT_PORTAL_SHARED' : 'DOCUMENT_PORTAL_REVOKED',
+        resourceType: 'DOCUMENT',
+        resourceId: liveDoc.docId,
+        outcome: 'SUCCESS',
+        summary: `${makeVisible ? 'فعال‌سازی' : 'لغو'} دسترسی مشاهده سند «${liveDoc.title}» در پورتال موکل`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/documents/${docItem.docId}`,
+  );
 }
 
 export async function createPortalDocumentRequest(
@@ -483,6 +534,7 @@ export async function createPortalDocumentRequest(
     category: DocumentCategory;
     description?: string;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
   if (!hasPermission(actorRoles, 'documents.visibility.manage')) {
     throw new Error('تنها مدیر موسسه یا وکیل مسئول مجاز به ایجاد درخواست ارسال مدرک در پورتال موکل است.');
@@ -490,10 +542,13 @@ export async function createPortalDocumentRequest(
   if (!input.matter.linkedClientPortalUid) {
     throw new Error('این پرونده هنوز به حساب کاربری پورتال موکل متصل نشده است.');
   }
+  const firmCtx = buildDocumentScope(firm, actorUid);
+  assertValidResourceId(input.matter.matterId, 'شناسه پرونده');
 
   const docId = generateId('doc');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const payload: Record<string, unknown> = {
     docId,
@@ -514,31 +569,30 @@ export async function createPortalDocumentRequest(
     staffAccessUids,
     createdByUid: actorUid,
     createdByName: actorName.trim(),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: nowTs,
+    updatedAt: nowTs,
   };
   if (input.description?.trim()) payload.description = input.description.trim();
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'documents', docId), payload);
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'PORTAL_DOCUMENT_REQUESTED',
-    resourceType: 'DOCUMENT',
-    resourceId: docId,
-    outcome: 'SUCCESS',
-    summary: `ایجاد درخواست بارگذاری مدرک «${input.title.trim()}» از موکل پرونده ${input.matter.internalRef}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `firms/${firm.firmId}/documents/${docId}`);
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      tx.setScoped(['documents', docId], payload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'PORTAL_DOCUMENT_REQUESTED',
+        resourceType: 'DOCUMENT',
+        resourceId: docId,
+        outcome: 'SUCCESS',
+        summary: `ایجاد درخواست بارگذاری مدرک «${input.title.trim()}» از موکل پرونده ${input.matter.internalRef}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/documents/${docId}`,
+  );
   return docId;
 }
 
@@ -548,91 +602,106 @@ export async function uploadRequestedPortalDocument(
   actorName: string,
   docItem: FirmDocumentDoc,
   encodedFile: EncodedUploadFile,
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
-  if (!docItem.isPortalUploadRequest || docItem.portalRequestStatus !== 'REQUESTED') {
-    throw new Error('این درخواست در وضعیت انتظار بارگذاری قرار ندارد.');
-  }
+  const firmCtx = buildDocumentScope(firm, actorUid);
+  assertValidResourceId(docItem.docId, 'شناسه سند');
 
   const versionId = generateId('ver');
   const auditId = generateId('aud');
-  const nextVersionNumber = docItem.currentVersionNumber + 1;
   const chunks = splitBase64IntoChunks(encodedFile.base64Data, DOCUMENT_CHUNK_CHAR_LIMIT);
+  if (chunks.length > 400) {
+    throw new ClientRepositoryError(
+      'VALIDATION_FAILED',
+      'تعداد قطعات فایل بیش از حد مجاز تراکنش اتمیک است.',
+    );
+  }
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const batch = writeBatch(db);
-  batch.set(
-    doc(db, 'firms', firm.firmId, 'documents', docItem.docId, 'versions', versionId),
-    {
-      versionId,
-      docId: docItem.docId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      versionNumber: nextVersionNumber,
-      fileName: encodedFile.fileName,
-      mimeType: encodedFile.mimeType,
-      sizeBytes: encodedFile.sizeBytes,
-      sha256: encodedFile.sha256,
-      totalChunks: chunks.length,
-      clientVisible: true,
-      linkedClientPortalUid: actorUid,
-      staffAccessUids: docItem.staffAccessUids,
-      uploadedByUid: actorUid,
-      uploadedByName: actorName.trim(),
-      createdByUid: actorUid,
-      uploadedAt: serverTimestamp(),
-    },
-  );
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveDoc = await tx.getScoped<FirmDocumentDoc>(['documents', docItem.docId]);
+      if (!liveDoc.isPortalUploadRequest || liveDoc.portalRequestStatus !== 'REQUESTED') {
+        throw new Error('این درخواست در وضعیت انتظار بارگذاری قرار ندارد.');
+      }
+      if (liveDoc.linkedClientPortalUid && liveDoc.linkedClientPortalUid !== actorUid) {
+        throw new ClientRepositoryError(
+          'TENANT_ISOLATION_VIOLATION',
+          'فقط موکل متصل به این درخواست مجاز به بارگذاری فایل است.',
+        );
+      }
 
-  chunks.forEach((chunkStr, idx) => {
-    const chunkId = `chk_${idx}`;
-    batch.set(
-      doc(db, 'firms', firm.firmId, 'documents', docItem.docId, 'versions', versionId, 'chunks', chunkId),
-      {
-        chunkId,
+      const nextVersionNumber = liveDoc.currentVersionNumber + 1;
+
+      tx.setScoped(['documents', liveDoc.docId, 'versions', versionId], {
         versionId,
-        docId: docItem.docId,
+        docId: liveDoc.docId,
         firmId: firm.firmId,
         firmOwnerUid: firm.ownerUid,
-        chunkIndex: idx,
+        versionNumber: nextVersionNumber,
+        fileName: encodedFile.fileName,
+        mimeType: encodedFile.mimeType,
+        sizeBytes: encodedFile.sizeBytes,
+        sha256: encodedFile.sha256,
         totalChunks: chunks.length,
-        dataBase64: chunkStr,
         clientVisible: true,
         linkedClientPortalUid: actorUid,
-        staffAccessUids: docItem.staffAccessUids,
+        staffAccessUids: liveDoc.staffAccessUids,
+        uploadedByUid: actorUid,
+        uploadedByName: actorName.trim(),
         createdByUid: actorUid,
-        createdAt: serverTimestamp(),
-      },
-    );
-  });
+        uploadedAt: nowTs,
+      });
 
-  batch.update(doc(db, 'firms', firm.firmId, 'documents', docItem.docId), {
-    currentVersionNumber: nextVersionNumber,
-    currentVersionId: versionId,
-    latestFileName: encodedFile.fileName,
-    latestMimeType: encodedFile.mimeType,
-    latestSizeBytes: encodedFile.sizeBytes,
-    latestSha256: encodedFile.sha256,
-    portalRequestStatus: 'UPLOADED',
-    updatedAt: serverTimestamp(),
-  });
+      chunks.forEach((chunkStr, idx) => {
+        const chunkId = `chk_${idx}`;
+        tx.setScoped(['documents', liveDoc.docId, 'versions', versionId, 'chunks', chunkId], {
+          chunkId,
+          versionId,
+          docId: liveDoc.docId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          chunkIndex: idx,
+          totalChunks: chunks.length,
+          dataBase64: chunkStr,
+          clientVisible: true,
+          linkedClientPortalUid: actorUid,
+          staffAccessUids: liveDoc.staffAccessUids,
+          createdByUid: actorUid,
+          createdAt: nowTs,
+        });
+      });
 
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'CLIENT_DOCUMENT_UPLOADED',
-    resourceType: 'DOCUMENT',
-    resourceId: docItem.docId,
-    outcome: 'SUCCESS',
-    summary: `بارگذاری مدرک درخواستی «${docItem.title}» توسط موکل (${encodedFile.fileName})`,
-    createdAt: serverTimestamp(),
-  });
+      tx.updateScoped(
+        ['documents', liveDoc.docId],
+        {
+          currentVersionNumber: nextVersionNumber,
+          currentVersionId: versionId,
+          latestFileName: encodedFile.fileName,
+          latestMimeType: encodedFile.mimeType,
+          latestSizeBytes: encodedFile.sizeBytes,
+          latestSha256: encodedFile.sha256,
+          portalRequestStatus: 'UPLOADED',
+        },
+        { allowedKeys: DOCUMENT_MUTABLE_KEYS },
+      );
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `firms/${firm.firmId}/documents/${docItem.docId}`);
-  }
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'CLIENT_DOCUMENT_UPLOADED',
+        resourceType: 'DOCUMENT',
+        resourceId: liveDoc.docId,
+        outcome: 'SUCCESS',
+        summary: `بارگذاری مدرک درخواستی «${liveDoc.title}» توسط موکل (${encodedFile.fileName})`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/documents/${docItem.docId}`,
+  );
   return versionId;
 }
 
@@ -640,40 +709,58 @@ export async function fetchVersionPayload(
   firmId: string,
   docId: string,
   versionId: string,
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<{ version: DocumentVersionDoc; base64Data: string }> {
-  const versionRef = doc(db, 'firms', firmId, 'documents', docId, 'versions', versionId);
-  let versionSnap;
-  try {
-    versionSnap = await getDoc(versionRef);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `firms/${firmId}/documents/${docId}/versions/${versionId}`);
-  }
-  if (!versionSnap?.exists()) {
+  assertValidResourceId(firmId, 'شناسه موسسه');
+  assertValidResourceId(docId, 'شناسه سند');
+  assertValidResourceId(versionId, 'شناسه نسخه سند');
+
+  const versionSnap = await repo.adapter.getDoc<DocumentVersionDoc>([
+    'firms',
+    firmId,
+    'documents',
+    docId,
+    'versions',
+    versionId,
+  ]);
+  if (!versionSnap.exists || !versionSnap.data) {
     throw new Error('اطلاعات این نسخه از سند یافت نشد.');
   }
-  const version = versionSnap.data() as DocumentVersionDoc;
-
-  const chunkRefs = Array.from({ length: version.totalChunks }, (_, idx) =>
-    doc(db, 'firms', firmId, 'documents', docId, 'versions', versionId, 'chunks', `chk_${idx}`),
-  );
-  let chunkSnaps;
-  try {
-    chunkSnaps = await Promise.all(chunkRefs.map((ref) => getDoc(ref)));
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.GET,
-      `firms/${firmId}/documents/${docId}/versions/${versionId}/chunks`,
+  const version = versionSnap.data;
+  if (version.firmId !== firmId || version.docId !== docId) {
+    throw new ClientRepositoryError(
+      'TENANT_ISOLATION_VIOLATION',
+      'اطلاعات نسخه بازیابی‌شده با موسسه یا سند درخواستی مطابقت ندارد.',
     );
   }
 
+  const chunkPaths = Array.from({ length: version.totalChunks }, (_, idx) => [
+    'firms',
+    firmId,
+    'documents',
+    docId,
+    'versions',
+    versionId,
+    'chunks',
+    `chk_${idx}`,
+  ]);
+  const chunkSnaps = await Promise.all(chunkPaths.map((seg) => repo.adapter.getDoc<DocumentChunkDoc>(seg)));
+
   const orderedParts = chunkSnaps
-    .map((s) => (s.exists() ? (s.data() as DocumentChunkDoc) : null))
+    .map((s) => (s.exists && s.data ? s.data : null))
     .filter((c): c is DocumentChunkDoc => c !== null)
     .sort((a, b) => a.chunkIndex - b.chunkIndex);
 
   if (orderedParts.length !== version.totalChunks) {
     throw new Error('برخی قطعات رمزگذاری‌شده این فایل ناقص یا در دسترس نیستند.');
+  }
+  for (const part of orderedParts) {
+    if (part.firmId !== firmId || part.docId !== docId) {
+      throw new ClientRepositoryError(
+        'TENANT_ISOLATION_VIOLATION',
+        'تعارض مالکیت قطعه سند در واکشی فایل.',
+      );
+    }
   }
 
   return {
@@ -711,34 +798,49 @@ export async function runDocumentOcrExtraction(
   memberships: readonly FirmMembershipDoc[],
   actorRoles: readonly string[],
   docItem: FirmDocumentDoc,
+  repo: FirmRepository = defaultFirmRepository,
+  fetchImpl: typeof fetch = fetch,
 ): Promise<string> {
   if (!hasPermission(actorRoles, 'documents.ocr.run')) {
     throw new Error('نقش کاربری شما مجوز اجرای استخراج متن هوشمند (OCR) را ندارد.');
   }
+  const firmCtx = buildDocumentScope(firm, user.uid);
+  assertValidResourceId(docItem.docId, 'شناسه سند');
   if (!docItem.currentVersionId) {
     throw new Error('هنوز هیچ فایلی برای این سند بارگذاری نشده است.');
   }
 
   const staffAccessUids = buildStaffAccessUids(firm, memberships, user.uid);
-  const docRef = doc(db, 'firms', firm.firmId, 'documents', docItem.docId);
-
-  const processingBatch = writeBatch(db);
-  processingBatch.update(docRef, {
-    ocrStatus: 'PROCESSING',
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
-  await processingBatch.commit();
+  const activeVersionId = await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveDoc = await tx.getScoped<FirmDocumentDoc>(['documents', docItem.docId]);
+      if (!liveDoc.currentVersionId) {
+        throw new Error('هنوز هیچ فایلی برای این سند بارگذاری نشده است.');
+      }
+      tx.updateScoped(
+        ['documents', liveDoc.docId],
+        {
+          ocrStatus: 'PROCESSING',
+          staffAccessUids,
+        },
+        { allowedKeys: DOCUMENT_MUTABLE_KEYS },
+      );
+      return liveDoc.currentVersionId;
+    },
+    `firms/${firm.firmId}/documents/${docItem.docId}`,
+  );
 
   try {
     const { version, base64Data } = await fetchVersionPayload(
       firm.firmId,
       docItem.docId,
-      docItem.currentVersionId,
+      activeVersionId,
+      repo,
     );
     const idToken = await user.getIdToken();
 
-    const response = await fetch('/api/v1/ocr/extract', {
+    const response = await fetchImpl('/api/v1/ocr/extract', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -773,58 +875,76 @@ export async function runDocumentOcrExtraction(
     const extractedText = json.extractedText.slice(0, 300_000);
     const summaryFa = (json.summaryFa ?? '').slice(0, 1200);
     const preview = extractedText.slice(0, 1800);
+    const nowTs = repo.adapter.serverTimestamp();
 
-    const completeBatch = writeBatch(db);
-    completeBatch.set(doc(db, 'firms', firm.firmId, 'documents', docItem.docId, 'ocrRecords', ocrId), {
-      ocrId,
-      docId: docItem.docId,
-      versionId: version.versionId,
-      versionNumber: version.versionNumber,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      modelName: json.modelName ?? 'gemini-4-hydrogen',
-      confidenceLevel: json.confidenceLevel ?? 'MEDIUM',
-      summaryFa,
-      extractedText,
-      detectedDates: json.detectedDates ?? [],
-      detectedParties: json.detectedParties ?? [],
-      staffAccessUids,
-      createdByUid: user.uid,
-      createdAt: serverTimestamp(),
-    });
-    completeBatch.update(docRef, {
-      ocrStatus: 'COMPLETED',
-      ocrSummary: summaryFa,
-      extractedTextPreview: preview,
-      staffAccessUids,
-      updatedAt: serverTimestamp(),
-    });
-    completeBatch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-      logId: auditId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      actorUid: user.uid,
-      action: 'DOCUMENT_OCR_COMPLETED',
-      resourceType: 'DOCUMENT_OCR',
-      resourceId: ocrId,
-      outcome: 'SUCCESS',
-      summary: `استخراج متن هوشمند (OCR) برای نسخه ${version.versionNumber} سند «${docItem.title}»`,
-      createdAt: serverTimestamp(),
-    });
-
-    await completeBatch.commit();
+    await repo.runFirmTransaction(
+      firmCtx,
+      async (tx) => {
+        const liveDoc = await tx.getScoped<FirmDocumentDoc>(['documents', docItem.docId]);
+        tx.setScoped(['documents', liveDoc.docId, 'ocrRecords', ocrId], {
+          ocrId,
+          docId: liveDoc.docId,
+          versionId: version.versionId,
+          versionNumber: version.versionNumber,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          modelName: json.modelName ?? 'gemini-4-hydrogen',
+          confidenceLevel: json.confidenceLevel ?? 'MEDIUM',
+          summaryFa,
+          extractedText,
+          detectedDates: json.detectedDates ?? [],
+          detectedParties: json.detectedParties ?? [],
+          staffAccessUids,
+          createdByUid: user.uid,
+          createdAt: nowTs,
+        });
+        tx.updateScoped(
+          ['documents', liveDoc.docId],
+          {
+            ocrStatus: 'COMPLETED',
+            ocrSummary: summaryFa,
+            extractedTextPreview: preview,
+            staffAccessUids,
+          },
+          { allowedKeys: DOCUMENT_MUTABLE_KEYS },
+        );
+        tx.setScoped(['auditLogs', auditId], {
+          logId: auditId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          actorUid: user.uid,
+          action: 'DOCUMENT_OCR_COMPLETED',
+          resourceType: 'DOCUMENT_OCR',
+          resourceId: ocrId,
+          outcome: 'SUCCESS',
+          summary: `استخراج متن هوشمند (OCR) برای نسخه ${version.versionNumber} سند «${liveDoc.title}»`,
+          createdAt: nowTs,
+        });
+      },
+      `firms/${firm.firmId}/documents/${docItem.docId}`,
+    );
     return ocrId;
   } catch (err) {
     try {
-      const failBatch = writeBatch(db);
-      failBatch.update(docRef, {
-        ocrStatus: 'FAILED',
-        staffAccessUids,
-        updatedAt: serverTimestamp(),
-      });
-      await failBatch.commit();
+      await repo.runFirmTransaction(
+        firmCtx,
+        async (tx) => {
+          const liveDoc = await tx.getOptionalScoped<FirmDocumentDoc>(['documents', docItem.docId]);
+          if (liveDoc) {
+            tx.updateScoped(
+              ['documents', liveDoc.docId],
+              {
+                ocrStatus: 'FAILED',
+                staffAccessUids,
+              },
+              { allowedKeys: DOCUMENT_MUTABLE_KEYS },
+            );
+          }
+        },
+        `firms/${firm.firmId}/documents/${docItem.docId}`,
+      );
     } catch {
-      // Ignore secondary failure update if network lost
+      // Preserve root OCR exception while attempting failure status update
     }
     throw err;
   }

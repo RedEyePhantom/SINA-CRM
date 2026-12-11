@@ -1,12 +1,15 @@
 import crypto from 'node:crypto';
-import firebaseConfig from '../../../firebase-applet-config.json' with { type: 'json' };
 import type { CurrencyUnit } from '../../shared/localization/currency.ts';
 import { AppHttpError } from '../middleware/errorHandler.ts';
-import { decodeFirestoreFields, isValidResourceId } from './serverAuthorization.ts';
+import {
+  createFirestoreRestClient,
+  encodeFirestoreFields,
+  isValidResourceId,
+  parseValidIsoTimestamp,
+} from './firestoreRestClient.ts';
 
 const EPHEMERAL_DEV_SANDBOX_SECRET = crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_MS = 15 * 60 * 1000;
-const FIRESTORE_SESSION_TIMEOUT_MS = 6_000;
 
 export class SandboxConfigError extends Error {
   public readonly code = 'PAYMENT_SANDBOX_SECRET_MISSING';
@@ -130,15 +133,37 @@ export interface FirestorePaymentSessionStoreOptions {
   timeoutMs?: number;
 }
 
-type FirestoreValue =
-  | { stringValue: string }
-  | { integerValue: string }
-  | { booleanValue: boolean }
-  | { timestampValue: string };
+const PAYMENT_SESSION_ALLOWED_KEYS = new Set([
+  'sessionId',
+  'uid',
+  'firmId',
+  'firmOwnerUid',
+  'invoiceId',
+  'installmentId',
+  'amount',
+  'currencyUnit',
+  'status',
+  'expiresAtMs',
+  'expiresAtIso',
+  'outcome',
+  'trackingRef',
+  'consumedAt',
+  'createdAt',
+  'updatedAt',
+]);
 
-function parseFirestoreSessionRecord(
+export function parseFirestoreSessionRecord(
   decoded: Record<string, unknown>,
 ): PaymentSessionRecord | null {
+  if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+    return null;
+  }
+  for (const key of Object.keys(decoded)) {
+    if (!PAYMENT_SESSION_ALLOWED_KEYS.has(key)) {
+      return null;
+    }
+  }
+
   const sessionId = typeof decoded.sessionId === 'string' ? decoded.sessionId.trim() : '';
   const uid = typeof decoded.uid === 'string' ? decoded.uid.trim() : '';
   const firmId = typeof decoded.firmId === 'string' ? decoded.firmId.trim() : '';
@@ -148,9 +173,10 @@ function parseFirestoreSessionRecord(
     typeof decoded.installmentId === 'string' && decoded.installmentId.trim().length > 0
       ? decoded.installmentId.trim()
       : undefined;
-  const amount = typeof decoded.amount === 'number' && Number.isSafeInteger(decoded.amount)
-    ? decoded.amount
-    : -1;
+  const amount =
+    typeof decoded.amount === 'number' && Number.isSafeInteger(decoded.amount)
+      ? decoded.amount
+      : -1;
   const currencyUnit =
     decoded.currencyUnit === 'IRR' || decoded.currencyUnit === 'IRT' ? decoded.currencyUnit : null;
   const status = decoded.status === 'PENDING' || decoded.status === 'CONSUMED' ? decoded.status : null;
@@ -158,8 +184,7 @@ function parseFirestoreSessionRecord(
     typeof decoded.expiresAtMs === 'number' && Number.isSafeInteger(decoded.expiresAtMs)
       ? decoded.expiresAtMs
       : -1;
-  const expiresAtIso =
-    typeof decoded.expiresAtIso === 'string' ? decoded.expiresAtIso.trim() : '';
+  const expiresAtIso = parseValidIsoTimestamp(decoded.expiresAtIso) ?? '';
   const outcome =
     decoded.outcome === 'SUCCEED' || decoded.outcome === 'FAIL' ? decoded.outcome : undefined;
   const trackingRef =
@@ -167,9 +192,7 @@ function parseFirestoreSessionRecord(
       ? decoded.trackingRef.trim()
       : undefined;
   const consumedAtIso =
-    typeof decoded.consumedAt === 'string' && decoded.consumedAt.trim().length > 0
-      ? decoded.consumedAt.trim()
-      : undefined;
+    decoded.consumedAt !== undefined ? parseValidIsoTimestamp(decoded.consumedAt) ?? undefined : undefined;
 
   if (
     !isValidResourceId(sessionId) ||
@@ -182,7 +205,8 @@ function parseFirestoreSessionRecord(
     !currencyUnit ||
     !status ||
     expiresAtMs < 1 ||
-    !expiresAtIso
+    !expiresAtIso ||
+    (decoded.consumedAt !== undefined && !consumedAtIso)
   ) {
     return null;
   }
@@ -208,103 +232,50 @@ function parseFirestoreSessionRecord(
 export function createFirestorePaymentSessionStore(
   options: FirestorePaymentSessionStoreOptions = {},
 ): PaymentSessionStore {
-  const projectId = options.projectId ?? firebaseConfig.projectId;
-  const databaseId = options.databaseId ?? firebaseConfig.firestoreDatabaseId;
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  const timeoutMs = options.timeoutMs ?? FIRESTORE_SESSION_TIMEOUT_MS;
-
-  const docsBaseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-    projectId,
-  )}/databases/${encodeURIComponent(databaseId)}/documents`;
+  const restClient = createFirestoreRestClient({
+    projectId: options.projectId,
+    databaseId: options.databaseId,
+    fetchImpl: options.fetchImpl,
+    timeoutMs: options.timeoutMs,
+    maxTxRetries: 2,
+  });
 
   function buildDocName(firmId: string, sessionId: string): string {
-    return `projects/${projectId}/databases/${databaseId}/documents/firms/${firmId}/paymentSessions/${sessionId}`;
-  }
-
-  async function timedFetch(url: string, init: RequestInit): Promise<Response> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      return await fetchImpl(url, { ...init, signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function rollbackTransaction(rawToken: string, transaction: string): Promise<void> {
-    try {
-      await timedFetch(`${docsBaseUrl}:rollback`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${rawToken}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({ transaction }),
-      });
-    } catch {
-      // Best-effort rollback only
-    }
+    return restClient.buildDocName(['firms', firmId, 'paymentSessions', sessionId]);
   }
 
   async function readSessionDocument(
     rawToken: string,
     firmId: string,
     sessionId: string,
-    transaction?: string,
   ): Promise<
     | { status: 'FOUND'; session: PaymentSessionRecord; updateTime?: string }
     | { status: 'NOT_FOUND' | 'PERMISSION_DENIED' | 'UNAVAILABLE' }
   > {
-    if (!rawToken || !isValidResourceId(firmId) || !isValidResourceId(sessionId)) {
+    if (!rawToken.trim() || !isValidResourceId(firmId) || !isValidResourceId(sessionId)) {
       return { status: 'PERMISSION_DENIED' };
     }
 
-    const txQuery = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
-    const url = `${docsBaseUrl}/firms/${encodeURIComponent(firmId)}/paymentSessions/${encodeURIComponent(sessionId)}${txQuery}`;
-
-    try {
-      const response = await timedFetch(url, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${rawToken}`,
-          Accept: 'application/json',
-        },
-      });
-
-      if (response.status === 401 || response.status === 403) {
-        return { status: 'PERMISSION_DENIED' };
-      }
-      if (response.status === 404) {
-        return { status: 'NOT_FOUND' };
-      }
-      if (!response.ok) {
-        return { status: 'UNAVAILABLE' };
-      }
-
-      const payload = (await response.json().catch(() => null)) as {
-        fields?: Record<string, Parameters<typeof decodeFirestoreFields>[0][string]>;
-        updateTime?: string;
-      } | null;
-
-      if (!payload || !payload.fields || typeof payload.fields !== 'object') {
-        return { status: 'NOT_FOUND' };
-      }
-
-      const decoded = decodeFirestoreFields(payload.fields);
-      const parsed = parseFirestoreSessionRecord(decoded);
-      if (!parsed) {
-        return { status: 'PERMISSION_DENIED' };
-      }
-
-      return {
-        status: 'FOUND',
-        session: parsed,
-        updateTime: typeof payload.updateTime === 'string' ? payload.updateTime : undefined,
-      };
-    } catch {
-      return { status: 'UNAVAILABLE' };
+    const lookup = await restClient.readRawDocument(rawToken, [
+      'firms',
+      firmId,
+      'paymentSessions',
+      sessionId,
+    ]);
+    if (lookup.status !== 'FOUND') {
+      return lookup;
     }
+
+    const parsed = parseFirestoreSessionRecord(lookup.data);
+    if (!parsed || parsed.firmId !== firmId || parsed.sessionId !== sessionId) {
+      return { status: 'PERMISSION_DENIED' };
+    }
+
+    return {
+      status: 'FOUND',
+      session: parsed,
+      updateTime: lookup.updateTime,
+    };
   }
 
   return {
@@ -312,7 +283,7 @@ export function createFirestorePaymentSessionStore(
 
     async createSession(rawToken, session): Promise<CreatePaymentSessionResult> {
       if (
-        !rawToken ||
+        !rawToken.trim() ||
         !isValidResourceId(session.firmId) ||
         !isValidResourceId(session.sessionId) ||
         !isValidResourceId(session.uid) ||
@@ -323,69 +294,35 @@ export function createFirestorePaymentSessionStore(
         return { status: 'PERMISSION_DENIED' };
       }
 
-      const fields: Record<string, FirestoreValue> = {
-        sessionId: { stringValue: session.sessionId },
-        uid: { stringValue: session.uid },
-        firmId: { stringValue: session.firmId },
-        firmOwnerUid: { stringValue: session.firmOwnerUid },
-        invoiceId: { stringValue: session.invoiceId },
-        amount: { integerValue: String(session.amount) },
-        currencyUnit: { stringValue: session.currencyUnit },
-        status: { stringValue: 'PENDING' },
-        expiresAtMs: { integerValue: String(session.expiresAtMs) },
-        expiresAtIso: { stringValue: session.expiresAtIso },
-      };
-      if (session.installmentId) {
-        fields.installmentId = { stringValue: session.installmentId };
-      }
+      const fields = encodeFirestoreFields({
+        sessionId: session.sessionId,
+        uid: session.uid,
+        firmId: session.firmId,
+        firmOwnerUid: session.firmOwnerUid,
+        invoiceId: session.invoiceId,
+        ...(session.installmentId ? { installmentId: session.installmentId } : {}),
+        amount: session.amount,
+        currencyUnit: session.currencyUnit,
+        status: 'PENDING',
+        expiresAtMs: session.expiresAtMs,
+        expiresAtIso: session.expiresAtIso,
+      });
 
-      try {
-        const response = await timedFetch(`${docsBaseUrl}:commit`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${rawToken}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+      const commit = await restClient.commitWrites(rawToken, [
+        {
+          update: {
+            name: buildDocName(session.firmId, session.sessionId),
+            fields,
           },
-          body: JSON.stringify({
-            writes: [
-              {
-                update: {
-                  name: buildDocName(session.firmId, session.sessionId),
-                  fields,
-                },
-                updateTransforms: [
-                  { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
-                  { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
-                ],
-                currentDocument: { exists: false },
-              },
-            ],
-          }),
-        });
+          updateTransforms: [
+            { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+          currentDocument: { exists: false },
+        },
+      ]);
 
-        if (response.status === 401 || response.status === 403) {
-          return { status: 'PERMISSION_DENIED' };
-        }
-        if (response.status === 409) {
-          return { status: 'ALREADY_EXISTS' };
-        }
-        if (response.status === 400) {
-          const errJson = (await response.json().catch(() => null)) as {
-            error?: { status?: string };
-          } | null;
-          if (
-            errJson?.error?.status === 'ALREADY_EXISTS' ||
-            errJson?.error?.status === 'FAILED_PRECONDITION'
-          ) {
-            return { status: 'ALREADY_EXISTS' };
-          }
-          return { status: 'PERMISSION_DENIED' };
-        }
-        if (!response.ok) {
-          return { status: 'UNAVAILABLE' };
-        }
-
+      if (commit.status === 'COMMITTED') {
         return {
           status: 'CREATED',
           session: {
@@ -393,9 +330,14 @@ export function createFirestorePaymentSessionStore(
             status: 'PENDING',
           },
         };
-      } catch {
-        return { status: 'UNAVAILABLE' };
       }
+      if (commit.status === 'CONFLICT') {
+        return { status: 'ALREADY_EXISTS' };
+      }
+      if (commit.status === 'PERMISSION_DENIED') {
+        return { status: 'PERMISSION_DENIED' };
+      }
+      return { status: 'UNAVAILABLE' };
     },
 
     async getSession(rawToken, firmId, sessionId): Promise<GetPaymentSessionResult> {
@@ -408,7 +350,7 @@ export function createFirestorePaymentSessionStore(
 
     async consumeSessionAtomically(rawToken, params): Promise<ConsumePaymentSessionResult> {
       if (
-        !rawToken ||
+        !rawToken.trim() ||
         !isValidResourceId(params.firmId) ||
         !isValidResourceId(params.sessionId) ||
         !isValidResourceId(params.uid) ||
@@ -417,94 +359,68 @@ export function createFirestorePaymentSessionStore(
         return { status: 'PERMISSION_DENIED' };
       }
 
-      let transactionId = '';
-      try {
-        const beginRes = await timedFetch(`${docsBaseUrl}:beginTransaction`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${rawToken}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({ options: { readWrite: {} } }),
-        });
-
-        if (beginRes.status === 401 || beginRes.status === 403) {
-          return { status: 'PERMISSION_DENIED' };
-        }
-        if (!beginRes.ok) {
-          return { status: 'UNAVAILABLE' };
-        }
-
-        const beginBody = (await beginRes.json().catch(() => null)) as {
-          transaction?: string;
-        } | null;
-        if (!beginBody?.transaction) {
-          return { status: 'UNAVAILABLE' };
-        }
-        transactionId = beginBody.transaction;
-      } catch {
-        return { status: 'UNAVAILABLE' };
-      }
-
-      const txRead = await readSessionDocument(
+      const txRes = await restClient.runReadWriteTransaction<ConsumePaymentSessionResult>(
         rawToken,
-        params.firmId,
-        params.sessionId,
-        transactionId,
-      );
-      if (txRead.status !== 'FOUND') {
-        await rollbackTransaction(rawToken, transactionId);
-        return txRead;
-      }
+        async (tx) => {
+          const txRead = await tx.readRawDocument([
+            'firms',
+            params.firmId,
+            'paymentSessions',
+            params.sessionId,
+          ]);
+          if (txRead.status !== 'FOUND') {
+            return { action: 'ABORT', value: { status: txRead.status } };
+          }
 
-      const existing = txRead.session;
-      if (existing.status === 'CONSUMED') {
-        await rollbackTransaction(rawToken, transactionId);
-        return { status: 'ALREADY_CONSUMED' };
-      }
-      if (existing.status !== 'PENDING') {
-        await rollbackTransaction(rawToken, transactionId);
-        return { status: 'MISMATCH' };
-      }
+          const existing = parseFirestoreSessionRecord(txRead.data);
+          if (!existing || existing.firmId !== params.firmId || existing.sessionId !== params.sessionId) {
+            return { action: 'ABORT', value: { status: 'PERMISSION_DENIED' } };
+          }
+          if (existing.status === 'CONSUMED') {
+            return { action: 'ABORT', value: { status: 'ALREADY_CONSUMED' } };
+          }
+          if (existing.status !== 'PENDING') {
+            return { action: 'ABORT', value: { status: 'MISMATCH' } };
+          }
 
-      if (
-        existing.uid !== params.uid ||
-        existing.firmId !== params.firmId ||
-        existing.invoiceId !== params.invoiceId ||
-        (existing.installmentId ?? undefined) !== (params.installmentId ?? undefined) ||
-        existing.amount !== params.amount ||
-        existing.currencyUnit !== params.currencyUnit
-      ) {
-        await rollbackTransaction(rawToken, transactionId);
-        return { status: 'MISMATCH' };
-      }
+          if (
+            existing.uid !== params.uid ||
+            existing.firmId !== params.firmId ||
+            existing.invoiceId !== params.invoiceId ||
+            (existing.installmentId ?? undefined) !== (params.installmentId ?? undefined) ||
+            existing.amount !== params.amount ||
+            existing.currencyUnit !== params.currencyUnit
+          ) {
+            return { action: 'ABORT', value: { status: 'MISMATCH' } };
+          }
 
-      if (params.nowMs > existing.expiresAtMs) {
-        await rollbackTransaction(rawToken, transactionId);
-        return { status: 'EXPIRED' };
-      }
+          if (params.nowMs > existing.expiresAtMs) {
+            return { action: 'ABORT', value: { status: 'EXPIRED' } };
+          }
 
-      const updateFields: Record<string, FirestoreValue> = {
-        status: { stringValue: 'CONSUMED' },
-        outcome: { stringValue: params.outcome },
-      };
-      const fieldPaths = ['status', 'outcome', 'consumedAt', 'updatedAt'];
-      if (params.trackingRef) {
-        updateFields.trackingRef = { stringValue: params.trackingRef };
-        fieldPaths.push('trackingRef');
-      }
+          const updateFields = encodeFirestoreFields({
+            status: 'CONSUMED',
+            outcome: params.outcome,
+            ...(params.trackingRef ? { trackingRef: params.trackingRef } : {}),
+          });
+          const fieldPaths = ['status', 'outcome', 'consumedAt', 'updatedAt'];
+          if (params.trackingRef) {
+            fieldPaths.push('trackingRef');
+          }
+          const consumedAtIso = new Date(params.nowMs).toISOString();
 
-      try {
-        const commitRes = await timedFetch(`${docsBaseUrl}:commit`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${rawToken}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            transaction: transactionId,
+          return {
+            action: 'COMMIT',
+            result: {
+              status: 'CONSUMED',
+              session: {
+                ...existing,
+                status: 'CONSUMED',
+                outcome: params.outcome,
+                ...(params.trackingRef ? { trackingRef: params.trackingRef } : {}),
+                consumedAtIso,
+              },
+            },
             writes: [
               {
                 update: {
@@ -521,55 +437,32 @@ export function createFirestorePaymentSessionStore(
                   : { exists: true },
               },
             ],
-          }),
-        });
+          };
+        },
+        { maxRetries: 2, baseDelayMs: 4 },
+      );
 
-        if (commitRes.status === 401 || commitRes.status === 403) {
-          return { status: 'PERMISSION_DENIED' };
+      if (txRes.status === 'OK') {
+        return txRes.value;
+      }
+      if (txRes.status === 'CONFLICT') {
+        const verifyAfterConflict = await readSessionDocument(
+          rawToken,
+          params.firmId,
+          params.sessionId,
+        );
+        if (
+          verifyAfterConflict.status === 'FOUND' &&
+          verifyAfterConflict.session.status === 'CONSUMED'
+        ) {
+          return { status: 'ALREADY_CONSUMED' };
         }
-        if (commitRes.status === 409 || commitRes.status === 400) {
-          const errBody = (await commitRes.json().catch(() => null)) as {
-            error?: { status?: string };
-          } | null;
-          const errStatus = errBody?.error?.status;
-          if (
-            commitRes.status === 409 ||
-            errStatus === 'ABORTED' ||
-            errStatus === 'FAILED_PRECONDITION'
-          ) {
-            const verifyAfterConflict = await readSessionDocument(
-              rawToken,
-              params.firmId,
-              params.sessionId,
-            );
-            if (
-              verifyAfterConflict.status === 'FOUND' &&
-              verifyAfterConflict.session.status === 'CONSUMED'
-            ) {
-              return { status: 'ALREADY_CONSUMED' };
-            }
-            return { status: 'ALREADY_CONSUMED' };
-          }
-          return { status: 'PERMISSION_DENIED' };
+        if (verifyAfterConflict.status === 'NOT_FOUND') {
+          return { status: 'NOT_FOUND' };
         }
-        if (!commitRes.ok) {
-          return { status: 'UNAVAILABLE' };
-        }
-
-        const consumedAtIso = new Date(params.nowMs).toISOString();
-        return {
-          status: 'CONSUMED',
-          session: {
-            ...existing,
-            status: 'CONSUMED',
-            outcome: params.outcome,
-            ...(params.trackingRef ? { trackingRef: params.trackingRef } : {}),
-            consumedAtIso,
-          },
-        };
-      } catch {
         return { status: 'UNAVAILABLE' };
       }
+      return { status: txRes.status };
     },
   };
 }

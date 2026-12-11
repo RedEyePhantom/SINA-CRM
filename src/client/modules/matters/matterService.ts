@@ -1,9 +1,4 @@
-import {
-  doc,
-  serverTimestamp,
-  Timestamp,
-  writeBatch,
-} from 'firebase/firestore';
+import { Timestamp } from 'firebase/firestore';
 import { toLatinDigits } from '../../../shared/localization/jalali.ts';
 import { validateMatterTransition } from '../../../shared/matters/matterStateMachine.ts';
 import {
@@ -16,8 +11,13 @@ import {
   type ProceedingStage,
   type ProceedingStatus,
 } from '../../../shared/matters/matterTypes.ts';
-import { db } from '../../lib/firebase.ts';
-import { handleFirestoreError, OperationType } from '../../lib/firestoreErrors.ts';
+import {
+  assertFirmScopeContext,
+  assertValidResourceId,
+  defaultFirmRepository,
+  type FirmRepository,
+  type FirmScopeContext,
+} from '../../lib/firestoreRepository.ts';
 import { buildStaffAccessUids } from '../crm/crmService.ts';
 import type { FirmDoc, FirmMembershipDoc } from '../identity/identityService.ts';
 
@@ -168,6 +168,30 @@ export function generateDefaultInternalRef(isTemporary: boolean): string {
   return `${isTemporary ? 'TMP' : 'MAT'}-${jalaliYear}-${suffix}`;
 }
 
+const MATTER_MUTABLE_KEYS = new Set<string>([
+  'status',
+  'isTemporary',
+  'priority',
+  'leadLawyerUid',
+  'leadLawyerName',
+  'assignedLawyerUids',
+  'assignedLawyerNames',
+  'lastTransitionReason',
+  'clientPortalVisible',
+  'linkedClientPortalUid',
+  'jurisdiction',
+  'departmentName',
+  'staffAccessUids',
+]);
+
+const MATTER_NOTE_MUTABLE_KEYS = new Set<string>(['isPinned']);
+
+function buildMatterScope(firm: FirmDoc, actorUid?: string): FirmScopeContext {
+  const ctx: FirmScopeContext = { firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid };
+  assertFirmScopeContext(ctx);
+  return ctx;
+}
+
 export async function createMatterWorkspace(
   firm: FirmDoc,
   memberships: readonly FirmMembershipDoc[],
@@ -192,12 +216,22 @@ export async function createMatterWorkspace(
     clientPortalVisible: boolean;
     linkedClientPortalUid?: string;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
+  const firmCtx = buildMatterScope(firm, actorUid);
+  if (input.primaryClientId?.trim()) {
+    assertValidResourceId(input.primaryClientId.trim(), 'شناسه موکل');
+  }
+  if (input.linkedClientPortalUid?.trim()) {
+    assertValidResourceId(input.linkedClientPortalUid.trim(), 'شناسه پورتال موکل');
+  }
+
   const matterId = generateId('mat');
   const eventId = generateId('evt');
   const partyId = generateId('mpy');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const assignedUids = input.assignedLawyerUids.length > 0 ? input.assignedLawyerUids : [input.leadLawyerUid];
   const assignedNames = input.assignedLawyerNames.length === assignedUids.length
@@ -222,8 +256,8 @@ export async function createMatterWorkspace(
     clientPortalVisible: input.clientPortalVisible,
     staffAccessUids,
     createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: nowTs,
+    updatedAt: nowTs,
   };
 
   if (input.jurisdiction?.trim()) matterPayload.jurisdiction = input.jurisdiction.trim();
@@ -247,7 +281,7 @@ export async function createMatterWorkspace(
     actorName: actorName.trim(),
     staffAccessUids,
     createdByUid: actorUid,
-    createdAt: serverTimestamp(),
+    createdAt: nowTs,
   };
   if (input.linkedClientPortalUid?.trim()) eventPayload.linkedClientPortalUid = input.linkedClientPortalUid.trim();
 
@@ -260,32 +294,31 @@ export async function createMatterWorkspace(
     partyRole: 'CLIENT_PLAINTIFF',
     staffAccessUids,
     createdByUid: actorUid,
-    createdAt: serverTimestamp(),
+    createdAt: nowTs,
   };
   if (input.primaryClientId?.trim()) partyPayload.clientId = input.primaryClientId.trim();
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'matters', matterId), matterPayload);
-  batch.set(doc(db, 'firms', firm.firmId, 'matters', matterId, 'events', eventId), eventPayload);
-  batch.set(doc(db, 'firms', firm.firmId, 'matters', matterId, 'parties', partyId), partyPayload);
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'MATTER_CREATED',
-    resourceType: 'MATTER',
-    resourceId: matterId,
-    outcome: 'SUCCESS',
-    summary: `ایجاد پرونده «${input.title.trim()}» (${input.internalRef.trim().toUpperCase()})`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `firms/${firm.firmId}/matters/${matterId}`);
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      tx.setScoped(['matters', matterId], matterPayload);
+      tx.setScoped(['matters', matterId, 'events', eventId], eventPayload);
+      tx.setScoped(['matters', matterId, 'parties', partyId], partyPayload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'MATTER_CREATED',
+        resourceType: 'MATTER',
+        resourceId: matterId,
+        outcome: 'SUCCESS',
+        summary: `ایجاد پرونده «${input.title.trim()}» (${input.internalRef.trim().toUpperCase()})`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/matters/${matterId}`,
+  );
   return matterId;
 }
 
@@ -299,79 +332,83 @@ export async function transitionMatterStatus(
   nextStatus: MatterStatus,
   reason: string,
   clientVisible: boolean,
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<void> {
-  const check = validateMatterTransition({
-    currentStatus: matter.status,
-    nextStatus,
-    reason,
-    actorRoles,
-  });
-
-  if (!check.valid) {
-    throw new Error(check.error ?? 'انتقال وضعیت مجاز نیست.');
-  }
+  const firmCtx = buildMatterScope(firm, actorUid);
+  assertValidResourceId(matter.matterId, 'شناسه پرونده');
 
   const eventId = generateId('evt');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
   const cleanReason = reason.trim();
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const matterUpdate: Record<string, unknown> = {
-    status: nextStatus,
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  };
-  if (cleanReason) {
-    matterUpdate.lastTransitionReason = cleanReason;
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveMatter = await tx.getScoped<MatterDoc>(['matters', matter.matterId]);
+      const check = validateMatterTransition({
+        currentStatus: liveMatter.status,
+        nextStatus,
+        reason,
+        actorRoles,
+      });
+      if (!check.valid) {
+        throw new Error(check.error ?? 'انتقال وضعیت مجاز نیست.');
+      }
 
-  const eventPayload: Record<string, unknown> = {
-    eventId,
-    matterId: matter.matterId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    eventType: 'STATUS_CHANGE',
-    title: `تغییر وضعیت به «${MATTER_STATUS_LABELS_FA[nextStatus]}»`,
-    description: cleanReason
-      ? `وضعیت پرونده از «${MATTER_STATUS_LABELS_FA[matter.status]}» به «${MATTER_STATUS_LABELS_FA[nextStatus]}» تغییر یافت. دلیل: ${cleanReason}`
-      : `وضعیت پرونده از «${MATTER_STATUS_LABELS_FA[matter.status]}» به «${MATTER_STATUS_LABELS_FA[nextStatus]}» تغییر یافت.`,
-    fromStatus: matter.status,
-    toStatus: nextStatus,
-    occurredDateJalali: getTodayJalaliYmd(),
-    clientVisible,
-    actorUid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-  };
-  if (cleanReason) eventPayload.reason = cleanReason;
-  if (matter.linkedClientPortalUid) eventPayload.linkedClientPortalUid = matter.linkedClientPortalUid;
+      const matterUpdate: Record<string, unknown> = {
+        status: nextStatus,
+        staffAccessUids,
+      };
+      if (cleanReason) {
+        matterUpdate.lastTransitionReason = cleanReason;
+      }
 
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', firm.firmId, 'matters', matter.matterId), matterUpdate);
-  batch.set(
-    doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'events', eventId),
-    eventPayload,
+      const eventPayload: Record<string, unknown> = {
+        eventId,
+        matterId: liveMatter.matterId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        eventType: 'STATUS_CHANGE',
+        title: `تغییر وضعیت به «${MATTER_STATUS_LABELS_FA[nextStatus]}»`,
+        description: cleanReason
+          ? `وضعیت پرونده از «${MATTER_STATUS_LABELS_FA[liveMatter.status]}» به «${MATTER_STATUS_LABELS_FA[nextStatus]}» تغییر یافت. دلیل: ${cleanReason}`
+          : `وضعیت پرونده از «${MATTER_STATUS_LABELS_FA[liveMatter.status]}» به «${MATTER_STATUS_LABELS_FA[nextStatus]}» تغییر یافت.`,
+        fromStatus: liveMatter.status,
+        toStatus: nextStatus,
+        occurredDateJalali: getTodayJalaliYmd(),
+        clientVisible,
+        actorUid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      };
+      if (cleanReason) eventPayload.reason = cleanReason;
+      if (liveMatter.linkedClientPortalUid) {
+        eventPayload.linkedClientPortalUid = liveMatter.linkedClientPortalUid;
+      }
+
+      tx.updateScoped(['matters', liveMatter.matterId], matterUpdate, {
+        allowedKeys: MATTER_MUTABLE_KEYS,
+      });
+      tx.setScoped(['matters', liveMatter.matterId, 'events', eventId], eventPayload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'MATTER_STATUS_TRANSITIONED',
+        resourceType: 'MATTER',
+        resourceId: liveMatter.matterId,
+        outcome: 'SUCCESS',
+        summary: `تغییر وضعیت پرونده «${liveMatter.internalRef}» از ${liveMatter.status} به ${nextStatus}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/matters/${matter.matterId}`,
   );
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'MATTER_STATUS_TRANSITIONED',
-    resourceType: 'MATTER',
-    resourceId: matter.matterId,
-    outcome: 'SUCCESS',
-    summary: `تغییر وضعیت پرونده «${matter.internalRef}» از ${matter.status} به ${nextStatus}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `firms/${firm.firmId}/matters/${matter.matterId}`);
-  }
 }
 
 export async function promoteTemporaryMatter(
@@ -380,59 +417,69 @@ export async function promoteTemporaryMatter(
   actorUid: string,
   actorName: string,
   matter: MatterDoc,
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<void> {
   if (!matter.isTemporary) return;
+  const firmCtx = buildMatterScope(firm, actorUid);
+  assertValidResourceId(matter.matterId, 'شناسه پرونده');
 
   const eventId = generateId('evt');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const eventPayload: Record<string, unknown> = {
-    eventId,
-    matterId: matter.matterId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    eventType: 'MATTER_PROMOTED_FORMAL',
-    title: 'تبدیل پرونده موقت به پرونده رسمی',
-    description: `پرونده با کد داخلی ${matter.internalRef} به پرونده رسمی موسسه ارتقا یافت و آماده ثبت شماره‌های رسمی دادگستری است.`,
-    occurredDateJalali: getTodayJalaliYmd(),
-    clientVisible: matter.clientPortalVisible,
-    actorUid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-  };
-  if (matter.linkedClientPortalUid) eventPayload.linkedClientPortalUid = matter.linkedClientPortalUid;
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveMatter = await tx.getScoped<MatterDoc>(['matters', matter.matterId]);
+      if (!liveMatter.isTemporary) {
+        return;
+      }
 
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', firm.firmId, 'matters', matter.matterId), {
-    isTemporary: false,
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
-  batch.set(
-    doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'events', eventId),
-    eventPayload,
+      const eventPayload: Record<string, unknown> = {
+        eventId,
+        matterId: liveMatter.matterId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        eventType: 'MATTER_PROMOTED_FORMAL',
+        title: 'تبدیل پرونده موقت به پرونده رسمی',
+        description: `پرونده با کد داخلی ${liveMatter.internalRef} به پرونده رسمی موسسه ارتقا یافت و آماده ثبت شماره‌های رسمی دادگستری است.`,
+        occurredDateJalali: getTodayJalaliYmd(),
+        clientVisible: liveMatter.clientPortalVisible,
+        actorUid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      };
+      if (liveMatter.linkedClientPortalUid) {
+        eventPayload.linkedClientPortalUid = liveMatter.linkedClientPortalUid;
+      }
+
+      tx.updateScoped(
+        ['matters', liveMatter.matterId],
+        {
+          isTemporary: false,
+          staffAccessUids,
+        },
+        { allowedKeys: MATTER_MUTABLE_KEYS },
+      );
+      tx.setScoped(['matters', liveMatter.matterId, 'events', eventId], eventPayload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'MATTER_PROMOTED_FORMAL',
+        resourceType: 'MATTER',
+        resourceId: liveMatter.matterId,
+        outcome: 'SUCCESS',
+        summary: `ارتقای پرونده موقت «${liveMatter.internalRef}» به پرونده رسمی`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/matters/${matter.matterId}`,
   );
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'MATTER_PROMOTED_FORMAL',
-    resourceType: 'MATTER',
-    resourceId: matter.matterId,
-    outcome: 'SUCCESS',
-    summary: `ارتقای پرونده موقت «${matter.internalRef}» به پرونده رسمی`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `firms/${firm.firmId}/matters/${matter.matterId}`);
-  }
 }
 
 export async function updateMatterTeamAndPortal(
@@ -452,10 +499,18 @@ export async function updateMatterTeamAndPortal(
     jurisdiction?: string;
     departmentName?: string;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<void> {
+  const firmCtx = buildMatterScope(firm, actorUid);
+  assertValidResourceId(matter.matterId, 'شناسه پرونده');
+  if (patch.linkedClientPortalUid?.trim()) {
+    assertValidResourceId(patch.linkedClientPortalUid.trim(), 'شناسه پورتال موکل');
+  }
+
   const eventId = generateId('evt');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const updatePayload: Record<string, unknown> = {
     priority: patch.priority,
@@ -465,7 +520,6 @@ export async function updateMatterTeamAndPortal(
     assignedLawyerNames: patch.assignedLawyerNames,
     clientPortalVisible: patch.clientPortalVisible,
     staffAccessUids,
-    updatedAt: serverTimestamp(),
   };
 
   if (patch.linkedClientPortalUid?.trim()) {
@@ -474,42 +528,44 @@ export async function updateMatterTeamAndPortal(
   if (patch.jurisdiction?.trim()) updatePayload.jurisdiction = patch.jurisdiction.trim();
   if (patch.departmentName?.trim()) updatePayload.departmentName = patch.departmentName.trim();
 
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', firm.firmId, 'matters', matter.matterId), updatePayload);
-  batch.set(doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'events', eventId), {
-    eventId,
-    matterId: matter.matterId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    eventType: 'LAWYER_ASSIGNED',
-    title: 'به‌روزرسانی تیم وکلا و تنظیمات پورتال موکل',
-    description: `وکیل مسئول: ${patch.leadLawyerName.trim()} (${patch.assignedLawyerUids.length} همکار منتسب). نمایش در پورتال موکل: ${patch.clientPortalVisible ? 'فعال' : 'غیرفعال'}.`,
-    occurredDateJalali: getTodayJalaliYmd(),
-    clientVisible: false,
-    actorUid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'MATTER_ASSIGNMENTS_UPDATED',
-    resourceType: 'MATTER',
-    resourceId: matter.matterId,
-    outcome: 'SUCCESS',
-    summary: `به‌روزرسانی وکلا و دسترسی پورتال پرونده «${matter.internalRef}»`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `firms/${firm.firmId}/matters/${matter.matterId}`);
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveMatter = await tx.getScoped<MatterDoc>(['matters', matter.matterId]);
+      tx.updateScoped(['matters', liveMatter.matterId], updatePayload, {
+        allowedKeys: MATTER_MUTABLE_KEYS,
+      });
+      tx.setScoped(['matters', liveMatter.matterId, 'events', eventId], {
+        eventId,
+        matterId: liveMatter.matterId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        eventType: 'LAWYER_ASSIGNED',
+        title: 'به‌روزرسانی تیم وکلا و تنظیمات پورتال موکل',
+        description: `وکیل مسئول: ${patch.leadLawyerName.trim()} (${patch.assignedLawyerUids.length} همکار منتسب). نمایش در پورتال موکل: ${patch.clientPortalVisible ? 'فعال' : 'غیرفعال'}.`,
+        occurredDateJalali: getTodayJalaliYmd(),
+        clientVisible: false,
+        actorUid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      });
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'MATTER_ASSIGNMENTS_UPDATED',
+        resourceType: 'MATTER',
+        resourceId: liveMatter.matterId,
+        outcome: 'SUCCESS',
+        summary: `به‌روزرسانی وکلا و دسترسی پورتال پرونده «${liveMatter.internalRef}»`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/matters/${matter.matterId}`,
+  );
 }
 
 export async function addMatterProceeding(
@@ -527,11 +583,16 @@ export async function addMatterProceeding(
     status: ProceedingStatus;
     clientVisible: boolean;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
+  const firmCtx = buildMatterScope(firm, actorUid);
+  assertValidResourceId(matter.matterId, 'شناسه پرونده');
+
   const proceedingId = generateId('prc');
   const eventId = generateId('evt');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const payload: Record<string, unknown> = {
     proceedingId,
@@ -545,63 +606,58 @@ export async function addMatterProceeding(
     clientVisible: input.clientVisible,
     staffAccessUids,
     createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: nowTs,
+    updatedAt: nowTs,
   };
 
   if (input.branchName?.trim()) payload.branchName = input.branchName.trim();
   if (input.city?.trim()) payload.city = input.city.trim();
-  if (matter.linkedClientPortalUid) payload.linkedClientPortalUid = matter.linkedClientPortalUid;
 
-  const eventPayload: Record<string, unknown> = {
-    eventId,
-    matterId: matter.matterId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    eventType: 'PROCEEDING_ADDED',
-    title: `ثبت دادرسی جدید: ${input.title.trim()}`,
-    description: `مرجع رسیدگی: ${input.courtName.trim()}${input.branchName?.trim() ? ` — شعبه ${input.branchName.trim()}` : ''}`,
-    occurredDateJalali: getTodayJalaliYmd(),
-    clientVisible: input.clientVisible && matter.clientPortalVisible,
-    actorUid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-  };
-  if (matter.linkedClientPortalUid) eventPayload.linkedClientPortalUid = matter.linkedClientPortalUid;
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveMatter = await tx.getScoped<MatterDoc>(['matters', matter.matterId]);
+      if (liveMatter.linkedClientPortalUid) {
+        payload.linkedClientPortalUid = liveMatter.linkedClientPortalUid;
+      }
 
-  const batch = writeBatch(db);
-  batch.set(
-    doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'proceedings', proceedingId),
-    payload,
+      const eventPayload: Record<string, unknown> = {
+        eventId,
+        matterId: liveMatter.matterId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        eventType: 'PROCEEDING_ADDED',
+        title: `ثبت دادرسی جدید: ${input.title.trim()}`,
+        description: `مرجع رسیدگی: ${input.courtName.trim()}${input.branchName?.trim() ? ` — شعبه ${input.branchName.trim()}` : ''}`,
+        occurredDateJalali: getTodayJalaliYmd(),
+        clientVisible: input.clientVisible && liveMatter.clientPortalVisible,
+        actorUid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      };
+      if (liveMatter.linkedClientPortalUid) {
+        eventPayload.linkedClientPortalUid = liveMatter.linkedClientPortalUid;
+      }
+
+      tx.setScoped(['matters', liveMatter.matterId, 'proceedings', proceedingId], payload);
+      tx.setScoped(['matters', liveMatter.matterId, 'events', eventId], eventPayload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'PROCEEDING_CREATED',
+        resourceType: 'PROCEEDING',
+        resourceId: proceedingId,
+        outcome: 'SUCCESS',
+        summary: `ثبت مرحله دادرسی «${input.title.trim()}» در پرونده ${liveMatter.internalRef}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/matters/${matter.matterId}/proceedings/${proceedingId}`,
   );
-  batch.set(
-    doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'events', eventId),
-    eventPayload,
-  );
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'PROCEEDING_CREATED',
-    resourceType: 'PROCEEDING',
-    resourceId: proceedingId,
-    outcome: 'SUCCESS',
-    summary: `ثبت مرحله دادرسی «${input.title.trim()}» در پرونده ${matter.internalRef}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.CREATE,
-      `firms/${firm.firmId}/matters/${matter.matterId}/proceedings/${proceedingId}`,
-    );
-  }
   return proceedingId;
 }
 
@@ -621,11 +677,17 @@ export async function addCaseReference(
     isPrimary: boolean;
     clientVisible: boolean;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
+  const firmCtx = buildMatterScope(firm, actorUid);
+  assertValidResourceId(matter.matterId, 'شناسه پرونده');
+  assertValidResourceId(input.proceedingId, 'شناسه مرحله دادرسی');
+
   const referenceId = generateId('ref');
   const eventId = generateId('evt');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const payload: Record<string, unknown> = {
     referenceId,
@@ -639,63 +701,58 @@ export async function addCaseReference(
     clientVisible: input.clientVisible,
     staffAccessUids,
     createdByUid: actorUid,
-    createdAt: serverTimestamp(),
+    createdAt: nowTs,
   };
 
   if (input.courtArchiveNumber?.trim()) payload.courtArchiveNumber = input.courtArchiveNumber.trim();
   if (input.cmsTrackingCode?.trim()) payload.cmsTrackingCode = input.cmsTrackingCode.trim();
   if (input.branchName?.trim()) payload.branchName = input.branchName.trim();
-  if (matter.linkedClientPortalUid) payload.linkedClientPortalUid = matter.linkedClientPortalUid;
 
-  const eventPayload: Record<string, unknown> = {
-    eventId,
-    matterId: matter.matterId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    eventType: 'CASE_REFERENCE_ADDED',
-    title: `ثبت شماره پرونده رسمی: ${input.officialCaseNumber.trim()}`,
-    description: `مرجع: ${input.courtName.trim()}${input.courtArchiveNumber?.trim() ? ` · بایگانی: ${input.courtArchiveNumber.trim()}` : ''}`,
-    occurredDateJalali: getTodayJalaliYmd(),
-    clientVisible: input.clientVisible && matter.clientPortalVisible,
-    actorUid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-  };
-  if (matter.linkedClientPortalUid) eventPayload.linkedClientPortalUid = matter.linkedClientPortalUid;
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveMatter = await tx.getScoped<MatterDoc>(['matters', matter.matterId]);
+      if (liveMatter.linkedClientPortalUid) {
+        payload.linkedClientPortalUid = liveMatter.linkedClientPortalUid;
+      }
 
-  const batch = writeBatch(db);
-  batch.set(
-    doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'caseReferences', referenceId),
-    payload,
+      const eventPayload: Record<string, unknown> = {
+        eventId,
+        matterId: liveMatter.matterId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        eventType: 'CASE_REFERENCE_ADDED',
+        title: `ثبت شماره پرونده رسمی: ${input.officialCaseNumber.trim()}`,
+        description: `مرجع: ${input.courtName.trim()}${input.courtArchiveNumber?.trim() ? ` · بایگانی: ${input.courtArchiveNumber.trim()}` : ''}`,
+        occurredDateJalali: getTodayJalaliYmd(),
+        clientVisible: input.clientVisible && liveMatter.clientPortalVisible,
+        actorUid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      };
+      if (liveMatter.linkedClientPortalUid) {
+        eventPayload.linkedClientPortalUid = liveMatter.linkedClientPortalUid;
+      }
+
+      tx.setScoped(['matters', liveMatter.matterId, 'caseReferences', referenceId], payload);
+      tx.setScoped(['matters', liveMatter.matterId, 'events', eventId], eventPayload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'CASE_REFERENCE_ADDED',
+        resourceType: 'CASE_REFERENCE',
+        resourceId: referenceId,
+        outcome: 'SUCCESS',
+        summary: `ثبت شماره رسمی ${input.officialCaseNumber.trim()} برای پرونده ${liveMatter.internalRef}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/matters/${matter.matterId}/caseReferences/${referenceId}`,
   );
-  batch.set(
-    doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'events', eventId),
-    eventPayload,
-  );
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'CASE_REFERENCE_ADDED',
-    resourceType: 'CASE_REFERENCE',
-    resourceId: referenceId,
-    outcome: 'SUCCESS',
-    summary: `ثبت شماره رسمی ${input.officialCaseNumber.trim()} برای پرونده ${matter.internalRef}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.CREATE,
-      `firms/${firm.firmId}/matters/${matter.matterId}/caseReferences/${referenceId}`,
-    );
-  }
   return referenceId;
 }
 
@@ -711,10 +768,18 @@ export async function addMatterParty(
     clientId?: string;
     notes?: string;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
+  const firmCtx = buildMatterScope(firm, actorUid);
+  assertValidResourceId(matter.matterId, 'شناسه پرونده');
+  if (input.clientId?.trim()) {
+    assertValidResourceId(input.clientId.trim(), 'شناسه موکل');
+  }
+
   const partyId = generateId('mpy');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const payload: Record<string, unknown> = {
     partyId,
@@ -725,36 +790,32 @@ export async function addMatterParty(
     partyRole: input.partyRole,
     staffAccessUids,
     createdByUid: actorUid,
-    createdAt: serverTimestamp(),
+    createdAt: nowTs,
   };
   if (input.nationalId?.trim()) payload.nationalId = input.nationalId.trim();
   if (input.clientId?.trim()) payload.clientId = input.clientId.trim();
   if (input.notes?.trim()) payload.notes = input.notes.trim();
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'parties', partyId), payload);
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'MATTER_PARTY_ADDED',
-    resourceType: 'MATTER_PARTY',
-    resourceId: partyId,
-    outcome: 'SUCCESS',
-    summary: `افزودن طرف دعوا «${input.fullName.trim()}» به پرونده ${matter.internalRef}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.CREATE,
-      `firms/${firm.firmId}/matters/${matter.matterId}/parties/${partyId}`,
-    );
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveMatter = await tx.getScoped<MatterDoc>(['matters', matter.matterId]);
+      tx.setScoped(['matters', liveMatter.matterId, 'parties', partyId], payload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'MATTER_PARTY_ADDED',
+        resourceType: 'MATTER_PARTY',
+        resourceId: partyId,
+        outcome: 'SUCCESS',
+        summary: `افزودن طرف دعوا «${input.fullName.trim()}» به پرونده ${liveMatter.internalRef}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/matters/${matter.matterId}/parties/${partyId}`,
+  );
   return partyId;
 }
 
@@ -771,10 +832,15 @@ export async function addMatterTimelineEvent(
     occurredDateJalali: string;
     clientVisible: boolean;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
+  const firmCtx = buildMatterScope(firm, actorUid);
+  assertValidResourceId(matter.matterId, 'شناسه پرونده');
+
   const eventId = generateId('evt');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const payload: Record<string, unknown> = {
     eventId,
@@ -790,34 +856,32 @@ export async function addMatterTimelineEvent(
     actorName: actorName.trim(),
     staffAccessUids,
     createdByUid: actorUid,
-    createdAt: serverTimestamp(),
+    createdAt: nowTs,
   };
-  if (matter.linkedClientPortalUid) payload.linkedClientPortalUid = matter.linkedClientPortalUid;
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'events', eventId), payload);
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'MATTER_EVENT_LOGGED',
-    resourceType: 'MATTER_EVENT',
-    resourceId: eventId,
-    outcome: 'SUCCESS',
-    summary: `ثبت رویداد «${input.title.trim()}» در خط زمانی پرونده ${matter.internalRef}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.CREATE,
-      `firms/${firm.firmId}/matters/${matter.matterId}/events/${eventId}`,
-    );
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveMatter = await tx.getScoped<MatterDoc>(['matters', matter.matterId]);
+      if (liveMatter.linkedClientPortalUid) {
+        payload.linkedClientPortalUid = liveMatter.linkedClientPortalUid;
+      }
+      tx.setScoped(['matters', liveMatter.matterId, 'events', eventId], payload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'MATTER_EVENT_LOGGED',
+        resourceType: 'MATTER_EVENT',
+        resourceId: eventId,
+        outcome: 'SUCCESS',
+        summary: `ثبت رویداد «${input.title.trim()}» در خط زمانی پرونده ${liveMatter.internalRef}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/matters/${matter.matterId}/events/${eventId}`,
+  );
   return eventId;
 }
 
@@ -832,50 +896,51 @@ export async function createMatterInternalNote(
     content: string;
     isPinned: boolean;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
+  const firmCtx = buildMatterScope(firm, actorUid);
+  assertValidResourceId(matter.matterId, 'شناسه پرونده');
+
   const noteId = generateId('mtn');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'matters', matter.matterId, 'notes', noteId), {
-    noteId,
-    matterId: matter.matterId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    visibility: 'INTERNAL_STAFF_ONLY',
-    title: input.title.trim(),
-    content: input.content.trim(),
-    isPinned: input.isPinned,
-    authorUid: actorUid,
-    authorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'MATTER_INTERNAL_NOTE_ADDED',
-    resourceType: 'MATTER_NOTE',
-    resourceId: noteId,
-    outcome: 'SUCCESS',
-    summary: `ثبت یادداشت محرمانه داخلی برای پرونده ${matter.internalRef}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.CREATE,
-      `firms/${firm.firmId}/matters/${matter.matterId}/notes/${noteId}`,
-    );
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveMatter = await tx.getScoped<MatterDoc>(['matters', matter.matterId]);
+      tx.setScoped(['matters', liveMatter.matterId, 'notes', noteId], {
+        noteId,
+        matterId: liveMatter.matterId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        visibility: 'INTERNAL_STAFF_ONLY',
+        title: input.title.trim(),
+        content: input.content.trim(),
+        isPinned: input.isPinned,
+        authorUid: actorUid,
+        authorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      });
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'MATTER_INTERNAL_NOTE_ADDED',
+        resourceType: 'MATTER_NOTE',
+        resourceId: noteId,
+        outcome: 'SUCCESS',
+        summary: `ثبت یادداشت محرمانه داخلی برای پرونده ${liveMatter.internalRef}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/matters/${matter.matterId}/notes/${noteId}`,
+  );
   return noteId;
 }
 
@@ -883,19 +948,29 @@ export async function toggleMatterInternalNotePin(
   firm: FirmDoc,
   matterId: string,
   note: MatterInternalNoteDoc,
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<void> {
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', firm.firmId, 'matters', matterId, 'notes', note.noteId), {
-    isPinned: !note.isPinned,
-    updatedAt: serverTimestamp(),
-  });
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `firms/${firm.firmId}/matters/${matterId}/notes/${note.noteId}`,
-    );
-  }
+  const firmCtx = buildMatterScope(firm);
+  assertValidResourceId(matterId, 'شناسه پرونده');
+  assertValidResourceId(note.noteId, 'شناسه یادداشت');
+
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveNote = await tx.getScoped<MatterInternalNoteDoc>([
+        'matters',
+        matterId,
+        'notes',
+        note.noteId,
+      ]);
+      tx.updateScoped(
+        ['matters', matterId, 'notes', note.noteId],
+        {
+          isPinned: !liveNote.isPinned,
+        },
+        { allowedKeys: MATTER_NOTE_MUTABLE_KEYS },
+      );
+    },
+    `firms/${firm.firmId}/matters/${matterId}/notes/${note.noteId}`,
+  );
 }

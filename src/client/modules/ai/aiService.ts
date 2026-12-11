@@ -1,9 +1,4 @@
-import {
-  doc,
-  serverTimestamp,
-  Timestamp,
-  writeBatch,
-} from 'firebase/firestore';
+import { Timestamp } from 'firebase/firestore';
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import {
   AI_TASK_MODE_LABELS_FA,
@@ -18,8 +13,14 @@ import {
   type AiSourceCategory,
   type AiTaskMode,
 } from '../../../shared/ai/aiTypes.ts';
-import { auth, db } from '../../lib/firebase.ts';
-import { handleFirestoreError, OperationType } from '../../lib/firestoreErrors.ts';
+import { auth } from '../../lib/firebase.ts';
+import {
+  assertFirmScopeContext,
+  assertValidResourceId,
+  defaultFirmRepository,
+  type FirmRepository,
+  type FirmScopeContext,
+} from '../../lib/firestoreRepository.ts';
 import { buildStaffAccessUids } from '../crm/crmService.ts';
 import type { FirmDoc, FirmMembershipDoc } from '../identity/identityService.ts';
 import type { MatterDoc } from '../matters/matterService.ts';
@@ -142,6 +143,34 @@ export function getEffectiveAiPolicy(
   };
 }
 
+const AI_POLICY_MUTABLE_KEYS = new Set<string>([
+  'aiEnabled',
+  'requireMatterConsent',
+  'requireLawyerApproval',
+  'allowPrivateFirmContext',
+  'allowOfficialLegalSources',
+  'allowInternetSources',
+  'retentionPolicy',
+  'consentNoticeFa',
+  'updatedByUid',
+  'staffAccessUids',
+]);
+
+const AI_SESSION_MUTABLE_KEYS = new Set<string>([
+  'enabledSources',
+  'lastModelName',
+  'messageCount',
+  'staffAccessUids',
+]);
+
+const AI_MESSAGE_REVIEW_KEYS = new Set<string>([
+  'reviewStatus',
+  'reviewNote',
+  'reviewedByUid',
+  'reviewedByName',
+  'reviewedAt',
+]);
+
 export async function saveAiGovernancePolicy(params: {
   firm: FirmDoc;
   memberships: readonly FirmMembershipDoc[];
@@ -158,6 +187,7 @@ export async function saveAiGovernancePolicy(params: {
     retentionPolicy: AiRetentionPolicy;
     consentNoticeFa: string;
   };
+  repo?: FirmRepository;
 }): Promise<void> {
   if (!hasPermission(params.actorRoles, 'ai.config.manage')) {
     throw new Error('تنها مالک یا مدیر موسسه مجاز به تغییر سیاست‌های دستیار هوش مصنوعی است.');
@@ -168,9 +198,17 @@ export async function saveAiGovernancePolicy(params: {
     throw new Error(parsed.error.issues[0]?.message ?? 'تنظیمات حاکمیت هوش مصنوعی نامعتبر است.');
   }
 
+  const repo = params.repo ?? defaultFirmRepository;
+  const firmCtx: FirmScopeContext = {
+    firmId: params.firm.firmId,
+    ownerUid: params.firm.ownerUid,
+    actorUid: params.actorUid,
+  };
+  assertFirmScopeContext(firmCtx);
+
   const staffAccessUids = buildStaffAccessUids(params.firm, params.memberships, params.actorUid);
-  const policyRef = doc(db, 'firms', params.firm.firmId, 'aiPolicies', 'default');
   const auditId = generateId('aud');
+  const nowTs = repo.adapter.serverTimestamp();
 
   const payload = {
     policyId: 'default' as const,
@@ -186,50 +224,49 @@ export async function saveAiGovernancePolicy(params: {
     consentNoticeFa: parsed.data.consentNoticeFa.trim(),
     updatedByUid: params.actorUid,
     staffAccessUids,
-    updatedAt: serverTimestamp(),
+    updatedAt: nowTs,
   };
 
-  const batch = writeBatch(db);
-  if (params.existingPolicy) {
-    batch.update(policyRef, {
-      aiEnabled: payload.aiEnabled,
-      requireMatterConsent: payload.requireMatterConsent,
-      requireLawyerApproval: true,
-      allowPrivateFirmContext: payload.allowPrivateFirmContext,
-      allowOfficialLegalSources: payload.allowOfficialLegalSources,
-      allowInternetSources: payload.allowInternetSources,
-      retentionPolicy: payload.retentionPolicy,
-      consentNoticeFa: payload.consentNoticeFa,
-      updatedByUid: payload.updatedByUid,
-      staffAccessUids: payload.staffAccessUids,
-      updatedAt: payload.updatedAt,
-    });
-  } else {
-    batch.set(policyRef, payload);
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const livePolicy = await tx.getOptionalScoped<AiGovernancePolicyDoc>(['aiPolicies', 'default']);
+      if (livePolicy) {
+        tx.updateScoped(
+          ['aiPolicies', 'default'],
+          {
+            aiEnabled: payload.aiEnabled,
+            requireMatterConsent: payload.requireMatterConsent,
+            requireLawyerApproval: true,
+            allowPrivateFirmContext: payload.allowPrivateFirmContext,
+            allowOfficialLegalSources: payload.allowOfficialLegalSources,
+            allowInternetSources: payload.allowInternetSources,
+            retentionPolicy: payload.retentionPolicy,
+            consentNoticeFa: payload.consentNoticeFa,
+            updatedByUid: payload.updatedByUid,
+            staffAccessUids: payload.staffAccessUids,
+          },
+          { allowedKeys: AI_POLICY_MUTABLE_KEYS },
+        );
+      } else {
+        tx.setScoped(['aiPolicies', 'default'], payload);
+      }
 
-  batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    actorUid: params.actorUid,
-    action: 'AI_GOVERNANCE_UPDATED',
-    resourceType: 'AI_POLICY',
-    resourceId: 'default',
-    outcome: 'SUCCESS',
-    summary: `به‌روزرسانی سیاست دستیار هوش مصنوعی (${payload.aiEnabled ? 'فعال' : 'غیرفعال'})`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      params.existingPolicy ? OperationType.UPDATE : OperationType.CREATE,
-      `firms/${params.firm.firmId}/aiPolicies/default`,
-    );
-  }
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        actorUid: params.actorUid,
+        action: 'AI_GOVERNANCE_UPDATED',
+        resourceType: 'AI_POLICY',
+        resourceId: 'default',
+        outcome: 'SUCCESS',
+        summary: `به‌روزرسانی سیاست دستیار هوش مصنوعی (${payload.aiEnabled ? 'فعال' : 'غیرفعال'})`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${params.firm.firmId}/aiPolicies/default`,
+  );
 }
 
 interface AssistantApiResponse {
@@ -256,6 +293,8 @@ export async function runAndSaveAiAssistantTurn(params: {
   enabledSources: AiSourceCategory[];
   consentAcknowledged: boolean;
   contextSnippets: AiContextSnippet[];
+  repo?: FirmRepository;
+  fetchImpl?: typeof fetch;
 }): Promise<{ sessionId: string; messageId: string }> {
   if (!hasPermission(params.actorRoles, 'ai.assistant.use')) {
     throw new Error('نقش فعلی شما مجوز استفاده از دستیار هوشمند حقوقی را ندارد.');
@@ -303,8 +342,20 @@ export async function runAndSaveAiAssistantTurn(params: {
     throw new Error('نشست کاربری فعال نیست. لطفاً مجدداً وارد شوید.');
   }
 
+  const repo = params.repo ?? defaultFirmRepository;
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const firmCtx: FirmScopeContext = {
+    firmId: params.firm.firmId,
+    ownerUid: params.firm.ownerUid,
+    actorUid: params.actorUid,
+  };
+  assertFirmScopeContext(firmCtx);
+  if (params.existingSession) {
+    assertValidResourceId(params.existingSession.sessionId, 'شناسه نشست هوش مصنوعی');
+  }
+
   const idToken = await currentUser.getIdToken();
-  const response = await fetch('/api/v1/ai/assistant', {
+  const response = await fetchImpl('/api/v1/ai/assistant', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -336,109 +387,111 @@ export async function runAndSaveAiAssistantTurn(params: {
     ? `${AI_TASK_MODE_LABELS_FA[params.taskMode]} · ${params.matter.internalRef}`
     : reqValidation.data.prompt.slice(0, 64);
   const sessionTitle = sessionTitleRaw.trim().length >= 3 ? sessionTitleRaw.trim() : 'نشست دستیار حقوقی';
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const batch = writeBatch(db);
-  const sessionRef = doc(db, 'firms', params.firm.firmId, 'aiSessions', sessionId);
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      if (params.existingSession) {
+        const liveSession = await tx.getScoped<AiAssistantSessionDoc>(['aiSessions', sessionId]);
+        tx.updateScoped(
+          ['aiSessions', sessionId],
+          {
+            enabledSources: allowedSources,
+            lastModelName: assistantData.modelName,
+            messageCount: liveSession.messageCount + 1,
+            staffAccessUids,
+          },
+          { allowedKeys: AI_SESSION_MUTABLE_KEYS },
+        );
+      } else {
+        const newSessionDoc: Record<string, unknown> = {
+          sessionId,
+          firmId: params.firm.firmId,
+          firmOwnerUid: params.firm.ownerUid,
+          title: sessionTitle.slice(0, 140),
+          taskMode: params.taskMode,
+          enabledSources: allowedSources,
+          consentAcknowledged: true,
+          lastModelName: assistantData.modelName,
+          messageCount: 1,
+          staffAccessUids,
+          createdByUid: params.actorUid,
+          createdByName: params.actorName.trim(),
+          createdAt: nowTs,
+          updatedAt: nowTs,
+        };
+        if (params.matter) {
+          newSessionDoc.matterId = params.matter.matterId;
+          newSessionDoc.matterInternalRef = params.matter.internalRef;
+          newSessionDoc.matterTitle = params.matter.title;
+        }
+        tx.setScoped(['aiSessions', sessionId], newSessionDoc);
+      }
 
-  if (params.existingSession) {
-    batch.update(sessionRef, {
-      enabledSources: allowedSources,
-      lastModelName: assistantData.modelName,
-      messageCount: params.existingSession.messageCount + 1,
-      staffAccessUids,
-      updatedAt: serverTimestamp(),
-    });
-  } else {
-    const newSessionDoc: Record<string, unknown> = {
-      sessionId,
-      firmId: params.firm.firmId,
-      firmOwnerUid: params.firm.ownerUid,
-      title: sessionTitle.slice(0, 140),
-      taskMode: params.taskMode,
-      enabledSources: allowedSources,
-      consentAcknowledged: true,
-      lastModelName: assistantData.modelName,
-      messageCount: 1,
-      staffAccessUids,
-      createdByUid: params.actorUid,
-      createdByName: params.actorName.trim(),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    if (params.matter) {
-      newSessionDoc.matterId = params.matter.matterId;
-      newSessionDoc.matterInternalRef = params.matter.internalRef;
-      newSessionDoc.matterTitle = params.matter.title;
-    }
-    batch.set(sessionRef, newSessionDoc);
-  }
+      tx.setScoped(['aiSessions', sessionId, 'messages', messageId], {
+        messageId,
+        sessionId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        senderType: 'ASSISTANT',
+        authorUid: params.actorUid,
+        authorName: params.actorName.trim(),
+        taskMode: params.taskMode,
+        enabledSources: allowedSources,
+        promptText: reqValidation.data.prompt,
+        answerText: assistantData.answerFa,
+        citations: assistantData.citations,
+        riskCaveats: assistantData.riskCaveatsFa,
+        recommendedNextSteps: assistantData.recommendedNextStepsFa,
+        modelName: assistantData.modelName,
+        needsHumanReview: true,
+        reviewStatus: 'PENDING_LAWYER_REVIEW',
+        staffAccessUids,
+        createdByUid: params.actorUid,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      });
 
-  batch.set(doc(db, 'firms', params.firm.firmId, 'aiSessions', sessionId, 'messages', messageId), {
-    messageId,
-    sessionId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    senderType: 'ASSISTANT',
-    authorUid: params.actorUid,
-    authorName: params.actorName.trim(),
-    taskMode: params.taskMode,
-    enabledSources: allowedSources,
-    promptText: reqValidation.data.prompt,
-    answerText: assistantData.answerFa,
-    citations: assistantData.citations,
-    riskCaveats: assistantData.riskCaveatsFa,
-    recommendedNextSteps: assistantData.recommendedNextStepsFa,
-    modelName: assistantData.modelName,
-    needsHumanReview: true,
-    reviewStatus: 'PENDING_LAWYER_REVIEW',
-    staffAccessUids,
-    createdByUid: params.actorUid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+      const usageLogPayload: Record<string, unknown> = {
+        logId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        sessionId,
+        messageId,
+        taskMode: params.taskMode,
+        enabledSources: allowedSources,
+        modelName: assistantData.modelName,
+        consentAcknowledged: true,
+        contextItemCount: assistantData.sanitizedSnippetsCount,
+        promptCharCount: reqValidation.data.prompt.length,
+        actorUid: params.actorUid,
+        actorName: params.actorName.trim(),
+        staffAccessUids,
+        createdByUid: params.actorUid,
+        createdAt: nowTs,
+      };
+      if (params.matter) {
+        usageLogPayload.matterId = params.matter.matterId;
+        usageLogPayload.matterInternalRef = params.matter.internalRef;
+      }
+      tx.setScoped(['aiUsageLogs', logId], usageLogPayload);
 
-  const usageLogPayload: Record<string, unknown> = {
-    logId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    sessionId,
-    messageId,
-    taskMode: params.taskMode,
-    enabledSources: allowedSources,
-    modelName: assistantData.modelName,
-    consentAcknowledged: true,
-    contextItemCount: assistantData.sanitizedSnippetsCount,
-    promptCharCount: reqValidation.data.prompt.length,
-    actorUid: params.actorUid,
-    actorName: params.actorName.trim(),
-    staffAccessUids,
-    createdByUid: params.actorUid,
-    createdAt: serverTimestamp(),
-  };
-  if (params.matter) {
-    usageLogPayload.matterId = params.matter.matterId;
-    usageLogPayload.matterInternalRef = params.matter.internalRef;
-  }
-  batch.set(doc(db, 'firms', params.firm.firmId, 'aiUsageLogs', logId), usageLogPayload);
-
-  batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    actorUid: params.actorUid,
-    action: 'AI_ASSISTANT_QUERIED',
-    resourceType: 'AI_SESSION',
-    resourceId: sessionId,
-    outcome: 'SUCCESS',
-    summary: `اجرای دستیار هوشمند (${AI_TASK_MODE_LABELS_FA[params.taskMode]}) توسط ${params.actorName} — در انتظار تایید وکیل`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `firms/${params.firm.firmId}/aiSessions/${sessionId}`);
-  }
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        actorUid: params.actorUid,
+        action: 'AI_ASSISTANT_QUERIED',
+        resourceType: 'AI_SESSION',
+        resourceId: sessionId,
+        outcome: 'SUCCESS',
+        summary: `اجرای دستیار هوشمند (${AI_TASK_MODE_LABELS_FA[params.taskMode]}) توسط ${params.actorName} — در انتظار تایید وکیل`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${params.firm.firmId}/aiSessions/${sessionId}`,
+  );
 
   return { sessionId, messageId };
 }
@@ -451,6 +504,7 @@ export async function reviewAiAssistantMessage(params: {
   message: AiAssistantMessageDoc;
   reviewStatus: 'APPROVED' | 'NEEDS_REVISION' | 'REJECTED';
   reviewNote?: string;
+  repo?: FirmRepository;
 }): Promise<void> {
   if (!hasPermission(params.actorRoles, 'ai.draft.approve')) {
     throw new Error('تنها مالک موسسه، وکیل ارشد یا وکیل پایه یک مجاز به تایید یا رد خروجی هوش مصنوعی است.');
@@ -464,50 +518,56 @@ export async function reviewAiAssistantMessage(params: {
     throw new Error(parsed.error.issues[0]?.message ?? 'اطلاعات بررسی وکیل نامعتبر است.');
   }
 
+  const repo = params.repo ?? defaultFirmRepository;
+  const firmCtx: FirmScopeContext = {
+    firmId: params.firm.firmId,
+    ownerUid: params.firm.ownerUid,
+    actorUid: params.actorUid,
+  };
+  assertFirmScopeContext(firmCtx);
+  assertValidResourceId(params.message.sessionId, 'شناسه نشست');
+  assertValidResourceId(params.message.messageId, 'شناسه پیام');
+
   const auditId = generateId('aud');
-  const msgRef = doc(
-    db,
-    'firms',
-    params.firm.firmId,
-    'aiSessions',
-    params.message.sessionId,
-    'messages',
-    params.message.messageId,
-  );
+  const nowTs = repo.adapter.serverTimestamp();
 
   const updatePayload: Record<string, unknown> = {
     reviewStatus: parsed.data.reviewStatus,
     reviewedByUid: params.actorUid,
     reviewedByName: params.actorName.trim(),
-    reviewedAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    reviewedAt: nowTs,
   };
   if (parsed.data.reviewNote?.trim()) {
     updatePayload.reviewNote = parsed.data.reviewNote.trim();
   }
 
-  const batch = writeBatch(db);
-  batch.update(msgRef, updatePayload);
-  batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    actorUid: params.actorUid,
-    action: 'AI_OUTPUT_REVIEWED',
-    resourceType: 'AI_MESSAGE',
-    resourceId: params.message.messageId,
-    outcome: 'SUCCESS',
-    summary: `ثبت نظر وکیل (${parsed.data.reviewStatus}) روی خروجی هوش مصنوعی نشست ${params.message.sessionId}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `firms/${params.firm.firmId}/aiSessions/${params.message.sessionId}/messages/${params.message.messageId}`,
-    );
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      await tx.getScoped<AiAssistantMessageDoc>([
+        'aiSessions',
+        params.message.sessionId,
+        'messages',
+        params.message.messageId,
+      ]);
+      tx.updateScoped(
+        ['aiSessions', params.message.sessionId, 'messages', params.message.messageId],
+        updatePayload,
+        { allowedKeys: AI_MESSAGE_REVIEW_KEYS },
+      );
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        actorUid: params.actorUid,
+        action: 'AI_OUTPUT_REVIEWED',
+        resourceType: 'AI_MESSAGE',
+        resourceId: params.message.messageId,
+        outcome: 'SUCCESS',
+        summary: `ثبت نظر وکیل (${parsed.data.reviewStatus}) روی خروجی هوش مصنوعی نشست ${params.message.sessionId}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${params.firm.firmId}/aiSessions/${params.message.sessionId}/messages/${params.message.messageId}`,
+  );
 }

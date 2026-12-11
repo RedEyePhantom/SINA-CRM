@@ -1,10 +1,5 @@
 import type { User } from 'firebase/auth';
-import {
-  doc,
-  serverTimestamp,
-  Timestamp,
-  writeBatch,
-} from 'firebase/firestore';
+import { Timestamp } from 'firebase/firestore';
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import {
   assertSafeIntegerAmount,
@@ -33,8 +28,14 @@ import {
   getJalaliPartsFromGregorian,
   getTodayTehranGregorianYmd,
 } from '../../../shared/schedule/deadlineCalculator.ts';
-import { db } from '../../lib/firebase.ts';
-import { handleFirestoreError, OperationType } from '../../lib/firestoreErrors.ts';
+import {
+  assertFirmScopeContext,
+  assertValidResourceId,
+  ClientRepositoryError,
+  defaultFirmRepository,
+  type FirmRepository,
+  type FirmScopeContext,
+} from '../../lib/firestoreRepository.ts';
 import type { FirmDoc, FirmMembershipDoc } from '../identity/identityService.ts';
 import type { MatterDoc } from '../matters/matterService.ts';
 
@@ -230,6 +231,36 @@ export function buildFinanceStaffAccessUids(
   return Array.from(uidSet).slice(0, 25);
 }
 
+const INVOICE_UPDATE_ALLOWED_KEYS = new Set<string>([
+  'status',
+  'clientVisible',
+  'paidAmount',
+  'refundedAmount',
+  'lastPaymentId',
+  'staffAccessUids',
+]);
+
+const INSTALLMENT_UPDATE_ALLOWED_KEYS = new Set<string>([
+  'status',
+  'clientVisible',
+  'paidAmount',
+  'paidAtIso',
+  'lastPaymentId',
+  'staffAccessUids',
+]);
+
+const EXPENSE_UPDATE_ALLOWED_KEYS = new Set<string>([
+  'status',
+  'billedInvoiceId',
+  'staffAccessUids',
+]);
+
+function buildFinanceScope(firm: FirmDoc, actorUid: string): FirmScopeContext {
+  const ctx: FirmScopeContext = { firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid };
+  assertFirmScopeContext(ctx);
+  return ctx;
+}
+
 export async function createInvoiceAndSchedule(
   firm: FirmDoc,
   memberships: readonly FirmMembershipDoc[],
@@ -254,6 +285,7 @@ export async function createInvoiceAndSchedule(
     lineItems: Array<{ title: string; quantity: number; unitPrice: number }>;
     sourceExpenseId?: string;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<{ invoiceId: string; invoiceNumber: string }> {
   if (!hasPermission(actorRoles, 'finance.manage')) {
     throw new Error('نقش کاربری شما مجوز صدور یا مدیریت صورتحساب‌ها را ندارد.');
@@ -285,16 +317,33 @@ export async function createInvoiceAndSchedule(
     parsed.taxPercent,
   );
 
-  const todayGregorian = getTodayTehranGregorianYmd();
-  const issuedParts = getJalaliPartsFromGregorian(todayGregorian);
+  const firmCtx = buildFinanceScope(firm, actorUid);
+  const linkedClientPortalUid = parsed.linkedClientPortalUid;
+  if (input.matter) {
+    assertValidResourceId(input.matter.matterId, 'شناسه پرونده');
+  }
+  if (input.sourceExpenseId) {
+    assertValidResourceId(input.sourceExpenseId, 'شناسه هزینه');
+  }
+  if (parsed.clientId) {
+    assertValidResourceId(parsed.clientId, 'شناسه موکل');
+  }
+  if (parsed.consultationId) {
+    assertValidResourceId(parsed.consultationId, 'شناسه مشاوره');
+  }
+  if (linkedClientPortalUid) {
+    assertValidResourceId(linkedClientPortalUid, 'شناسه پورتال موکل');
+  }
+
+  const issuedParts = getJalaliPartsFromGregorian(getTodayTehranGregorianYmd());
   const dueParts = getJalaliPartsFromGregorian(parsed.dueDateGregorian);
   const invoiceId = generateId('inv');
   const invoiceNumber = buildInvoiceNumber(issuedParts.year);
   const status: InvoiceStatus = parsed.issueImmediately ? 'ISSUED' : 'DRAFT';
-  const linkedClientPortalUid = parsed.linkedClientPortalUid;
-  const clientVisible = status !== 'DRAFT' && Boolean(linkedClientPortalUid);
+  const clientVisible = Boolean(linkedClientPortalUid) && parsed.issueImmediately;
   const staffAccessUids = buildFinanceStaffAccessUids(firm, memberships, actorUid);
 
+  const nowTs = repo.adapter.serverTimestamp();
   const invoicePayload: Record<string, unknown> = {
     invoiceId,
     firmId: firm.firmId,
@@ -319,8 +368,8 @@ export async function createInvoiceAndSchedule(
     staffAccessUids,
     createdByUid: actorUid,
     createdByName: actorName.trim(),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: nowTs,
+    updatedAt: nowTs,
   };
 
   if (input.matter) {
@@ -341,125 +390,137 @@ export async function createInvoiceAndSchedule(
     invoicePayload.notes = parsed.notes;
   }
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'invoices', invoiceId), invoicePayload);
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      if (input.sourceExpenseId) {
+        const liveExpense = await tx.getScoped<CaseExpenseDoc>(['expenses', input.sourceExpenseId]);
+        if (liveExpense.status === 'BILLED') {
+          throw new ClientRepositoryError(
+            'INVALID_STATE_TRANSITION',
+            'این هزینه پیش‌تر به یک صورتحساب متصل و فاکتور شده است.',
+          );
+        }
+      }
 
-  if (parsed.installmentCount > 0) {
-    const schedule = generateInstallmentSchedule(
-      totals.totalAmount,
-      parsed.installmentCount,
-      parsed.dueDateGregorian,
-    );
-    for (const item of schedule) {
-      const installmentId = generateId('inst');
-      const instPayload: Record<string, unknown> = {
-        installmentId,
+      tx.setScoped(['invoices', invoiceId], invoicePayload);
+
+      if (parsed.installmentCount > 0) {
+        const schedule = generateInstallmentSchedule(
+          totals.totalAmount,
+          parsed.installmentCount,
+          parsed.dueDateGregorian,
+        );
+        for (const item of schedule) {
+          const installmentId = generateId('inst');
+          const instPayload: Record<string, unknown> = {
+            installmentId,
+            firmId: firm.firmId,
+            firmOwnerUid: firm.ownerUid,
+            invoiceId,
+            invoiceNumber,
+            installmentNumber: item.installmentNumber,
+            title: `قسط ${toPersianDigits(item.installmentNumber)} از ${toPersianDigits(schedule.length)}`,
+            amount: item.amount,
+            paidAmount: 0,
+            currencyUnit: firm.currencyUnit,
+            dueDateGregorian: item.dueDateGregorian,
+            dueDateJalali: item.dueDateJalali,
+            status: 'PENDING',
+            clientVisible,
+            staffAccessUids,
+            createdByUid: actorUid,
+            createdAt: nowTs,
+            updatedAt: nowTs,
+          };
+          if (input.matter) {
+            instPayload.matterId = input.matter.matterId;
+          }
+          if (linkedClientPortalUid) {
+            instPayload.linkedClientPortalUid = linkedClientPortalUid;
+          }
+          tx.setScoped(['installments', installmentId], instPayload);
+        }
+      }
+
+      if (parsed.issueImmediately) {
+        const ledgerId = generateId('led');
+        const ledgerPayload: Record<string, unknown> = {
+          entryId: ledgerId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          entryType: 'INVOICE_ISSUED',
+          direction: 'DEBIT',
+          amount: totals.totalAmount,
+          currencyUnit: firm.currencyUnit,
+          invoiceId,
+          clientName: parsed.clientName,
+          clientVisible,
+          gatewayMode: 'NONE',
+          occurredDateJalali: issuedParts.jalaliYmd,
+          summary: `صدور صورتحساب ${invoiceNumber} برای ${parsed.clientName}`.slice(0, 240),
+          actorUid,
+          actorName: actorName.trim(),
+          staffAccessUids,
+          createdByUid: actorUid,
+          createdAt: nowTs,
+        };
+        if (input.matter) {
+          ledgerPayload.matterId = input.matter.matterId;
+          ledgerPayload.matterInternalRef = input.matter.internalRef;
+        }
+        if (linkedClientPortalUid) {
+          ledgerPayload.linkedClientPortalUid = linkedClientPortalUid;
+        }
+        tx.setScoped(['ledger', ledgerId], ledgerPayload);
+      }
+
+      if (input.sourceExpenseId) {
+        tx.updateScoped(
+          ['expenses', input.sourceExpenseId],
+          {
+            status: 'BILLED',
+            billedInvoiceId: invoiceId,
+            staffAccessUids,
+          },
+          { allowedKeys: EXPENSE_UPDATE_ALLOWED_KEYS },
+        );
+      }
+
+      if (clientVisible && linkedClientPortalUid && linkedClientPortalUid !== actorUid) {
+        const notifId = generateId('ntf');
+        tx.setScoped(['notifications', notifId], {
+          notificationId: notifId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          recipientUid: linkedClientPortalUid,
+          category: 'SYSTEM_ALERT',
+          title: `صورتحساب جدید: ${parsed.title}`.slice(0, 180),
+          body: `صورتحساب شماره ${invoiceNumber} صادر و در بخش امور مالی پورتال شما فعال شد.`,
+          targetSection: 'portal-invoices',
+          ...(input.matter ? { matterId: input.matter.matterId } : {}),
+          isRead: false,
+          createdByUid: actorUid,
+          createdAt: nowTs,
+        });
+      }
+
+      const auditId = generateId('aud');
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
         firmId: firm.firmId,
         firmOwnerUid: firm.ownerUid,
-        invoiceId,
-        invoiceNumber,
-        installmentNumber: item.installmentNumber,
-        title: `قسط ${toPersianDigits(item.installmentNumber)} از ${toPersianDigits(schedule.length)}`,
-        amount: item.amount,
-        paidAmount: 0,
-        currencyUnit: firm.currencyUnit,
-        dueDateGregorian: item.dueDateGregorian,
-        dueDateJalali: item.dueDateJalali,
-        status: 'PENDING',
-        clientVisible,
-        staffAccessUids,
-        createdByUid: actorUid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      if (input.matter) {
-        instPayload.matterId = input.matter.matterId;
-      }
-      if (linkedClientPortalUid) {
-        instPayload.linkedClientPortalUid = linkedClientPortalUid;
-      }
-      batch.set(doc(db, 'firms', firm.firmId, 'installments', installmentId), instPayload);
-    }
-  }
-
-  if (parsed.issueImmediately) {
-    const ledgerId = generateId('led');
-    const ledgerPayload: Record<string, unknown> = {
-      entryId: ledgerId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      entryType: 'INVOICE_ISSUED',
-      direction: 'DEBIT',
-      amount: totals.totalAmount,
-      currencyUnit: firm.currencyUnit,
-      invoiceId,
-      clientName: parsed.clientName,
-      clientVisible,
-      gatewayMode: 'NONE',
-      occurredDateJalali: issuedParts.jalaliYmd,
-      summary: `صدور صورتحساب ${invoiceNumber} برای ${parsed.clientName}`.slice(0, 240),
-      actorUid,
-      actorName: actorName.trim(),
-      staffAccessUids,
-      createdByUid: actorUid,
-      createdAt: serverTimestamp(),
-    };
-    if (input.matter) {
-      ledgerPayload.matterId = input.matter.matterId;
-      ledgerPayload.matterInternalRef = input.matter.internalRef;
-    }
-    if (linkedClientPortalUid) {
-      ledgerPayload.linkedClientPortalUid = linkedClientPortalUid;
-    }
-    batch.set(doc(db, 'firms', firm.firmId, 'ledger', ledgerId), ledgerPayload);
-  }
-
-  if (input.sourceExpenseId) {
-    batch.update(doc(db, 'firms', firm.firmId, 'expenses', input.sourceExpenseId), {
-      status: 'BILLED',
-      billedInvoiceId: invoiceId,
-      staffAccessUids,
-      updatedAt: serverTimestamp(),
-    });
-  }
-
-  if (clientVisible && linkedClientPortalUid && linkedClientPortalUid !== actorUid) {
-    const notifId = generateId('ntf');
-    batch.set(doc(db, 'firms', firm.firmId, 'notifications', notifId), {
-      notificationId: notifId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      recipientUid: linkedClientPortalUid,
-      category: 'SYSTEM_ALERT',
-      title: `صورتحساب جدید: ${parsed.title}`.slice(0, 180),
-      body: `صورتحساب شماره ${invoiceNumber} صادر و در بخش امور مالی پورتال شما فعال شد.`,
-      targetSection: 'portal-invoices',
-      ...(input.matter ? { matterId: input.matter.matterId } : {}),
-      isRead: false,
-      createdByUid: actorUid,
-      createdAt: serverTimestamp(),
-    });
-  }
-
-  const auditId = generateId('aud');
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: parsed.issueImmediately ? 'INVOICE_ISSUED' : 'INVOICE_DRAFT_CREATED',
-    resourceType: 'INVOICE',
-    resourceId: invoiceId,
-    outcome: 'SUCCESS',
-    summary: `${parsed.issueImmediately ? 'صدور' : 'ایجاد پیش‌نویس'} صورتحساب ${invoiceNumber} به نام ${parsed.clientName}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `firms/${firm.firmId}/invoices/${invoiceId}`);
-  }
+        actorUid,
+        action: parsed.issueImmediately ? 'INVOICE_ISSUED' : 'INVOICE_DRAFT_CREATED',
+        resourceType: 'INVOICE',
+        resourceId: invoiceId,
+        outcome: 'SUCCESS',
+        summary: `${parsed.issueImmediately ? 'صدور' : 'ایجاد پیش‌نویس'} صورتحساب ${invoiceNumber} به نام ${parsed.clientName}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/invoices/${invoiceId}`,
+  );
 
   return { invoiceId, invoiceNumber };
 }
@@ -472,101 +533,109 @@ export async function issueDraftInvoice(
   actorRoles: readonly string[],
   invoice: InvoiceDoc,
   invoiceInstallments: readonly InvoiceInstallmentDoc[],
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<void> {
   if (!hasPermission(actorRoles, 'finance.manage')) {
     throw new Error('مجوز نهایی‌سازی صورتحساب را ندارید.');
   }
-  if (invoice.status !== 'DRAFT') {
-    throw new Error('تنها صورتحساب‌های پیش‌نویس قابل صدور هستند.');
-  }
+  const firmCtx = buildFinanceScope(firm, actorUid);
+  assertValidResourceId(invoice.invoiceId, 'شناسه صورتحساب');
 
   const staffAccessUids = buildFinanceStaffAccessUids(firm, memberships, actorUid);
-  const clientVisible = Boolean(invoice.linkedClientPortalUid);
   const todayJalali = getJalaliPartsFromGregorian(getTodayTehranGregorianYmd()).jalaliYmd;
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', firm.firmId, 'invoices', invoice.invoiceId), {
-    status: 'ISSUED',
-    clientVisible,
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveInvoice = await tx.getScoped<InvoiceDoc>(['invoices', invoice.invoiceId]);
+      if (liveInvoice.status !== 'DRAFT') {
+        throw new Error('تنها صورتحساب‌های پیش‌نویس قابل صدور هستند.');
+      }
+      const clientVisible = Boolean(liveInvoice.linkedClientPortalUid);
 
-  for (const inst of invoiceInstallments) {
-    batch.update(doc(db, 'firms', firm.firmId, 'installments', inst.installmentId), {
-      clientVisible,
-      staffAccessUids,
-      updatedAt: serverTimestamp(),
-    });
-  }
+      tx.updateScoped(
+        ['invoices', invoice.invoiceId],
+        {
+          status: 'ISSUED',
+          clientVisible,
+          staffAccessUids,
+        },
+        { allowedKeys: INVOICE_UPDATE_ALLOWED_KEYS },
+      );
 
-  const ledgerId = generateId('led');
-  const ledgerPayload: Record<string, unknown> = {
-    entryId: ledgerId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    entryType: 'INVOICE_ISSUED',
-    direction: 'DEBIT',
-    amount: invoice.totalAmount,
-    currencyUnit: firm.currencyUnit,
-    invoiceId: invoice.invoiceId,
-    clientName: invoice.clientName,
-    clientVisible,
-    gatewayMode: 'NONE',
-    occurredDateJalali: todayJalali,
-    summary: `صدور نهایی پیش‌نویس صورتحساب ${invoice.invoiceNumber}`.slice(0, 240),
-    actorUid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-  };
-  if (invoice.matterId) ledgerPayload.matterId = invoice.matterId;
-  if (invoice.matterInternalRef) ledgerPayload.matterInternalRef = invoice.matterInternalRef;
-  if (invoice.linkedClientPortalUid) ledgerPayload.linkedClientPortalUid = invoice.linkedClientPortalUid;
-  batch.set(doc(db, 'firms', firm.firmId, 'ledger', ledgerId), ledgerPayload);
+      for (const inst of invoiceInstallments) {
+        assertValidResourceId(inst.installmentId, 'شناسه قسط');
+        tx.updateScoped(
+          ['installments', inst.installmentId],
+          {
+            clientVisible,
+            staffAccessUids,
+          },
+          { allowedKeys: INSTALLMENT_UPDATE_ALLOWED_KEYS },
+        );
+      }
 
-  if (clientVisible && invoice.linkedClientPortalUid && invoice.linkedClientPortalUid !== actorUid) {
-    const notifId = generateId('ntf');
-    batch.set(doc(db, 'firms', firm.firmId, 'notifications', notifId), {
-      notificationId: notifId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      recipientUid: invoice.linkedClientPortalUid,
-      category: 'SYSTEM_ALERT',
-      title: `صورتحساب صادر شد: ${invoice.title}`.slice(0, 180),
-      body: `صورتحساب شماره ${invoice.invoiceNumber} در پورتال مالی شما قابل مشاهده و پرداخت است.`,
-      targetSection: 'portal-invoices',
-      ...(invoice.matterId ? { matterId: invoice.matterId } : {}),
-      isRead: false,
-      createdByUid: actorUid,
-      createdAt: serverTimestamp(),
-    });
-  }
+      const ledgerId = generateId('led');
+      const ledgerPayload: Record<string, unknown> = {
+        entryId: ledgerId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        entryType: 'INVOICE_ISSUED',
+        direction: 'DEBIT',
+        amount: liveInvoice.totalAmount,
+        currencyUnit: firm.currencyUnit,
+        invoiceId: liveInvoice.invoiceId,
+        clientName: liveInvoice.clientName,
+        clientVisible,
+        gatewayMode: 'NONE',
+        occurredDateJalali: todayJalali,
+        summary: `صدور نهایی پیش‌نویس صورتحساب ${liveInvoice.invoiceNumber}`.slice(0, 240),
+        actorUid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      };
+      if (liveInvoice.matterId) ledgerPayload.matterId = liveInvoice.matterId;
+      if (liveInvoice.matterInternalRef) ledgerPayload.matterInternalRef = liveInvoice.matterInternalRef;
+      if (liveInvoice.linkedClientPortalUid) ledgerPayload.linkedClientPortalUid = liveInvoice.linkedClientPortalUid;
+      tx.setScoped(['ledger', ledgerId], ledgerPayload);
 
-  const auditId = generateId('aud');
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'INVOICE_DRAFT_ISSUED',
-    resourceType: 'INVOICE',
-    resourceId: invoice.invoiceId,
-    outcome: 'SUCCESS',
-    summary: `نهایی‌سازی و صدور صورتحساب ${invoice.invoiceNumber}`,
-    createdAt: serverTimestamp(),
-  });
+      if (clientVisible && liveInvoice.linkedClientPortalUid && liveInvoice.linkedClientPortalUid !== actorUid) {
+        const notifId = generateId('ntf');
+        tx.setScoped(['notifications', notifId], {
+          notificationId: notifId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          recipientUid: liveInvoice.linkedClientPortalUid,
+          category: 'SYSTEM_ALERT',
+          title: `صورتحساب صادر شد: ${liveInvoice.title}`.slice(0, 180),
+          body: `صورتحساب شماره ${liveInvoice.invoiceNumber} در پورتال مالی شما قابل مشاهده و پرداخت است.`,
+          targetSection: 'portal-invoices',
+          ...(liveInvoice.matterId ? { matterId: liveInvoice.matterId } : {}),
+          isRead: false,
+          createdByUid: actorUid,
+          createdAt: nowTs,
+        });
+      }
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `firms/${firm.firmId}/invoices/${invoice.invoiceId}`,
-    );
-  }
+      const auditId = generateId('aud');
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'INVOICE_DRAFT_ISSUED',
+        resourceType: 'INVOICE',
+        resourceId: liveInvoice.invoiceId,
+        outcome: 'SUCCESS',
+        summary: `نهایی‌سازی و صدور صورتحساب ${liveInvoice.invoiceNumber}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/invoices/${invoice.invoiceId}`,
+  );
 }
 
 export async function toggleInvoicePortalVisibility(
@@ -577,55 +646,65 @@ export async function toggleInvoicePortalVisibility(
   invoice: InvoiceDoc,
   invoiceInstallments: readonly InvoiceInstallmentDoc[],
   nextVisible: boolean,
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<void> {
   if (!hasPermission(actorRoles, 'finance.manage')) {
     throw new Error('مجوز تغییر وضعیت نمایش پورتال موکل را ندارید.');
   }
-  if (invoice.status === 'DRAFT' || invoice.status === 'VOID') {
-    throw new Error('صورتحساب پیش‌نویس یا باطل‌شده امکان انتشار در پورتال موکل را ندارد.');
-  }
-  if (nextVisible && !invoice.linkedClientPortalUid) {
-    throw new Error('برای انتشار در پورتال موکل، اتصال صورتحساب به حساب کاربری موکل (UID) الزامی است.');
-  }
+  const firmCtx = buildFinanceScope(firm, actorUid);
+  assertValidResourceId(invoice.invoiceId, 'شناسه صورتحساب');
 
   const staffAccessUids = buildFinanceStaffAccessUids(firm, memberships, actorUid);
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', firm.firmId, 'invoices', invoice.invoiceId), {
-    clientVisible: nextVisible,
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
-  for (const inst of invoiceInstallments) {
-    batch.update(doc(db, 'firms', firm.firmId, 'installments', inst.installmentId), {
-      clientVisible: nextVisible,
-      staffAccessUids,
-      updatedAt: serverTimestamp(),
-    });
-  }
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const auditId = generateId('aud');
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: nextVisible ? 'INVOICE_PUBLISHED_TO_PORTAL' : 'INVOICE_HIDDEN_FROM_PORTAL',
-    resourceType: 'INVOICE',
-    resourceId: invoice.invoiceId,
-    outcome: 'SUCCESS',
-    summary: `${nextVisible ? 'فعال‌سازی' : 'غیرفعال‌سازی'} نمایش صورتحساب ${invoice.invoiceNumber} در پورتال موکل`,
-    createdAt: serverTimestamp(),
-  });
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveInvoice = await tx.getScoped<InvoiceDoc>(['invoices', invoice.invoiceId]);
+      if (liveInvoice.status === 'DRAFT' || liveInvoice.status === 'VOID') {
+        throw new Error('صورتحساب پیش‌نویس یا باطل‌شده امکان انتشار در پورتال موکل را ندارد.');
+      }
+      if (nextVisible && !liveInvoice.linkedClientPortalUid) {
+        throw new Error('برای انتشار در پورتال موکل، اتصال صورتحساب به حساب کاربری موکل (UID) الزامی است.');
+      }
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `firms/${firm.firmId}/invoices/${invoice.invoiceId}`,
-    );
-  }
+      tx.updateScoped(
+        ['invoices', liveInvoice.invoiceId],
+        {
+          clientVisible: nextVisible,
+          staffAccessUids,
+        },
+        { allowedKeys: INVOICE_UPDATE_ALLOWED_KEYS },
+      );
+
+      for (const inst of invoiceInstallments) {
+        assertValidResourceId(inst.installmentId, 'شناسه قسط');
+        tx.updateScoped(
+          ['installments', inst.installmentId],
+          {
+            clientVisible: nextVisible,
+            staffAccessUids,
+          },
+          { allowedKeys: INSTALLMENT_UPDATE_ALLOWED_KEYS },
+        );
+      }
+
+      const auditId = generateId('aud');
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: nextVisible ? 'INVOICE_PUBLISHED_TO_PORTAL' : 'INVOICE_HIDDEN_FROM_PORTAL',
+        resourceType: 'INVOICE',
+        resourceId: liveInvoice.invoiceId,
+        outcome: 'SUCCESS',
+        summary: `${nextVisible ? 'فعال‌سازی' : 'غیرفعال‌سازی'} نمایش صورتحساب ${liveInvoice.invoiceNumber} در پورتال موکل`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/invoices/${invoice.invoiceId}`,
+  );
 }
 
 export async function voidInvoice(
@@ -636,89 +715,101 @@ export async function voidInvoice(
   actorRoles: readonly string[],
   invoice: InvoiceDoc,
   invoiceInstallments: readonly InvoiceInstallmentDoc[],
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<void> {
   if (!hasPermission(actorRoles, 'finance.manage')) {
     throw new Error('مجوز ابطال صورتحساب را ندارید.');
   }
-  if (invoice.status === 'VOID') {
-    throw new Error('این صورتحساب قبلاً ابطال شده است.');
-  }
-  if (invoice.paidAmount > 0) {
-    throw new Error('برای صورتحسابی که پرداخت ثبت‌شده دارد، ابتدا باید استرداد وجه ثبت شود.');
-  }
+  const firmCtx = buildFinanceScope(firm, actorUid);
+  assertValidResourceId(invoice.invoiceId, 'شناسه صورتحساب');
 
   const staffAccessUids = buildFinanceStaffAccessUids(firm, memberships, actorUid);
   const todayJalali = getJalaliPartsFromGregorian(getTodayTehranGregorianYmd()).jalaliYmd;
-  const batch = writeBatch(db);
+  const nowTs = repo.adapter.serverTimestamp();
 
-  batch.update(doc(db, 'firms', firm.firmId, 'invoices', invoice.invoiceId), {
-    status: 'VOID',
-    clientVisible: false,
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveInvoice = await tx.getScoped<InvoiceDoc>(['invoices', invoice.invoiceId]);
+      if (liveInvoice.status === 'VOID') {
+        throw new Error('این صورتحساب قبلاً ابطال شده است.');
+      }
+      if (liveInvoice.paidAmount > 0) {
+        throw new Error('برای صورتحسابی که پرداخت ثبت‌شده دارد، ابتدا باید استرداد وجه ثبت شود.');
+      }
 
-  for (const inst of invoiceInstallments) {
-    if (inst.status !== 'PAID') {
-      batch.update(doc(db, 'firms', firm.firmId, 'installments', inst.installmentId), {
-        status: 'WAIVED',
-        clientVisible: false,
-        staffAccessUids,
-        updatedAt: serverTimestamp(),
+      tx.updateScoped(
+        ['invoices', liveInvoice.invoiceId],
+        {
+          status: 'VOID',
+          clientVisible: false,
+          staffAccessUids,
+        },
+        { allowedKeys: INVOICE_UPDATE_ALLOWED_KEYS },
+      );
+
+      for (const inst of invoiceInstallments) {
+        assertValidResourceId(inst.installmentId, 'شناسه قسط');
+        const liveInst = await tx.getOptionalScoped<InvoiceInstallmentDoc>([
+          'installments',
+          inst.installmentId,
+        ]);
+        if (liveInst && liveInst.status !== 'PAID') {
+          tx.updateScoped(
+            ['installments', inst.installmentId],
+            {
+              status: 'WAIVED',
+              clientVisible: false,
+              staffAccessUids,
+            },
+            { allowedKeys: INSTALLMENT_UPDATE_ALLOWED_KEYS },
+          );
+        }
+      }
+
+      if (liveInvoice.status !== 'DRAFT') {
+        const ledgerId = generateId('led');
+        const ledgerPayload: Record<string, unknown> = {
+          entryId: ledgerId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          entryType: 'INVOICE_VOIDED',
+          direction: 'CREDIT',
+          amount: liveInvoice.totalAmount,
+          currencyUnit: firm.currencyUnit,
+          invoiceId: liveInvoice.invoiceId,
+          clientName: liveInvoice.clientName,
+          clientVisible: false,
+          gatewayMode: 'NONE',
+          occurredDateJalali: todayJalali,
+          summary: `ابطال صورتحساب ${liveInvoice.invoiceNumber}`.slice(0, 240),
+          actorUid,
+          actorName: actorName.trim(),
+          staffAccessUids,
+          createdByUid: actorUid,
+          createdAt: nowTs,
+        };
+        if (liveInvoice.matterId) ledgerPayload.matterId = liveInvoice.matterId;
+        if (liveInvoice.matterInternalRef) ledgerPayload.matterInternalRef = liveInvoice.matterInternalRef;
+        tx.setScoped(['ledger', ledgerId], ledgerPayload);
+      }
+
+      const auditId = generateId('aud');
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'INVOICE_VOIDED',
+        resourceType: 'INVOICE',
+        resourceId: liveInvoice.invoiceId,
+        outcome: 'SUCCESS',
+        summary: `ابطال صورتحساب ${liveInvoice.invoiceNumber}`,
+        createdAt: nowTs,
       });
-    }
-  }
-
-  if (invoice.status !== 'DRAFT') {
-    const ledgerId = generateId('led');
-    const ledgerPayload: Record<string, unknown> = {
-      entryId: ledgerId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      entryType: 'INVOICE_VOIDED',
-      direction: 'CREDIT',
-      amount: invoice.totalAmount,
-      currencyUnit: firm.currencyUnit,
-      invoiceId: invoice.invoiceId,
-      clientName: invoice.clientName,
-      clientVisible: false,
-      gatewayMode: 'NONE',
-      occurredDateJalali: todayJalali,
-      summary: `ابطال صورتحساب ${invoice.invoiceNumber}`.slice(0, 240),
-      actorUid,
-      actorName: actorName.trim(),
-      staffAccessUids,
-      createdByUid: actorUid,
-      createdAt: serverTimestamp(),
-    };
-    if (invoice.matterId) ledgerPayload.matterId = invoice.matterId;
-    if (invoice.matterInternalRef) ledgerPayload.matterInternalRef = invoice.matterInternalRef;
-    batch.set(doc(db, 'firms', firm.firmId, 'ledger', ledgerId), ledgerPayload);
-  }
-
-  const auditId = generateId('aud');
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'INVOICE_VOIDED',
-    resourceType: 'INVOICE',
-    resourceId: invoice.invoiceId,
-    outcome: 'SUCCESS',
-    summary: `ابطال صورتحساب ${invoice.invoiceNumber}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `firms/${firm.firmId}/invoices/${invoice.invoiceId}`,
-    );
-  }
+    },
+    `firms/${firm.firmId}/invoices/${invoice.invoiceId}`,
+  );
 }
 
 export async function recordManualPayment(
@@ -735,19 +826,17 @@ export async function recordManualPayment(
     trackingRef: string;
     notes?: string;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
   if (!hasPermission(actorRoles, 'finance.manage')) {
     throw new Error('مجوز ثبت دریافت وجه را ندارید.');
   }
+  const firmCtx = buildFinanceScope(firm, actorUid);
+  assertValidResourceId(invoice.invoiceId, 'شناسه صورتحساب');
+  if (installment) {
+    assertValidResourceId(installment.installmentId, 'شناسه قسط');
+  }
   assertSameCurrencyUnit(firm.currencyUnit, invoice.currencyUnit);
-  if (invoice.status === 'DRAFT' || invoice.status === 'VOID' || invoice.status === 'REFUNDED') {
-    throw new Error('برای صورتحساب پیش‌نویس، باطل‌شده یا مستردشده امکان ثبت پرداخت وجود ندارد.');
-  }
-
-  const remaining = invoice.totalAmount - invoice.paidAmount;
-  if (remaining <= 0) {
-    throw new Error('این صورتحساب پیش‌تر به‌طور کامل تسویه شده است.');
-  }
 
   const parsed = recordPaymentSchema.parse({
     invoiceId: invoice.invoiceId,
@@ -759,15 +848,10 @@ export async function recordManualPayment(
     notes: input.notes?.trim() || undefined,
   });
 
-  if (parsed.amount > remaining) {
-    throw new Error('مبلغ پرداخت از مانده قابل پرداخت صورتحساب بیشتر است.');
-  }
-
   const paymentId = generateId('pay');
   const todayJalali = getJalaliPartsFromGregorian(getTodayTehranGregorianYmd()).jalaliYmd;
-  const newPaid = invoice.paidAmount + parsed.amount;
-  const newStatus: InvoiceStatus = newPaid === invoice.totalAmount ? 'PAID' : 'PARTIALLY_PAID';
   const staffAccessUids = buildFinanceStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const gatewayLabelMap: Record<Exclude<PaymentMethod, 'SANDBOX_GATEWAY'>, string> = {
     BANK_TRANSFER: 'ثبت دستی - انتقال بانکی / شبا',
@@ -775,120 +859,164 @@ export async function recordManualPayment(
     CASH: 'ثبت دستی - رسید نقدی دفتر',
   };
 
-  const paymentPayload: Record<string, unknown> = {
-    paymentId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    invoiceId: invoice.invoiceId,
-    invoiceNumber: invoice.invoiceNumber,
-    entryKind: 'PAYMENT',
-    paymentMethod: parsed.paymentMethod,
-    gatewayMode: 'MANUAL',
-    gatewayName: gatewayLabelMap[input.paymentMethod],
-    status: 'VERIFIED',
-    amount: parsed.amount,
-    currencyUnit: firm.currencyUnit,
-    clientName: invoice.clientName,
-    clientVisible: invoice.clientVisible,
-    trackingRef: parsed.trackingRef,
-    paidDateJalali: todayJalali,
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdByName: actorName.trim(),
-    createdAt: serverTimestamp(),
-  };
-  if (installment) paymentPayload.installmentId = installment.installmentId;
-  if (invoice.matterId) paymentPayload.matterId = invoice.matterId;
-  if (invoice.linkedClientPortalUid) paymentPayload.linkedClientPortalUid = invoice.linkedClientPortalUid;
-  if (parsed.notes) paymentPayload.notes = parsed.notes;
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveInvoice = await tx.getScoped<InvoiceDoc>(['invoices', invoice.invoiceId]);
+      assertSameCurrencyUnit(firm.currencyUnit, liveInvoice.currencyUnit);
+      if (
+        liveInvoice.status === 'DRAFT' ||
+        liveInvoice.status === 'VOID' ||
+        liveInvoice.status === 'REFUNDED'
+      ) {
+        throw new Error('برای صورتحساب پیش‌نویس، باطل‌شده یا مستردشده امکان ثبت پرداخت وجود ندارد.');
+      }
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'payments', paymentId), paymentPayload);
-  batch.update(doc(db, 'firms', firm.firmId, 'invoices', invoice.invoiceId), {
-    paidAmount: newPaid,
-    status: newStatus,
-    lastPaymentId: paymentId,
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
+      const remaining = liveInvoice.totalAmount - liveInvoice.paidAmount;
+      if (remaining <= 0) {
+        throw new Error('این صورتحساب پیش‌تر به‌طور کامل تسویه شده است.');
+      }
+      if (parsed.amount > remaining) {
+        throw new Error('مبلغ پرداخت از مانده قابل پرداخت صورتحساب بیشتر است.');
+      }
 
-  if (installment) {
-    const instNewPaid = Math.min(installment.amount, installment.paidAmount + parsed.amount);
-    const instDone = instNewPaid >= installment.amount;
-    batch.update(doc(db, 'firms', firm.firmId, 'installments', installment.installmentId), {
-      paidAmount: instNewPaid,
-      status: instDone ? 'PAID' : installment.status,
-      ...(instDone ? { paidAtIso: new Date().toISOString() } : {}),
-      lastPaymentId: paymentId,
-      staffAccessUids,
-      updatedAt: serverTimestamp(),
-    });
-  }
+      const liveInstallment = installment
+        ? await tx.getScoped<InvoiceInstallmentDoc>(['installments', installment.installmentId])
+        : null;
+      if (liveInstallment && liveInstallment.invoiceId !== liveInvoice.invoiceId) {
+        throw new ClientRepositoryError(
+          'VALIDATION_FAILED',
+          'قسط انتخاب‌شده متعلق به این صورتحساب نیست.',
+        );
+      }
 
-  const ledgerId = generateId('led');
-  const ledgerPayload: Record<string, unknown> = {
-    entryId: ledgerId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    entryType: 'PAYMENT_RECEIVED',
-    direction: 'CREDIT',
-    amount: parsed.amount,
-    currencyUnit: firm.currencyUnit,
-    invoiceId: invoice.invoiceId,
-    paymentId,
-    clientName: invoice.clientName,
-    clientVisible: invoice.clientVisible,
-    gatewayMode: 'MANUAL',
-    occurredDateJalali: todayJalali,
-    summary: `وصول دستی صورتحساب ${invoice.invoiceNumber} (${parsed.trackingRef})`.slice(0, 240),
-    actorUid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-  };
-  if (invoice.matterId) ledgerPayload.matterId = invoice.matterId;
-  if (invoice.matterInternalRef) ledgerPayload.matterInternalRef = invoice.matterInternalRef;
-  if (invoice.linkedClientPortalUid) ledgerPayload.linkedClientPortalUid = invoice.linkedClientPortalUid;
-  batch.set(doc(db, 'firms', firm.firmId, 'ledger', ledgerId), ledgerPayload);
+      const newPaid = liveInvoice.paidAmount + parsed.amount;
+      const newStatus: InvoiceStatus = newPaid === liveInvoice.totalAmount ? 'PAID' : 'PARTIALLY_PAID';
 
-  if (invoice.clientVisible && invoice.linkedClientPortalUid && invoice.linkedClientPortalUid !== actorUid) {
-    const notifId = generateId('ntf');
-    batch.set(doc(db, 'firms', firm.firmId, 'notifications', notifId), {
-      notificationId: notifId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      recipientUid: invoice.linkedClientPortalUid,
-      category: 'SYSTEM_ALERT',
-      title: `تایید پرداخت صورتحساب ${invoice.invoiceNumber}`,
-      body: `پرداخت با کد پیگیری ${parsed.trackingRef} در سیستم مالی ثبت شد.`,
-      targetSection: 'portal-invoices',
-      ...(invoice.matterId ? { matterId: invoice.matterId } : {}),
-      isRead: false,
-      createdByUid: actorUid,
-      createdAt: serverTimestamp(),
-    });
-  }
+      const paymentPayload: Record<string, unknown> = {
+        paymentId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        invoiceId: liveInvoice.invoiceId,
+        invoiceNumber: liveInvoice.invoiceNumber,
+        entryKind: 'PAYMENT',
+        paymentMethod: parsed.paymentMethod,
+        gatewayMode: 'MANUAL',
+        gatewayName: gatewayLabelMap[input.paymentMethod],
+        status: 'VERIFIED',
+        amount: parsed.amount,
+        currencyUnit: firm.currencyUnit,
+        clientName: liveInvoice.clientName,
+        clientVisible: liveInvoice.clientVisible,
+        trackingRef: parsed.trackingRef,
+        paidDateJalali: todayJalali,
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdByName: actorName.trim(),
+        createdAt: nowTs,
+      };
+      if (liveInstallment) paymentPayload.installmentId = liveInstallment.installmentId;
+      if (liveInvoice.matterId) paymentPayload.matterId = liveInvoice.matterId;
+      if (liveInvoice.linkedClientPortalUid) {
+        paymentPayload.linkedClientPortalUid = liveInvoice.linkedClientPortalUid;
+      }
+      if (parsed.notes) paymentPayload.notes = parsed.notes;
 
-  const auditId = generateId('aud');
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'MANUAL_PAYMENT_RECORDED',
-    resourceType: 'PAYMENT',
-    resourceId: paymentId,
-    outcome: 'SUCCESS',
-    summary: `ثبت پرداخت دستی برای صورتحساب ${invoice.invoiceNumber} (${parsed.trackingRef})`,
-    createdAt: serverTimestamp(),
-  });
+      tx.setScoped(['payments', paymentId], paymentPayload);
+      tx.updateScoped(
+        ['invoices', liveInvoice.invoiceId],
+        {
+          paidAmount: newPaid,
+          status: newStatus,
+          lastPaymentId: paymentId,
+          staffAccessUids,
+        },
+        { allowedKeys: INVOICE_UPDATE_ALLOWED_KEYS },
+      );
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `firms/${firm.firmId}/payments/${paymentId}`);
-  }
+      if (liveInstallment) {
+        const instNewPaid = Math.min(liveInstallment.amount, liveInstallment.paidAmount + parsed.amount);
+        const instDone = instNewPaid >= liveInstallment.amount;
+        tx.updateScoped(
+          ['installments', liveInstallment.installmentId],
+          {
+            paidAmount: instNewPaid,
+            status: instDone ? 'PAID' : liveInstallment.status,
+            ...(instDone ? { paidAtIso: new Date().toISOString() } : {}),
+            lastPaymentId: paymentId,
+            staffAccessUids,
+          },
+          { allowedKeys: INSTALLMENT_UPDATE_ALLOWED_KEYS },
+        );
+      }
+
+      const ledgerId = generateId('led');
+      const ledgerPayload: Record<string, unknown> = {
+        entryId: ledgerId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        entryType: 'PAYMENT_RECEIVED',
+        direction: 'CREDIT',
+        amount: parsed.amount,
+        currencyUnit: firm.currencyUnit,
+        invoiceId: liveInvoice.invoiceId,
+        paymentId,
+        clientName: liveInvoice.clientName,
+        clientVisible: liveInvoice.clientVisible,
+        gatewayMode: 'MANUAL',
+        occurredDateJalali: todayJalali,
+        summary: `وصول دستی صورتحساب ${liveInvoice.invoiceNumber} (${parsed.trackingRef})`.slice(0, 240),
+        actorUid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      };
+      if (liveInvoice.matterId) ledgerPayload.matterId = liveInvoice.matterId;
+      if (liveInvoice.matterInternalRef) ledgerPayload.matterInternalRef = liveInvoice.matterInternalRef;
+      if (liveInvoice.linkedClientPortalUid) {
+        ledgerPayload.linkedClientPortalUid = liveInvoice.linkedClientPortalUid;
+      }
+      tx.setScoped(['ledger', ledgerId], ledgerPayload);
+
+      if (
+        liveInvoice.clientVisible &&
+        liveInvoice.linkedClientPortalUid &&
+        liveInvoice.linkedClientPortalUid !== actorUid
+      ) {
+        const notifId = generateId('ntf');
+        tx.setScoped(['notifications', notifId], {
+          notificationId: notifId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          recipientUid: liveInvoice.linkedClientPortalUid,
+          category: 'SYSTEM_ALERT',
+          title: `تایید پرداخت صورتحساب ${liveInvoice.invoiceNumber}`,
+          body: `پرداخت با کد پیگیری ${parsed.trackingRef} در سیستم مالی ثبت شد.`,
+          targetSection: 'portal-invoices',
+          ...(liveInvoice.matterId ? { matterId: liveInvoice.matterId } : {}),
+          isRead: false,
+          createdByUid: actorUid,
+          createdAt: nowTs,
+        });
+      }
+
+      const auditId = generateId('aud');
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'MANUAL_PAYMENT_RECORDED',
+        resourceType: 'PAYMENT',
+        resourceId: paymentId,
+        outcome: 'SUCCESS',
+        summary: `ثبت پرداخت دستی برای صورتحساب ${liveInvoice.invoiceNumber} (${parsed.trackingRef})`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/payments/${paymentId}`,
+  );
 
   return paymentId;
 }
@@ -905,16 +1033,14 @@ export async function recordRefund(
     trackingRef: string;
     reason: string;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
   if (!hasPermission(actorRoles, 'finance.manage')) {
     throw new Error('مجوز ثبت استرداد وجه را ندارید.');
   }
+  const firmCtx = buildFinanceScope(firm, actorUid);
+  assertValidResourceId(invoice.invoiceId, 'شناسه صورتحساب');
   assertSameCurrencyUnit(firm.currencyUnit, invoice.currencyUnit);
-
-  const refundable = invoice.paidAmount - invoice.refundedAmount;
-  if (refundable <= 0) {
-    throw new Error('مبلغ قابل استرداد برای این صورتحساب وجود ندارد.');
-  }
 
   const parsed = recordRefundSchema.parse({
     invoiceId: invoice.invoiceId,
@@ -924,98 +1050,113 @@ export async function recordRefund(
     reason: input.reason,
   });
 
-  if (parsed.amount > refundable) {
-    throw new Error('مبلغ استرداد نمی‌تواند بیشتر از خالص مبلغ دریافت‌شده باشد.');
-  }
-
   const paymentId = generateId('ref');
   const todayJalali = getJalaliPartsFromGregorian(getTodayTehranGregorianYmd()).jalaliYmd;
-  const newRefunded = invoice.refundedAmount + parsed.amount;
-  const fullyRefunded = newRefunded >= invoice.paidAmount;
   const staffAccessUids = buildFinanceStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const paymentPayload: Record<string, unknown> = {
-    paymentId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    invoiceId: invoice.invoiceId,
-    invoiceNumber: invoice.invoiceNumber,
-    entryKind: 'REFUND',
-    paymentMethod: 'BANK_TRANSFER',
-    gatewayMode: 'MANUAL',
-    gatewayName: 'استرداد وجه ثبت‌شده توسط واحد مالی',
-    status: 'REFUNDED',
-    amount: parsed.amount,
-    currencyUnit: firm.currencyUnit,
-    clientName: invoice.clientName,
-    clientVisible: invoice.clientVisible,
-    trackingRef: parsed.trackingRef,
-    paidDateJalali: todayJalali,
-    notes: parsed.reason,
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdByName: actorName.trim(),
-    createdAt: serverTimestamp(),
-  };
-  if (invoice.matterId) paymentPayload.matterId = invoice.matterId;
-  if (invoice.linkedClientPortalUid) paymentPayload.linkedClientPortalUid = invoice.linkedClientPortalUid;
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveInvoice = await tx.getScoped<InvoiceDoc>(['invoices', invoice.invoiceId]);
+      assertSameCurrencyUnit(firm.currencyUnit, liveInvoice.currencyUnit);
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'payments', paymentId), paymentPayload);
-  batch.update(doc(db, 'firms', firm.firmId, 'invoices', invoice.invoiceId), {
-    refundedAmount: newRefunded,
-    status: fullyRefunded ? 'REFUNDED' : invoice.status,
-    lastPaymentId: paymentId,
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
+      const refundable = liveInvoice.paidAmount - liveInvoice.refundedAmount;
+      if (refundable <= 0) {
+        throw new Error('مبلغ قابل استرداد برای این صورتحساب وجود ندارد.');
+      }
+      if (parsed.amount > refundable) {
+        throw new Error('مبلغ استرداد نمی‌تواند بیشتر از خالص مبلغ دریافت‌شده باشد.');
+      }
 
-  const ledgerId = generateId('led');
-  const ledgerPayload: Record<string, unknown> = {
-    entryId: ledgerId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    entryType: 'REFUND_ISSUED',
-    direction: 'DEBIT',
-    amount: parsed.amount,
-    currencyUnit: firm.currencyUnit,
-    invoiceId: invoice.invoiceId,
-    paymentId,
-    clientName: invoice.clientName,
-    clientVisible: invoice.clientVisible,
-    gatewayMode: 'MANUAL',
-    occurredDateJalali: todayJalali,
-    summary: `استرداد وجه صورتحساب ${invoice.invoiceNumber}: ${parsed.reason}`.slice(0, 240),
-    actorUid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: serverTimestamp(),
-  };
-  if (invoice.matterId) ledgerPayload.matterId = invoice.matterId;
-  if (invoice.matterInternalRef) ledgerPayload.matterInternalRef = invoice.matterInternalRef;
-  if (invoice.linkedClientPortalUid) ledgerPayload.linkedClientPortalUid = invoice.linkedClientPortalUid;
-  batch.set(doc(db, 'firms', firm.firmId, 'ledger', ledgerId), ledgerPayload);
+      const newRefunded = liveInvoice.refundedAmount + parsed.amount;
+      const fullyRefunded = newRefunded >= liveInvoice.paidAmount;
 
-  const auditId = generateId('aud');
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'REFUND_RECORDED',
-    resourceType: 'PAYMENT',
-    resourceId: paymentId,
-    outcome: 'SUCCESS',
-    summary: `ثبت استرداد وجه برای صورتحساب ${invoice.invoiceNumber} (${parsed.trackingRef})`,
-    createdAt: serverTimestamp(),
-  });
+      const paymentPayload: Record<string, unknown> = {
+        paymentId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        invoiceId: liveInvoice.invoiceId,
+        invoiceNumber: liveInvoice.invoiceNumber,
+        entryKind: 'REFUND',
+        paymentMethod: 'BANK_TRANSFER',
+        gatewayMode: 'MANUAL',
+        gatewayName: 'استرداد وجه ثبت‌شده توسط واحد مالی',
+        status: 'REFUNDED',
+        amount: parsed.amount,
+        currencyUnit: firm.currencyUnit,
+        clientName: liveInvoice.clientName,
+        clientVisible: liveInvoice.clientVisible,
+        trackingRef: parsed.trackingRef,
+        paidDateJalali: todayJalali,
+        notes: parsed.reason,
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdByName: actorName.trim(),
+        createdAt: nowTs,
+      };
+      if (liveInvoice.matterId) paymentPayload.matterId = liveInvoice.matterId;
+      if (liveInvoice.linkedClientPortalUid) {
+        paymentPayload.linkedClientPortalUid = liveInvoice.linkedClientPortalUid;
+      }
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `firms/${firm.firmId}/payments/${paymentId}`);
-  }
+      tx.setScoped(['payments', paymentId], paymentPayload);
+      tx.updateScoped(
+        ['invoices', liveInvoice.invoiceId],
+        {
+          refundedAmount: newRefunded,
+          status: fullyRefunded ? 'REFUNDED' : liveInvoice.status,
+          lastPaymentId: paymentId,
+          staffAccessUids,
+        },
+        { allowedKeys: INVOICE_UPDATE_ALLOWED_KEYS },
+      );
+
+      const ledgerId = generateId('led');
+      const ledgerPayload: Record<string, unknown> = {
+        entryId: ledgerId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        entryType: 'REFUND_ISSUED',
+        direction: 'DEBIT',
+        amount: parsed.amount,
+        currencyUnit: firm.currencyUnit,
+        invoiceId: liveInvoice.invoiceId,
+        paymentId,
+        clientName: liveInvoice.clientName,
+        clientVisible: liveInvoice.clientVisible,
+        gatewayMode: 'MANUAL',
+        occurredDateJalali: todayJalali,
+        summary: `استرداد وجه صورتحساب ${liveInvoice.invoiceNumber}: ${parsed.reason}`.slice(0, 240),
+        actorUid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      };
+      if (liveInvoice.matterId) ledgerPayload.matterId = liveInvoice.matterId;
+      if (liveInvoice.matterInternalRef) ledgerPayload.matterInternalRef = liveInvoice.matterInternalRef;
+      if (liveInvoice.linkedClientPortalUid) {
+        ledgerPayload.linkedClientPortalUid = liveInvoice.linkedClientPortalUid;
+      }
+      tx.setScoped(['ledger', ledgerId], ledgerPayload);
+
+      const auditId = generateId('aud');
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'REFUND_RECORDED',
+        resourceType: 'PAYMENT',
+        resourceId: paymentId,
+        outcome: 'SUCCESS',
+        summary: `ثبت استرداد وجه برای صورتحساب ${liveInvoice.invoiceNumber} (${parsed.trackingRef})`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/payments/${paymentId}`,
+  );
 
   return paymentId;
 }
@@ -1036,9 +1177,14 @@ export async function createCaseExpense(
     isBillableToClient: boolean;
     notes?: string;
   },
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<string> {
   if (!hasPermission(actorRoles, 'finance.manage')) {
     throw new Error('نقش کاربری شما مجوز ثبت هزینه‌های پرونده و موسسه را ندارد.');
+  }
+  const firmCtx = buildFinanceScope(firm, actorUid);
+  if (input.matter) {
+    assertValidResourceId(input.matter.matterId, 'شناسه پرونده');
   }
   assertSameCurrencyUnit(firm.currencyUnit, input.currencyUnit);
 
@@ -1056,6 +1202,7 @@ export async function createCaseExpense(
   const expenseId = generateId('exp');
   const expJalali = getJalaliPartsFromGregorian(parsed.expenseDateGregorian).jalaliYmd;
   const staffAccessUids = buildFinanceStaffAccessUids(firm, memberships, actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const expensePayload: Record<string, unknown> = {
     expenseId,
@@ -1072,8 +1219,8 @@ export async function createCaseExpense(
     staffAccessUids,
     createdByUid: actorUid,
     createdByName: actorName.trim(),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: nowTs,
+    updatedAt: nowTs,
   };
 
   if (input.matter) {
@@ -1084,9 +1231,6 @@ export async function createCaseExpense(
   if (parsed.notes) {
     expensePayload.notes = parsed.notes;
   }
-
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'expenses', expenseId), expensePayload);
 
   const ledgerId = generateId('led');
   const ledgerPayload: Record<string, unknown> = {
@@ -1106,33 +1250,34 @@ export async function createCaseExpense(
     actorName: actorName.trim(),
     staffAccessUids,
     createdByUid: actorUid,
-    createdAt: serverTimestamp(),
+    createdAt: nowTs,
   };
   if (input.matter) {
     ledgerPayload.matterId = input.matter.matterId;
     ledgerPayload.matterInternalRef = input.matter.internalRef;
   }
-  batch.set(doc(db, 'firms', firm.firmId, 'ledger', ledgerId), ledgerPayload);
 
   const auditId = generateId('aud');
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'CASE_EXPENSE_CREATED',
-    resourceType: 'CASE_EXPENSE',
-    resourceId: expenseId,
-    outcome: 'SUCCESS',
-    summary: `ثبت هزینه «${parsed.title}»`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `firms/${firm.firmId}/expenses/${expenseId}`);
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      tx.setScoped(['expenses', expenseId], expensePayload);
+      tx.setScoped(['ledger', ledgerId], ledgerPayload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'CASE_EXPENSE_CREATED',
+        resourceType: 'CASE_EXPENSE',
+        resourceId: expenseId,
+        outcome: 'SUCCESS',
+        summary: `ثبت هزینه «${parsed.title}»`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/expenses/${expenseId}`,
+  );
 
   return expenseId;
 }
@@ -1144,42 +1289,46 @@ export async function updateExpenseStatus(
   actorRoles: readonly string[],
   expense: CaseExpenseDoc,
   status: ExpenseStatus,
+  repo: FirmRepository = defaultFirmRepository,
 ): Promise<void> {
   if (!hasPermission(actorRoles, 'finance.manage')) {
     throw new Error('مجوز تغییر وضعیت هزینه را ندارید.');
   }
+  const firmCtx = buildFinanceScope(firm, actorUid);
+  assertValidResourceId(expense.expenseId, 'شناسه هزینه');
 
   const staffAccessUids = buildFinanceStaffAccessUids(firm, memberships, actorUid);
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', firm.firmId, 'expenses', expense.expenseId), {
-    status,
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const auditId = generateId('aud');
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid,
-    action: 'CASE_EXPENSE_STATUS_UPDATED',
-    resourceType: 'CASE_EXPENSE',
-    resourceId: expense.expenseId,
-    outcome: 'SUCCESS',
-    summary: `تغییر وضعیت هزینه «${expense.title}» به ${status}`,
-    createdAt: serverTimestamp(),
-  });
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveExpense = await tx.getScoped<CaseExpenseDoc>(['expenses', expense.expenseId]);
+      tx.updateScoped(
+        ['expenses', liveExpense.expenseId],
+        {
+          status,
+          staffAccessUids,
+        },
+        { allowedKeys: EXPENSE_UPDATE_ALLOWED_KEYS },
+      );
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `firms/${firm.firmId}/expenses/${expense.expenseId}`,
-    );
-  }
+      const auditId = generateId('aud');
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid,
+        action: 'CASE_EXPENSE_STATUS_UPDATED',
+        resourceType: 'CASE_EXPENSE',
+        resourceId: liveExpense.expenseId,
+        outcome: 'SUCCESS',
+        summary: `تغییر وضعیت هزینه «${liveExpense.title}» به ${status}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/expenses/${expense.expenseId}`,
+  );
 }
 
 export async function createSandboxCheckoutSession(
@@ -1192,9 +1341,10 @@ export async function createSandboxCheckoutSession(
     currencyUnit: CurrencyUnit;
     invoiceTitle: string;
   },
+  fetchImpl: typeof fetch = fetch,
 ): Promise<SandboxCheckoutResponse> {
   const idToken = await user.getIdToken();
-  const res = await fetch('/api/v1/payments/sandbox/checkout', {
+  const res = await fetchImpl('/api/v1/payments/sandbox/checkout', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1215,9 +1365,10 @@ export async function verifySandboxCheckoutSession(
     sessionToken: string;
     simulateOutcome: 'SUCCEED' | 'FAIL';
   },
+  fetchImpl: typeof fetch = fetch,
 ): Promise<SandboxVerifyResponse> {
   const idToken = await user.getIdToken();
-  const res = await fetch('/api/v1/payments/sandbox/verify', {
+  const res = await fetchImpl('/api/v1/payments/sandbox/verify', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1242,9 +1393,16 @@ export async function executeSandboxGatewayPayment(
   installment: InvoiceInstallmentDoc | null,
   amount: number,
   simulateOutcome: 'SUCCEED' | 'FAIL' = 'SUCCEED',
+  repo: FirmRepository = defaultFirmRepository,
+  fetchImpl: typeof fetch = fetch,
 ): Promise<SandboxVerifyResponse> {
   assertSafeIntegerAmount(amount, 'مبلغ پرداخت');
   assertSameCurrencyUnit(firm.currencyUnit, invoice.currencyUnit);
+  const firmCtx = buildFinanceScope(firm, user.uid);
+  assertValidResourceId(invoice.invoiceId, 'شناسه صورتحساب');
+  if (installment) {
+    assertValidResourceId(installment.installmentId, 'شناسه قسط');
+  }
   if (amount < 1) {
     throw new Error('مبلغ پرداخت باید بزرگتر از صفر باشد.');
   }
@@ -1266,19 +1424,27 @@ export async function executeSandboxGatewayPayment(
     throw new Error('مبلغ پرداخت از مانده صورتحساب بیشتر است.');
   }
 
-  const checkout = await createSandboxCheckoutSession(user, {
-    firmId: firm.firmId,
-    invoiceId: invoice.invoiceId,
-    installmentId: installment?.installmentId,
-    amount,
-    currencyUnit: firm.currencyUnit,
-    invoiceTitle: invoice.title,
-  });
+  const checkout = await createSandboxCheckoutSession(
+    user,
+    {
+      firmId: firm.firmId,
+      invoiceId: invoice.invoiceId,
+      installmentId: installment?.installmentId,
+      amount,
+      currencyUnit: firm.currencyUnit,
+      invoiceTitle: invoice.title,
+    },
+    fetchImpl,
+  );
 
-  const verification = await verifySandboxCheckoutSession(user, {
-    sessionToken: checkout.sessionToken,
-    simulateOutcome,
-  });
+  const verification = await verifySandboxCheckoutSession(
+    user,
+    {
+      sessionToken: checkout.sessionToken,
+      simulateOutcome,
+    },
+    fetchImpl,
+  );
 
   if (verification.status !== 'VERIFIED_SANDBOX') {
     return verification;
@@ -1289,134 +1455,156 @@ export async function executeSandboxGatewayPayment(
 
   const paymentId = generateId('sbx');
   const todayJalali = getJalaliPartsFromGregorian(getTodayTehranGregorianYmd()).jalaliYmd;
-  const newPaid = invoice.paidAmount + verification.amount;
-  const newStatus: InvoiceStatus = newPaid === invoice.totalAmount ? 'PAID' : 'PARTIALLY_PAID';
-  const staffAccessUids = isManager
-    ? buildFinanceStaffAccessUids(firm, memberships, user.uid)
-    : invoice.staffAccessUids;
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const clientVisible = true;
-  const linkedClientPortalUid = invoice.linkedClientPortalUid ?? user.uid;
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveInvoice = await tx.getScoped<InvoiceDoc>(['invoices', invoice.invoiceId]);
+      assertSameCurrencyUnit(firm.currencyUnit, liveInvoice.currencyUnit);
+      if (!['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(liveInvoice.status)) {
+        throw new Error('این صورتحساب در وضعیت قابل پرداخت قرار ندارد.');
+      }
+      const liveRemaining = liveInvoice.totalAmount - liveInvoice.paidAmount;
+      if (verification.amount > liveRemaining) {
+        throw new Error('مبلغ پرداخت از مانده صورتحساب بیشتر است.');
+      }
 
-  const paymentPayload: Record<string, unknown> = {
-    paymentId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    invoiceId: invoice.invoiceId,
-    invoiceNumber: invoice.invoiceNumber,
-    entryKind: 'PAYMENT',
-    paymentMethod: 'SANDBOX_GATEWAY',
-    gatewayMode: 'SANDBOX',
-    gatewayName: verification.gatewayName,
-    status: 'VERIFIED',
-    amount: verification.amount,
-    currencyUnit: firm.currencyUnit,
-    clientName: invoice.clientName,
-    linkedClientPortalUid,
-    clientVisible,
-    trackingRef,
-    paidDateJalali: todayJalali,
-    notes: 'تراکنش شبیه‌سازی‌شده در محیط Sandbox (بدون کسر وجه واقعی)',
-    staffAccessUids,
-    createdByUid: user.uid,
-    createdByName: actorName.trim(),
-    createdAt: serverTimestamp(),
-  };
-  if (installment) paymentPayload.installmentId = installment.installmentId;
-  if (invoice.matterId) paymentPayload.matterId = invoice.matterId;
+      const newPaid = liveInvoice.paidAmount + verification.amount;
+      const newStatus: InvoiceStatus = newPaid === liveInvoice.totalAmount ? 'PAID' : 'PARTIALLY_PAID';
+      const staffAccessUids = isManager
+        ? buildFinanceStaffAccessUids(firm, memberships, user.uid)
+        : liveInvoice.staffAccessUids;
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', firm.firmId, 'payments', paymentId), paymentPayload);
+      const clientVisible = true;
+      const linkedClientPortalUid = liveInvoice.linkedClientPortalUid ?? user.uid;
 
-  batch.update(doc(db, 'firms', firm.firmId, 'invoices', invoice.invoiceId), {
-    paidAmount: newPaid,
-    status: newStatus,
-    lastPaymentId: paymentId,
-    updatedAt: serverTimestamp(),
-  });
+      const paymentPayload: Record<string, unknown> = {
+        paymentId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        invoiceId: liveInvoice.invoiceId,
+        invoiceNumber: liveInvoice.invoiceNumber,
+        entryKind: 'PAYMENT',
+        paymentMethod: 'SANDBOX_GATEWAY',
+        gatewayMode: 'SANDBOX',
+        gatewayName: verification.gatewayName,
+        status: 'VERIFIED',
+        amount: verification.amount,
+        currencyUnit: firm.currencyUnit,
+        clientName: liveInvoice.clientName,
+        linkedClientPortalUid,
+        clientVisible,
+        trackingRef,
+        paidDateJalali: todayJalali,
+        notes: 'تراکنش شبیه‌سازی‌شده در محیط Sandbox (بدون کسر وجه واقعی)',
+        staffAccessUids,
+        createdByUid: user.uid,
+        createdByName: actorName.trim(),
+        createdAt: nowTs,
+      };
+      if (installment) paymentPayload.installmentId = installment.installmentId;
+      if (liveInvoice.matterId) paymentPayload.matterId = liveInvoice.matterId;
 
-  if (
-    installment &&
-    ['PENDING', 'OVERDUE'].includes(installment.status) &&
-    installment.amount === verification.amount
-  ) {
-    batch.update(doc(db, 'firms', firm.firmId, 'installments', installment.installmentId), {
-      paidAmount: installment.amount,
-      status: 'PAID',
-      paidAtIso: verification.verifiedAtIso,
-      lastPaymentId: paymentId,
-      updatedAt: serverTimestamp(),
-    });
-  }
+      tx.setScoped(['payments', paymentId], paymentPayload);
+      tx.updateScoped(
+        ['invoices', liveInvoice.invoiceId],
+        {
+          paidAmount: newPaid,
+          status: newStatus,
+          lastPaymentId: paymentId,
+        },
+        { allowedKeys: INVOICE_UPDATE_ALLOWED_KEYS },
+      );
 
-  const ledgerId = generateId('led');
-  const ledgerPayload: Record<string, unknown> = {
-    entryId: ledgerId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    entryType: 'PAYMENT_RECEIVED',
-    direction: 'CREDIT',
-    amount: verification.amount,
-    currencyUnit: firm.currencyUnit,
-    invoiceId: invoice.invoiceId,
-    paymentId,
-    clientName: invoice.clientName,
-    linkedClientPortalUid,
-    clientVisible: true,
-    gatewayMode: 'SANDBOX',
-    occurredDateJalali: todayJalali,
-    summary: `پرداخت آزمایشی (Sandbox) صورتحساب ${invoice.invoiceNumber} (${trackingRef})`.slice(
-      0,
-      240,
-    ),
-    actorUid: user.uid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: user.uid,
-    createdAt: serverTimestamp(),
-  };
-  if (invoice.matterId) ledgerPayload.matterId = invoice.matterId;
-  if (invoice.matterInternalRef) ledgerPayload.matterInternalRef = invoice.matterInternalRef;
-  batch.set(doc(db, 'firms', firm.firmId, 'ledger', ledgerId), ledgerPayload);
+      if (installment) {
+        const liveInst = await tx.getOptionalScoped<InvoiceInstallmentDoc>([
+          'installments',
+          installment.installmentId,
+        ]);
+        if (
+          liveInst &&
+          ['PENDING', 'OVERDUE'].includes(liveInst.status) &&
+          liveInst.amount === verification.amount
+        ) {
+          tx.updateScoped(
+            ['installments', liveInst.installmentId],
+            {
+              paidAmount: liveInst.amount,
+              status: 'PAID',
+              paidAtIso: verification.verifiedAtIso,
+              lastPaymentId: paymentId,
+            },
+            { allowedKeys: INSTALLMENT_UPDATE_ALLOWED_KEYS },
+          );
+        }
+      }
 
-  const recipientUid = isManager ? invoice.linkedClientPortalUid : firm.ownerUid;
-  if (recipientUid && recipientUid !== user.uid) {
-    const notifId = generateId('ntf');
-    batch.set(doc(db, 'firms', firm.firmId, 'notifications', notifId), {
-      notificationId: notifId,
-      firmId: firm.firmId,
-      firmOwnerUid: firm.ownerUid,
-      recipientUid,
-      category: 'SYSTEM_ALERT',
-      title: `پرداخت آزمایشی ثبت شد (${invoice.invoiceNumber})`,
-      body: `تراکنش Sandbox با کد رهگیری ${trackingRef} ثبت و صورتحساب به‌روزرسانی شد.`,
-      targetSection: isManager ? 'portal-invoices' : 'finance',
-      ...(invoice.matterId ? { matterId: invoice.matterId } : {}),
-      isRead: false,
-      createdByUid: user.uid,
-      createdAt: serverTimestamp(),
-    });
-  }
+      const ledgerId = generateId('led');
+      const ledgerPayload: Record<string, unknown> = {
+        entryId: ledgerId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        entryType: 'PAYMENT_RECEIVED',
+        direction: 'CREDIT',
+        amount: verification.amount,
+        currencyUnit: firm.currencyUnit,
+        invoiceId: liveInvoice.invoiceId,
+        paymentId,
+        clientName: liveInvoice.clientName,
+        linkedClientPortalUid,
+        clientVisible: true,
+        gatewayMode: 'SANDBOX',
+        occurredDateJalali: todayJalali,
+        summary: `پرداخت آزمایشی (Sandbox) صورتحساب ${liveInvoice.invoiceNumber} (${trackingRef})`.slice(
+          0,
+          240,
+        ),
+        actorUid: user.uid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: user.uid,
+        createdAt: nowTs,
+      };
+      if (liveInvoice.matterId) ledgerPayload.matterId = liveInvoice.matterId;
+      if (liveInvoice.matterInternalRef) ledgerPayload.matterInternalRef = liveInvoice.matterInternalRef;
+      tx.setScoped(['ledger', ledgerId], ledgerPayload);
 
-  const auditId = generateId('aud');
-  batch.set(doc(db, 'firms', firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    actorUid: user.uid,
-    action: 'SANDBOX_PAYMENT_VERIFIED',
-    resourceType: 'PAYMENT',
-    resourceId: paymentId,
-    outcome: 'SUCCESS',
-    summary: `پرداخت آزمایشی Sandbox برای صورتحساب ${invoice.invoiceNumber} (${trackingRef})`,
-    createdAt: serverTimestamp(),
-  });
+      const recipientUid = isManager ? liveInvoice.linkedClientPortalUid : firm.ownerUid;
+      if (recipientUid && recipientUid !== user.uid) {
+        const notifId = generateId('ntf');
+        tx.setScoped(['notifications', notifId], {
+          notificationId: notifId,
+          firmId: firm.firmId,
+          firmOwnerUid: firm.ownerUid,
+          recipientUid,
+          category: 'SYSTEM_ALERT',
+          title: `پرداخت آزمایشی ثبت شد (${liveInvoice.invoiceNumber})`,
+          body: `تراکنش Sandbox با کد رهگیری ${trackingRef} ثبت و صورتحساب به‌روزرسانی شد.`,
+          targetSection: isManager ? 'portal-invoices' : 'finance',
+          ...(liveInvoice.matterId ? { matterId: liveInvoice.matterId } : {}),
+          isRead: false,
+          createdByUid: user.uid,
+          createdAt: nowTs,
+        });
+      }
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `firms/${firm.firmId}/payments/${paymentId}`);
-  }
+      const auditId = generateId('aud');
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        actorUid: user.uid,
+        action: 'SANDBOX_PAYMENT_VERIFIED',
+        resourceType: 'PAYMENT',
+        resourceId: paymentId,
+        outcome: 'SUCCESS',
+        summary: `پرداخت آزمایشی Sandbox برای صورتحساب ${liveInvoice.invoiceNumber} (${trackingRef})`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${firm.firmId}/payments/${paymentId}`,
+  );
 
   return verification;
 }

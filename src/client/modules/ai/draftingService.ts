@@ -1,4 +1,4 @@
-import { doc, serverTimestamp, Timestamp, writeBatch } from 'firebase/firestore';
+import { Timestamp } from 'firebase/firestore';
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import type {
   AiCitationItem,
@@ -17,8 +17,14 @@ import {
   type AiDraftDocumentType,
   type AiDraftStatus,
 } from '../../../shared/ai/draftingTypes.ts';
-import { auth, db } from '../../lib/firebase.ts';
-import { handleFirestoreError, OperationType } from '../../lib/firestoreErrors.ts';
+import { auth } from '../../lib/firebase.ts';
+import {
+  assertFirmScopeContext,
+  assertValidResourceId,
+  defaultFirmRepository,
+  type FirmRepository,
+  type FirmScopeContext,
+} from '../../lib/firestoreRepository.ts';
 import { buildStaffAccessUids } from '../crm/crmService.ts';
 import type { FirmDoc, FirmMembershipDoc } from '../identity/identityService.ts';
 import type { MatterDoc } from '../matters/matterService.ts';
@@ -93,6 +99,30 @@ function filterAllowedSources(
   });
 }
 
+const AI_DRAFT_MUTABLE_KEYS = new Set<string>([
+  'title',
+  'currentVersionNumber',
+  'currentVersionId',
+  'currentContent',
+  'enabledSources',
+  'modelName',
+  'status',
+  'reviewNote',
+  'reviewedByUid',
+  'reviewedByName',
+  'reviewedAt',
+  'finalizedByUid',
+  'finalizedByName',
+  'finalizedAt',
+  'staffAccessUids',
+]);
+
+function buildDraftScope(firm: FirmDoc, actorUid: string): FirmScopeContext {
+  const ctx: FirmScopeContext = { firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid };
+  assertFirmScopeContext(ctx);
+  return ctx;
+}
+
 export async function runDocumentDeepAnalysis(params: {
   firm: FirmDoc;
   memberships: readonly FirmMembershipDoc[];
@@ -107,6 +137,8 @@ export async function runDocumentDeepAnalysis(params: {
   enabledSources: AiSourceCategory[];
   consentAcknowledged: boolean;
   contextSnippets: AiContextSnippet[];
+  repo?: FirmRepository;
+  fetchImpl?: typeof fetch;
 }): Promise<AiDocumentAnalysisResult> {
   if (!hasPermission(params.actorRoles, 'ai.assistant.use')) {
     throw new Error('نقش فعلی شما مجوز استفاده از ابزار تحلیل اسناد هوشمند را ندارد.');
@@ -146,8 +178,11 @@ export async function runDocumentDeepAnalysis(params: {
     throw new Error('نشست کاربری فعال نیست. لطفاً مجدداً وارد شوید.');
   }
 
+  const repo = params.repo ?? defaultFirmRepository;
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const firmCtx = buildDraftScope(params.firm, params.actorUid);
   const idToken = await currentUser.getIdToken();
-  const response = await fetch('/api/v1/ai/analyze-document', {
+  const response = await fetchImpl('/api/v1/ai/analyze-document', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -173,6 +208,7 @@ export async function runDocumentDeepAnalysis(params: {
   const auditId = generateId('aud');
   const analysisRefId = generateId('anl');
   const staffAccessUids = buildStaffAccessUids(params.firm, params.memberships, params.actorUid);
+  const nowTs = repo.adapter.serverTimestamp();
 
   const usageLogPayload: Record<string, unknown> = {
     logId,
@@ -190,33 +226,32 @@ export async function runDocumentDeepAnalysis(params: {
     actorName: params.actorName.trim(),
     staffAccessUids,
     createdByUid: params.actorUid,
-    createdAt: serverTimestamp(),
+    createdAt: nowTs,
   };
   if (params.matter) {
     usageLogPayload.matterId = params.matter.matterId;
     usageLogPayload.matterInternalRef = params.matter.internalRef;
   }
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'firms', params.firm.firmId, 'aiUsageLogs', logId), usageLogPayload);
-  batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    actorUid: params.actorUid,
-    action: 'AI_DOCUMENT_ANALYZED',
-    resourceType: 'AI_DOCUMENT_ANALYSIS',
-    resourceId: analysisRefId,
-    outcome: 'SUCCESS',
-    summary: `تحلیل هوشمند سند «${result.documentTitle}» توسط ${params.actorName}`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `firms/${params.firm.firmId}/aiUsageLogs/${logId}`);
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      tx.setScoped(['aiUsageLogs', logId], usageLogPayload);
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        actorUid: params.actorUid,
+        action: 'AI_DOCUMENT_ANALYZED',
+        resourceType: 'AI_DOCUMENT_ANALYSIS',
+        resourceId: analysisRefId,
+        outcome: 'SUCCESS',
+        summary: `تحلیل هوشمند سند «${result.documentTitle}» توسط ${params.actorName}`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${params.firm.firmId}/aiUsageLogs/${logId}`,
+  );
 
   return result;
 }
@@ -248,6 +283,8 @@ export async function generateAndSaveAiDraft(params: {
   enabledSources: AiSourceCategory[];
   consentAcknowledged: boolean;
   contextSnippets: AiContextSnippet[];
+  repo?: FirmRepository;
+  fetchImpl?: typeof fetch;
 }): Promise<{ draftId: string; versionId: string }> {
   if (!hasPermission(params.actorRoles, 'ai.assistant.use')) {
     throw new Error('نقش فعلی شما مجوز تولید پیش‌نویس حقوقی با هوش مصنوعی را ندارد.');
@@ -293,8 +330,15 @@ export async function generateAndSaveAiDraft(params: {
     throw new Error('نشست کاربری فعال نیست. لطفاً مجدداً وارد شوید.');
   }
 
+  const repo = params.repo ?? defaultFirmRepository;
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const firmCtx = buildDraftScope(params.firm, params.actorUid);
+  if (params.existingDraft) {
+    assertValidResourceId(params.existingDraft.draftId, 'شناسه پیش‌نویس');
+  }
+
   const idToken = await currentUser.getIdToken();
-  const response = await fetch('/api/v1/ai/draft', {
+  const response = await fetchImpl('/api/v1/ai/draft', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -318,127 +362,129 @@ export async function generateAndSaveAiDraft(params: {
   const draftOutput = payload as DraftApiResponse;
   const draftId = params.existingDraft?.draftId ?? generateId('drf');
   const versionId = generateId('ver');
-  const nextVersionNumber = params.existingDraft ? params.existingDraft.currentVersionNumber + 1 : 1;
   const logId = generateId('ail');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(params.firm, params.memberships, params.actorUid);
   const safeTitle = (draftOutput.draftTitle || reqValidation.data.title).trim().slice(0, 180);
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const batch = writeBatch(db);
-  const draftRef = doc(db, 'firms', params.firm.firmId, 'aiDrafts', draftId);
-  const versionRef = doc(db, 'firms', params.firm.firmId, 'aiDrafts', draftId, 'versions', versionId);
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      let nextVersionNumber = 1;
+      if (params.existingDraft) {
+        const liveDraft = await tx.getScoped<AiDraftDoc>(['aiDrafts', draftId]);
+        if (liveDraft.status === 'FINALIZED') {
+          throw new Error('پیش‌نویس نهایی‌شده قفل است و امکان بازنویسی روی آن وجود ندارد.');
+        }
+        nextVersionNumber = liveDraft.currentVersionNumber + 1;
 
-  if (params.existingDraft) {
-    batch.update(draftRef, {
-      title: safeTitle,
-      currentVersionNumber: nextVersionNumber,
-      currentVersionId: versionId,
-      currentContent: draftOutput.draftBodyFa,
-      enabledSources: allowedSources,
-      modelName: draftOutput.modelName,
-      status: 'PENDING_LAWYER_REVIEW',
-      staffAccessUids,
-      updatedAt: serverTimestamp(),
-    });
-  } else {
-    const newDraftDoc: Record<string, unknown> = {
-      draftId,
-      firmId: params.firm.firmId,
-      firmOwnerUid: params.firm.ownerUid,
-      title: safeTitle,
-      documentType: reqValidation.data.documentType,
-      status: 'PENDING_LAWYER_REVIEW',
-      currentVersionNumber: 1,
-      currentVersionId: versionId,
-      currentContent: draftOutput.draftBodyFa,
-      enabledSources: allowedSources,
-      modelName: draftOutput.modelName,
-      needsHumanReview: true,
-      staffAccessUids,
-      createdByUid: params.actorUid,
-      createdByName: params.actorName.trim(),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    if (params.matter) {
-      newDraftDoc.matterId = params.matter.matterId;
-      newDraftDoc.matterInternalRef = params.matter.internalRef;
-      newDraftDoc.matterTitle = params.matter.title;
-    }
-    if (params.linkedDocumentId) {
-      newDraftDoc.linkedDocumentId = params.linkedDocumentId;
-    }
-    batch.set(draftRef, newDraftDoc);
-  }
+        tx.updateScoped(
+          ['aiDrafts', draftId],
+          {
+            title: safeTitle,
+            currentVersionNumber: nextVersionNumber,
+            currentVersionId: versionId,
+            currentContent: draftOutput.draftBodyFa,
+            enabledSources: allowedSources,
+            modelName: draftOutput.modelName,
+            status: 'PENDING_LAWYER_REVIEW',
+            staffAccessUids,
+          },
+          { allowedKeys: AI_DRAFT_MUTABLE_KEYS },
+        );
+      } else {
+        const newDraftDoc: Record<string, unknown> = {
+          draftId,
+          firmId: params.firm.firmId,
+          firmOwnerUid: params.firm.ownerUid,
+          title: safeTitle,
+          documentType: reqValidation.data.documentType,
+          status: 'PENDING_LAWYER_REVIEW',
+          currentVersionNumber: 1,
+          currentVersionId: versionId,
+          currentContent: draftOutput.draftBodyFa,
+          enabledSources: allowedSources,
+          modelName: draftOutput.modelName,
+          needsHumanReview: true,
+          staffAccessUids,
+          createdByUid: params.actorUid,
+          createdByName: params.actorName.trim(),
+          createdAt: nowTs,
+          updatedAt: nowTs,
+        };
+        if (params.matter) {
+          newDraftDoc.matterId = params.matter.matterId;
+          newDraftDoc.matterInternalRef = params.matter.internalRef;
+          newDraftDoc.matterTitle = params.matter.title;
+        }
+        if (params.linkedDocumentId) {
+          newDraftDoc.linkedDocumentId = params.linkedDocumentId;
+        }
+        tx.setScoped(['aiDrafts', draftId], newDraftDoc);
+      }
 
-  batch.set(versionRef, {
-    versionId,
-    draftId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    versionNumber: nextVersionNumber,
-    changeOrigin: params.existingDraft ? 'AI_REGENERATED' : 'AI_GENERATED',
-    changeSummaryFa: draftOutput.changeSummaryFa.slice(0, 240),
-    content: draftOutput.draftBodyFa,
-    citations: draftOutput.citations,
-    riskCaveats: draftOutput.riskCaveatsFa,
-    modelName: draftOutput.modelName,
-    authorUid: params.actorUid,
-    authorName: params.actorName.trim(),
-    staffAccessUids,
-    createdByUid: params.actorUid,
-    createdAt: serverTimestamp(),
-  });
+      tx.setScoped(['aiDrafts', draftId, 'versions', versionId], {
+        versionId,
+        draftId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        versionNumber: nextVersionNumber,
+        changeOrigin: params.existingDraft ? 'AI_REGENERATED' : 'AI_GENERATED',
+        changeSummaryFa: draftOutput.changeSummaryFa.slice(0, 240),
+        content: draftOutput.draftBodyFa,
+        citations: draftOutput.citations,
+        riskCaveats: draftOutput.riskCaveatsFa,
+        modelName: draftOutput.modelName,
+        authorUid: params.actorUid,
+        authorName: params.actorName.trim(),
+        staffAccessUids,
+        createdByUid: params.actorUid,
+        createdAt: nowTs,
+      });
 
-  const usageLogPayload: Record<string, unknown> = {
-    logId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    sessionId: draftId,
-    messageId: versionId,
-    taskMode: 'DRAFT_OUTLINE',
-    enabledSources: allowedSources,
-    modelName: draftOutput.modelName,
-    consentAcknowledged: true,
-    contextItemCount: Math.min(Math.max(draftOutput.sanitizedSnippetsCount, 0), 20),
-    promptCharCount: Math.min(Math.max(reqValidation.data.instructions.length, 1), 20_000),
-    actorUid: params.actorUid,
-    actorName: params.actorName.trim(),
-    staffAccessUids,
-    createdByUid: params.actorUid,
-    createdAt: serverTimestamp(),
-  };
-  if (params.matter || params.existingDraft?.matterId) {
-    usageLogPayload.matterId = params.matter?.matterId ?? params.existingDraft?.matterId;
-    if (params.matter?.internalRef ?? params.existingDraft?.matterInternalRef) {
-      usageLogPayload.matterInternalRef =
-        params.matter?.internalRef ?? params.existingDraft?.matterInternalRef;
-    }
-  }
-  batch.set(doc(db, 'firms', params.firm.firmId, 'aiUsageLogs', logId), usageLogPayload);
+      const usageLogPayload: Record<string, unknown> = {
+        logId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        sessionId: draftId,
+        messageId: versionId,
+        taskMode: 'DRAFT_OUTLINE',
+        enabledSources: allowedSources,
+        modelName: draftOutput.modelName,
+        consentAcknowledged: true,
+        contextItemCount: Math.min(Math.max(draftOutput.sanitizedSnippetsCount, 0), 20),
+        promptCharCount: Math.min(Math.max(reqValidation.data.instructions.length, 1), 20_000),
+        actorUid: params.actorUid,
+        actorName: params.actorName.trim(),
+        staffAccessUids,
+        createdByUid: params.actorUid,
+        createdAt: nowTs,
+      };
+      if (params.matter || params.existingDraft?.matterId) {
+        usageLogPayload.matterId = params.matter?.matterId ?? params.existingDraft?.matterId;
+        if (params.matter?.internalRef ?? params.existingDraft?.matterInternalRef) {
+          usageLogPayload.matterInternalRef =
+            params.matter?.internalRef ?? params.existingDraft?.matterInternalRef;
+        }
+      }
+      tx.setScoped(['aiUsageLogs', logId], usageLogPayload);
 
-  batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    actorUid: params.actorUid,
-    action: params.existingDraft ? 'AI_DRAFT_REGENERATED' : 'AI_DRAFT_GENERATED',
-    resourceType: 'AI_DRAFT',
-    resourceId: draftId,
-    outcome: 'SUCCESS',
-    summary: `${params.existingDraft ? 'بازنویسی' : 'ایجاد'} پیش‌نویس ${AI_DRAFT_TYPE_LABELS_FA[reqValidation.data.documentType]} «${safeTitle}» (نسخه ${nextVersionNumber})`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      params.existingDraft ? OperationType.UPDATE : OperationType.CREATE,
-      `firms/${params.firm.firmId}/aiDrafts/${draftId}`,
-    );
-  }
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        actorUid: params.actorUid,
+        action: params.existingDraft ? 'AI_DRAFT_REGENERATED' : 'AI_DRAFT_GENERATED',
+        resourceType: 'AI_DRAFT',
+        resourceId: draftId,
+        outcome: 'SUCCESS',
+        summary: `${params.existingDraft ? 'بازنویسی' : 'ایجاد'} پیش‌نویس ${AI_DRAFT_TYPE_LABELS_FA[reqValidation.data.documentType]} «${safeTitle}» (نسخه ${nextVersionNumber})`,
+        createdAt: nowTs,
+      });
+    },
+    `firms/${params.firm.firmId}/aiDrafts/${draftId}`,
+  );
 
   return { draftId, versionId };
 }
@@ -456,15 +502,13 @@ export async function saveManualDraftRevision(params: {
   changeSummaryFa: string;
   citations?: AiCitationItem[];
   riskCaveats?: string[];
+  repo?: FirmRepository;
 }): Promise<{ versionId: string; versionNumber: number }> {
   if (!hasPermission(params.actorRoles, 'ai.assistant.use')) {
     throw new Error('نقش فعلی شما مجوز ویرایش پیش‌نویس حقوقی را ندارد.');
   }
   if (!params.policy.aiEnabled) {
     throw new Error('بخش هوش مصنوعی و پیش‌نویس‌سازی در سیاست موسسه غیرفعال است.');
-  }
-  if (params.existingDraft.status === 'FINALIZED') {
-    throw new Error('پیش‌نویس نهایی‌شده قفل است و امکان ثبت نسخه جدید روی آن وجود ندارد.');
   }
 
   const parsed = saveManualDraftVersionSchema.safeParse({
@@ -475,71 +519,79 @@ export async function saveManualDraftRevision(params: {
     throw new Error(parsed.error.issues[0]?.message ?? 'متن پیش‌نویس یا شرح تغییر معتبر نیست.');
   }
 
-  const nextVersionNumber = params.existingDraft.currentVersionNumber + 1;
+  const repo = params.repo ?? defaultFirmRepository;
+  const firmCtx = buildDraftScope(params.firm, params.actorUid);
+  assertValidResourceId(params.existingDraft.draftId, 'شناسه پیش‌نویس');
+
   const versionId = generateId('ver');
   const auditId = generateId('aud');
   const staffAccessUids = buildStaffAccessUids(params.firm, params.memberships, params.actorUid);
-  const nextTitle = (params.title?.trim() || params.existingDraft.title).slice(0, 180);
+  const nowTs = repo.adapter.serverTimestamp();
 
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'firms', params.firm.firmId, 'aiDrafts', params.existingDraft.draftId), {
-    title: nextTitle,
-    currentVersionNumber: nextVersionNumber,
-    currentVersionId: versionId,
-    currentContent: parsed.data.content,
-    enabledSources: params.existingDraft.enabledSources,
-    modelName: params.existingDraft.modelName,
-    status: 'PENDING_LAWYER_REVIEW',
-    staffAccessUids,
-    updatedAt: serverTimestamp(),
-  });
+  const resolvedVersionNumber = await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveDraft = await tx.getScoped<AiDraftDoc>(['aiDrafts', params.existingDraft.draftId]);
+      if (liveDraft.status === 'FINALIZED') {
+        throw new Error('پیش‌نویس نهایی‌شده قفل است و امکان ثبت نسخه جدید روی آن وجود ندارد.');
+      }
 
-  batch.set(
-    doc(db, 'firms', params.firm.firmId, 'aiDrafts', params.existingDraft.draftId, 'versions', versionId),
-    {
-      versionId,
-      draftId: params.existingDraft.draftId,
-      firmId: params.firm.firmId,
-      firmOwnerUid: params.firm.ownerUid,
-      versionNumber: nextVersionNumber,
-      changeOrigin: 'LAWYER_MANUAL_EDIT',
-      changeSummaryFa: parsed.data.changeSummaryFa,
-      content: parsed.data.content,
-      citations: (params.citations ?? []).slice(0, 20),
-      riskCaveats: (params.riskCaveats ?? []).slice(0, 15),
-      modelName: params.existingDraft.modelName,
-      authorUid: params.actorUid,
-      authorName: params.actorName.trim(),
-      staffAccessUids,
-      createdByUid: params.actorUid,
-      createdAt: serverTimestamp(),
+      const nextVersionNumber = liveDraft.currentVersionNumber + 1;
+      const nextTitle = (params.title?.trim() || liveDraft.title).slice(0, 180);
+
+      tx.updateScoped(
+        ['aiDrafts', liveDraft.draftId],
+        {
+          title: nextTitle,
+          currentVersionNumber: nextVersionNumber,
+          currentVersionId: versionId,
+          currentContent: parsed.data.content,
+          enabledSources: liveDraft.enabledSources,
+          modelName: liveDraft.modelName,
+          status: 'PENDING_LAWYER_REVIEW',
+          staffAccessUids,
+        },
+        { allowedKeys: AI_DRAFT_MUTABLE_KEYS },
+      );
+
+      tx.setScoped(['aiDrafts', liveDraft.draftId, 'versions', versionId], {
+        versionId,
+        draftId: liveDraft.draftId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        versionNumber: nextVersionNumber,
+        changeOrigin: 'LAWYER_MANUAL_EDIT',
+        changeSummaryFa: parsed.data.changeSummaryFa,
+        content: parsed.data.content,
+        citations: (params.citations ?? []).slice(0, 20),
+        riskCaveats: (params.riskCaveats ?? []).slice(0, 15),
+        modelName: liveDraft.modelName,
+        authorUid: params.actorUid,
+        authorName: params.actorName.trim(),
+        staffAccessUids,
+        createdByUid: params.actorUid,
+        createdAt: nowTs,
+      });
+
+      tx.setScoped(['auditLogs', auditId], {
+        logId: auditId,
+        firmId: params.firm.firmId,
+        firmOwnerUid: params.firm.ownerUid,
+        actorUid: params.actorUid,
+        action: 'AI_DRAFT_MANUAL_REVISION',
+        resourceType: 'AI_DRAFT',
+        resourceId: liveDraft.draftId,
+        outcome: 'SUCCESS',
+        summary: `ویرایش دستی پیش‌نویس «${nextTitle}» توسط ${params.actorName} (نسخه ${nextVersionNumber})`,
+        createdAt: nowTs,
+      });
+
+      return nextVersionNumber;
     },
+    `firms/${params.firm.firmId}/aiDrafts/${params.existingDraft.draftId}`,
   );
 
-  batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-    logId: auditId,
-    firmId: params.firm.firmId,
-    firmOwnerUid: params.firm.ownerUid,
-    actorUid: params.actorUid,
-    action: 'AI_DRAFT_MANUAL_REVISION',
-    resourceType: 'AI_DRAFT',
-    resourceId: params.existingDraft.draftId,
-    outcome: 'SUCCESS',
-    summary: `ویرایش دستی پیش‌نویس «${nextTitle}» توسط ${params.actorName} (نسخه ${nextVersionNumber})`,
-    createdAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `firms/${params.firm.firmId}/aiDrafts/${params.existingDraft.draftId}`,
-    );
-  }
-
-  return { versionId, versionNumber: nextVersionNumber };
+  return { versionId, versionNumber: resolvedVersionNumber };
 }
 
 export async function reviewOrFinalizeAiDraft(params: {
@@ -550,12 +602,10 @@ export async function reviewOrFinalizeAiDraft(params: {
   draft: AiDraftDoc;
   decision: 'APPROVED' | 'NEEDS_REVISION' | 'REJECTED' | 'FINALIZED';
   reviewNote?: string;
+  repo?: FirmRepository;
 }): Promise<void> {
   if (!hasPermission(params.actorRoles, 'ai.draft.approve')) {
     throw new Error('تنها مالک موسسه، وکیل ارشد یا وکیل پایه یک مجاز به تایید یا نهایی‌سازی پیش‌نویس است.');
-  }
-  if (params.draft.status === 'FINALIZED') {
-    throw new Error('این پیش‌نویس قبلاً نهایی و قفل شده است.');
   }
 
   const parsed = reviewAiDraftSchema.safeParse({
@@ -566,67 +616,74 @@ export async function reviewOrFinalizeAiDraft(params: {
     throw new Error(parsed.error.issues[0]?.message ?? 'اطلاعات تصمیم وکیل نامعتبر است.');
   }
 
-  if (parsed.data.decision === 'FINALIZED' && !canFinalizeAiDraft(params.draft.status)) {
-    throw new Error('پیش‌نویس پیش از نهایی‌سازی باید ابتدا توسط وکیل تایید (APPROVED) شود.');
-  }
+  const repo = params.repo ?? defaultFirmRepository;
+  const firmCtx = buildDraftScope(params.firm, params.actorUid);
+  assertValidResourceId(params.draft.draftId, 'شناسه پیش‌نویس');
 
   const auditId = generateId('aud');
-  const draftRef = doc(db, 'firms', params.firm.firmId, 'aiDrafts', params.draft.draftId);
-  const batch = writeBatch(db);
+  const nowTs = repo.adapter.serverTimestamp();
 
-  if (parsed.data.decision === 'FINALIZED') {
-    batch.update(draftRef, {
-      status: 'FINALIZED',
-      finalizedByUid: params.actorUid,
-      finalizedByName: params.actorName.trim(),
-      finalizedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-      logId: auditId,
-      firmId: params.firm.firmId,
-      firmOwnerUid: params.firm.ownerUid,
-      actorUid: params.actorUid,
-      action: 'AI_DRAFT_FINALIZED',
-      resourceType: 'AI_DRAFT',
-      resourceId: params.draft.draftId,
-      outcome: 'SUCCESS',
-      summary: `نهایی‌سازی و قفل پیش‌نویس «${params.draft.title}» (نسخه ${params.draft.currentVersionNumber}) توسط ${params.actorName}`,
-      createdAt: serverTimestamp(),
-    });
-  } else {
-    const updatePayload: Record<string, unknown> = {
-      status: parsed.data.decision,
-      reviewedByUid: params.actorUid,
-      reviewedByName: params.actorName.trim(),
-      reviewedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    if (parsed.data.reviewNote?.trim()) {
-      updatePayload.reviewNote = parsed.data.reviewNote.trim();
-    }
-    batch.update(draftRef, updatePayload);
-    batch.set(doc(db, 'firms', params.firm.firmId, 'auditLogs', auditId), {
-      logId: auditId,
-      firmId: params.firm.firmId,
-      firmOwnerUid: params.firm.ownerUid,
-      actorUid: params.actorUid,
-      action: 'AI_DRAFT_REVIEWED',
-      resourceType: 'AI_DRAFT',
-      resourceId: params.draft.draftId,
-      outcome: 'SUCCESS',
-      summary: `ثبت نظر وکیل (${parsed.data.decision}) روی پیش‌نویس «${params.draft.title}»`,
-      createdAt: serverTimestamp(),
-    });
-  }
+  await repo.runFirmTransaction(
+    firmCtx,
+    async (tx) => {
+      const liveDraft = await tx.getScoped<AiDraftDoc>(['aiDrafts', params.draft.draftId]);
+      if (liveDraft.status === 'FINALIZED') {
+        throw new Error('این پیش‌نویس قبلاً نهایی و قفل شده است.');
+      }
+      if (parsed.data.decision === 'FINALIZED' && !canFinalizeAiDraft(liveDraft.status)) {
+        throw new Error('پیش‌نویس پیش از نهایی‌سازی باید ابتدا توسط وکیل تایید (APPROVED) شود.');
+      }
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.UPDATE,
-      `firms/${params.firm.firmId}/aiDrafts/${params.draft.draftId}`,
-    );
-  }
+      if (parsed.data.decision === 'FINALIZED') {
+        tx.updateScoped(
+          ['aiDrafts', liveDraft.draftId],
+          {
+            status: 'FINALIZED',
+            finalizedByUid: params.actorUid,
+            finalizedByName: params.actorName.trim(),
+            finalizedAt: nowTs,
+          },
+          { allowedKeys: AI_DRAFT_MUTABLE_KEYS },
+        );
+        tx.setScoped(['auditLogs', auditId], {
+          logId: auditId,
+          firmId: params.firm.firmId,
+          firmOwnerUid: params.firm.ownerUid,
+          actorUid: params.actorUid,
+          action: 'AI_DRAFT_FINALIZED',
+          resourceType: 'AI_DRAFT',
+          resourceId: liveDraft.draftId,
+          outcome: 'SUCCESS',
+          summary: `نهایی‌سازی و قفل پیش‌نویس «${liveDraft.title}» (نسخه ${liveDraft.currentVersionNumber}) توسط ${params.actorName}`,
+          createdAt: nowTs,
+        });
+      } else {
+        const updatePayload: Record<string, unknown> = {
+          status: parsed.data.decision,
+          reviewedByUid: params.actorUid,
+          reviewedByName: params.actorName.trim(),
+          reviewedAt: nowTs,
+        };
+        if (parsed.data.reviewNote?.trim()) {
+          updatePayload.reviewNote = parsed.data.reviewNote.trim();
+        }
+        tx.updateScoped(['aiDrafts', liveDraft.draftId], updatePayload, {
+          allowedKeys: AI_DRAFT_MUTABLE_KEYS,
+        });
+        tx.setScoped(['auditLogs', auditId], {
+          logId: auditId,
+          firmId: params.firm.firmId,
+          firmOwnerUid: params.firm.ownerUid,
+          actorUid: params.actorUid,
+          action: 'AI_DRAFT_REVIEWED',
+          resourceType: 'AI_DRAFT',
+          resourceId: liveDraft.draftId,
+          outcome: 'SUCCESS',
+          summary: `ثبت نظر وکیل (${parsed.data.decision}) روی پیش‌نویس «${liveDraft.title}»`,
+          createdAt: nowTs,
+        });
+      }
+    },
+    `firms/${params.firm.firmId}/aiDrafts/${params.draft.draftId}`,
+  );
 }
