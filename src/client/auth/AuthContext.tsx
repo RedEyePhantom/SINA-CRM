@@ -124,10 +124,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (res.ok) {
             const verifiedData = (await res.json()) as ServerSessionStatus;
             setServerSession(verifiedData);
+            const sessionId = await syncUserOnLogin(nextUser);
+            setCurrentSessionId(sessionId);
+          } else {
+            const errBody = (await res.json().catch(() => null)) as {
+              error?: { code?: string };
+            } | null;
+            if (res.status === 403 && errBody?.error?.code === 'USER_ACCOUNT_NOT_FOUND') {
+              const sessionId = await syncUserOnLogin(nextUser);
+              setCurrentSessionId(sessionId);
+              const retryRes = await fetch('/api/v1/auth/session', {
+                headers: { Authorization: `Bearer ${token}` },
+              });
+              if (retryRes.ok) {
+                const verifiedData = (await retryRes.json()) as ServerSessionStatus;
+                setServerSession(verifiedData);
+              }
+            } else {
+              setServerSession(null);
+            }
           }
-
-          const sessionId = await syncUserOnLogin(nextUser);
-          setCurrentSessionId(sessionId);
         }
       } catch (err) {
         console.error('Auth state initialization warning:', err);

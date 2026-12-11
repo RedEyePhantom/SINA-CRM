@@ -67,8 +67,10 @@ describe('Firebase Blueprint and Firestore Security Rules Invariants', () => {
       '/firms/{firmId}/backups/{backupId}',
       '/firms/{firmId}/backups/{backupId}/chunks/{chunkId}',
       '/invitations/{invitationId}',
+      '/systemAdmins/{adminUid}',
     ]);
 
+    expect(rulesText).toContain('match /systemAdmins/{adminUid}');
     expect(rulesText).toContain('match /users/{userId}');
     expect(rulesText).toContain('match /private/{docId}');
     expect(rulesText).toContain('match /sessions/{sessionId}');
@@ -256,5 +258,58 @@ describe('Firebase Blueprint and Firestore Security Rules Invariants', () => {
     expect(rulesText).toContain('incoming().updatedAt == request.time');
     expect(rulesText).toContain('keys().hasOnly(');
     expect(rulesText).toContain('affectedKeys().hasOnly(');
+  });
+
+  it('enforces BOTH required fields (hasAll) AND strict field allowlists (hasOnly) across all Block 03-FIX validators', () => {
+    const validatorsWithBothHasAllAndHasOnly = [
+      'isValidUserProfile',
+      'isValidUserPrivateInfo',
+      'isValidUserSession',
+      'isValidUserRevocation',
+      'isValidFirm',
+      'isValidFirmMembership',
+      'isValidUserFirmLink',
+      'isValidInvitation',
+      'isValidAuditLog',
+      'isValidClientRecord',
+      'isValidConsultation',
+      'isValidMatter',
+      'isValidFirmDocument',
+      'isValidInvoice',
+      'isValidPaymentRecord',
+      'isValidAiAssistantMessage',
+      'isValidKnowledgeSource',
+      'isValidKnowledgeChunk',
+      'isValidAiDraft',
+      'isValidTrashEntry',
+      'isValidFirmBackup',
+      'isValidFirmBackupChunk',
+    ];
+
+    for (const fnName of validatorsWithBothHasAllAndHasOnly) {
+      const fnStart = rulesText.indexOf(`function ${fnName}(`);
+      expect(fnStart, `${fnName} missing`).toBeGreaterThan(-1);
+      const nextFnStart = rulesText.indexOf('\n    function ', fnStart + 10);
+      const collectionStart = rulesText.indexOf('// --- Collection Rules ---');
+      const endBound =
+        nextFnStart > -1 && nextFnStart < collectionStart ? nextFnStart : collectionStart;
+      const body = rulesText.slice(fnStart, endBound);
+      expect(body, `${fnName} missing keys().hasAll`).toContain('keys().hasAll(');
+      expect(body, `${fnName} missing keys().hasOnly`).toContain('keys().hasOnly(');
+    }
+
+    // Hardened revocation scope mutual exclusion & admin-only account suspension/reactivation
+    expect(rulesText).toContain("revocationId.matches('^tok_[a-f0-9]{56}$')");
+    expect(rulesText).toContain("&& !('accountSuspended' in data)");
+    expect(rulesText).toContain("&& !('tokenHash' in data)");
+    expect(rulesText).toContain('function isSystemAdmin()');
+    expect(rulesText).toContain(
+      "getAfter(/databases/$(database)/documents/users/$(userId)/revocations/account_state).data.accountSuspended == (incoming().accountStatus == 'SUSPENDED')",
+    );
+    expect(rulesText).toContain(
+      '(existing().accountSuspended == true && incoming().accountSuspended == false)',
+    );
+    expect(rulesText).toContain('incoming().tokensValidAfterSec >= existing().tokensValidAfterSec');
+    expect(rulesText).toContain('incoming().sessionVersion > existing().sessionVersion');
   });
 });

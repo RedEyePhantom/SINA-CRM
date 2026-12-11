@@ -27,7 +27,13 @@ export type StoreLookupResult<T> =
 
 export interface TrustedUserRecord {
   uid: string;
-  accountStatus: 'ACTIVE' | 'SUSPENDED';
+  accountStatus: 'ACTIVE' | 'SUSPENDED' | 'INACTIVE' | string;
+}
+
+export interface TrustedSystemAdminRecord {
+  uid: string;
+  role: 'PLATFORM_SUPER_ADMIN';
+  active: boolean;
 }
 
 export interface TrustedFirmRecord {
@@ -124,6 +130,10 @@ export interface TrustedInstallmentRecord {
 
 export interface TrustedAuthorizationStore {
   getUser(rawToken: string, uid: string): Promise<StoreLookupResult<TrustedUserRecord>>;
+  getSystemAdmin(
+    rawToken: string,
+    uid: string,
+  ): Promise<StoreLookupResult<TrustedSystemAdminRecord>>;
   getFirm(rawToken: string, firmId: string): Promise<StoreLookupResult<TrustedFirmRecord>>;
   getFirmMembership(
     rawToken: string,
@@ -305,11 +315,19 @@ export function createFirestoreRestAuthorizationStore(
     getUser(rawToken, uid) {
       return fetchDocument(rawToken, ['users', uid], (d) => {
         const docUid = asNonEmptyString(d.uid);
-        const status = d.accountStatus === 'ACTIVE' || d.accountStatus === 'SUSPENDED'
-          ? d.accountStatus
-          : null;
+        const status = asNonEmptyString(d.accountStatus);
         if (!docUid || !status) return null;
         return { uid: docUid, accountStatus: status };
+      });
+    },
+
+    getSystemAdmin(rawToken, uid) {
+      return fetchDocument(rawToken, ['systemAdmins', uid], (d) => {
+        const docUid = asNonEmptyString(d.uid);
+        const role = d.role === 'PLATFORM_SUPER_ADMIN' ? d.role : null;
+        const active = typeof d.active === 'boolean' ? d.active : null;
+        if (!docUid || !role || active === null) return null;
+        return { uid: docUid, role, active };
       });
     },
 
@@ -540,6 +558,97 @@ export interface AuthorizedFirmContext {
   roles: SystemRole[];
   isFirmOwner: boolean;
   isStaff: boolean;
+}
+
+export interface AuthorizedSystemAdminContext {
+  uid: string;
+  rawToken: string;
+  user: TrustedUserRecord;
+  source: 'SYSTEM_ADMIN_DOC' | 'TOKEN_CLAIM';
+}
+
+export async function authorizeSystemAdminOperation(params: {
+  store: TrustedAuthorizationStore;
+  authUser: DecodedIdToken | undefined;
+  rawToken: string | undefined;
+}): Promise<AuthorizedSystemAdminContext> {
+  const uid = params.authUser?.uid?.trim();
+  const rawToken = params.rawToken?.trim();
+  if (!uid || !rawToken || !isValidResourceId(uid)) {
+    throw new AppHttpError(
+      401,
+      'UNAUTHORIZED_INVALID_TOKEN',
+      'هویت کاربر احرازشده معتبر نیست.',
+    );
+  }
+
+  const userRes = await params.store.getUser(rawToken, uid);
+  if (userRes.status === 'UNAVAILABLE') {
+    throw new AppHttpError(
+      503,
+      'AUTHORIZATION_BACKEND_UNAVAILABLE',
+      'سرویس بررسی مجوزهای دسترسی موقتاً در دسترس نیست.',
+    );
+  }
+  if (userRes.status === 'PERMISSION_DENIED') {
+    throw new AppHttpError(
+      403,
+      'USER_ACCESS_DENIED',
+      'امکان راستی‌آزمایی حساب کاربری وجود ندارد.',
+    );
+  }
+  if (userRes.status === 'NOT_FOUND') {
+    throw new AppHttpError(
+      403,
+      'USER_ACCOUNT_NOT_FOUND',
+      'پروفایل کاربری فعال برای این حساب در سامانه یافت نشد.',
+    );
+  }
+  if (userRes.data.uid !== uid || userRes.data.accountStatus !== 'ACTIVE') {
+    throw new AppHttpError(
+      403,
+      'USER_ACCOUNT_INACTIVE',
+      'حساب کاربری شما غیرفعال یا مسدود شده است.',
+    );
+  }
+
+  const hasPlatformAdminClaim = (params.authUser as Record<string, unknown>)?.platformAdmin === true;
+  if (hasPlatformAdminClaim) {
+    return {
+      uid,
+      rawToken,
+      user: userRes.data,
+      source: 'TOKEN_CLAIM',
+    };
+  }
+
+  const adminRes = await params.store.getSystemAdmin(rawToken, uid);
+  if (adminRes.status === 'UNAVAILABLE') {
+    throw new AppHttpError(
+      503,
+      'AUTHORIZATION_BACKEND_UNAVAILABLE',
+      'سرویس بررسی مجوز مدیر ارشد سامانه موقتاً در دسترس نیست.',
+    );
+  }
+  if (
+    adminRes.status !== 'FOUND' ||
+    adminRes.data.uid !== uid ||
+    !adminRes.data.active ||
+    adminRes.data.role !== 'PLATFORM_SUPER_ADMIN'
+  ) {
+    throw new AppHttpError(
+      403,
+      'PLATFORM_ADMIN_REQUIRED',
+      'انجام این عملیات فقط برای مدیر ارشد مجاز سامانه امکان‌پذیر است.',
+    );
+  }
+
+  return {
+    uid,
+    rawToken,
+    user: userRes.data,
+    source: 'SYSTEM_ADMIN_DOC',
+  };
 }
 
 export interface AuthorizeFirmOperationParams {

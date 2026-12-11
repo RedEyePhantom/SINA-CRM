@@ -82,8 +82,8 @@ function createStatefulFirestoreRevocationRestFetch(options?: {
           currentDocument?: { exists?: boolean; updateTime?: string };
         }>;
       };
-      const write = body.writes?.[0];
-      if (!write) {
+      const writes = body.writes ?? [];
+      if (writes.length === 0) {
         return new Response(JSON.stringify({ error: { status: 'INVALID_ARGUMENT' } }), {
           status: 400,
         });
@@ -94,41 +94,65 @@ function createStatefulFirestoreRevocationRestFetch(options?: {
         return new Response(JSON.stringify({ error: { status: 'ABORTED' } }), { status: 409 });
       }
 
-      const path = normalizeNameToPath(write.update.name);
-      const existing = docs.get(path);
+      const stagedDocs = new Map<string, StoredDoc>();
+      const writeResults: Array<{ updateTime: string }> = [];
 
-      if (write.currentDocument?.exists === false && existing) {
-        return new Response(JSON.stringify({ error: { status: 'ALREADY_EXISTS' } }), {
-          status: 409,
-        });
-      }
-      if (write.currentDocument?.exists === true && !existing) {
-        return new Response(JSON.stringify({ error: { status: 'FAILED_PRECONDITION' } }), {
-          status: 400,
-        });
-      }
-      if (write.currentDocument?.updateTime) {
-        if (!existing || existing.updateTime !== write.currentDocument.updateTime) {
-          return new Response(JSON.stringify({ error: { status: 'ABORTED' } }), {
+      for (const write of writes as Array<{
+        update: { name: string; fields: Record<string, unknown> };
+        updateMask?: { fieldPaths?: string[] };
+        updateTransforms?: Array<{ fieldPath: string; setToServerValue: string }>;
+        currentDocument?: { exists?: boolean; updateTime?: string };
+      }>) {
+        const path = normalizeNameToPath(write.update.name);
+        const existing = docs.get(path);
+
+        if (write.currentDocument?.exists === false && existing) {
+          return new Response(JSON.stringify({ error: { status: 'ALREADY_EXISTS' } }), {
             status: 409,
           });
         }
+        if (write.currentDocument?.exists === true && !existing) {
+          return new Response(JSON.stringify({ error: { status: 'FAILED_PRECONDITION' } }), {
+            status: 400,
+          });
+        }
+        if (write.currentDocument?.updateTime) {
+          if (!existing || existing.updateTime !== write.currentDocument.updateTime) {
+            return new Response(JSON.stringify({ error: { status: 'ABORTED' } }), {
+              status: 409,
+            });
+          }
+        }
+
+        const mergedFields: Record<string, unknown> = write.updateMask?.fieldPaths
+          ? { ...(existing?.fields ?? {}) }
+          : {};
+        if (write.updateMask?.fieldPaths) {
+          for (const fp of write.updateMask.fieldPaths) {
+            if (fp in write.update.fields) {
+              mergedFields[fp] = write.update.fields[fp];
+            }
+          }
+        } else {
+          Object.assign(mergedFields, existing?.fields ?? {}, write.update.fields);
+        }
+
+        for (const transform of write.updateTransforms ?? []) {
+          if (transform.setToServerValue === 'REQUEST_TIME') {
+            mergedFields[transform.fieldPath] = { timestampValue: new Date().toISOString() };
+          }
+        }
+        const nextUpdateTime = `2026-12-09T00:00:${String(versionCounter++).padStart(2, '0')}.000000Z`;
+        stagedDocs.set(path, { fields: mergedFields, updateTime: nextUpdateTime });
+        writeResults.push({ updateTime: nextUpdateTime });
       }
 
-      const mergedFields: Record<string, unknown> = {
-        ...(existing?.fields ?? {}),
-        ...write.update.fields,
-      };
-      for (const transform of write.updateTransforms ?? []) {
-        if (transform.setToServerValue === 'REQUEST_TIME') {
-          mergedFields[transform.fieldPath] = { timestampValue: new Date().toISOString() };
-        }
+      for (const [path, docVal] of stagedDocs.entries()) {
+        docs.set(path, docVal);
       }
-      const nextUpdateTime = `2026-12-09T00:00:${String(versionCounter++).padStart(2, '0')}.000000Z`;
-      docs.set(path, { fields: mergedFields, updateTime: nextUpdateTime });
 
       if (body.transaction) activeTransactions.delete(body.transaction);
-      return new Response(JSON.stringify({ writeResults: [{ updateTime: nextUpdateTime }] }), {
+      return new Response(JSON.stringify({ writeResults }), {
         status: 200,
       });
     }
@@ -196,6 +220,10 @@ function buildMultiInstanceHarness(sharedRevocationStore = new InMemoryPersisten
     users: [
       { uid: 'uid_user_a', accountStatus: 'ACTIVE' },
       { uid: 'uid_user_b', accountStatus: 'ACTIVE' },
+      { uid: 'uid_sys_admin', accountStatus: 'ACTIVE' },
+    ],
+    systemAdmins: [
+      { uid: 'uid_sys_admin', role: 'PLATFORM_SUPER_ADMIN', active: true },
     ],
     firms: [
       { firmId: 'firm_1', ownerUid: 'uid_user_a', status: 'ACTIVE', currencyUnit: 'IRT' },
@@ -239,6 +267,21 @@ function buildMultiInstanceHarness(sharedRevocationStore = new InMemoryPersisten
       },
     ],
   });
+
+  if (sharedRevocationStore instanceof InMemoryPersistentSessionRevocationStore && !sharedRevocationStore.authorizationStore) {
+    sharedRevocationStore = new InMemoryPersistentSessionRevocationStore({
+      authorizationStore: authStore,
+    });
+  }
+
+  tokenMap.set(
+    'tok_sys_admin',
+    buildTestDecodedToken('uid_sys_admin', {
+      email: 'root@sina-legal.ir',
+      iat: baseSec - 60,
+      auth_time: baseSec - 60,
+    }),
+  );
 
   const paymentStore = new InMemoryAtomicPaymentSessionStore();
 
@@ -844,5 +887,249 @@ describe('Execution Block 03 — Persistent Session Revocation & Cross-Instance 
       });
     expect(verify.status).toBe(200);
     expect(verify.body.status).toBe('VERIFIED_SANDBOX');
+  });
+
+  it('13 & 14. Admin account lifecycle endpoint authorizes platform admins, atomically suspends & reactivates users, keeps pre-reactivation tokens revoked, and accepts fresh tokens across restarts', async () => {
+    const authStore = new InMemoryAuthorizationStore({
+      users: [
+        { uid: 'uid_user_a', accountStatus: 'ACTIVE' },
+        { uid: 'uid_user_b', accountStatus: 'ACTIVE' },
+        { uid: 'uid_sys_admin', accountStatus: 'ACTIVE' },
+      ],
+      systemAdmins: [
+        { uid: 'uid_sys_admin', role: 'PLATFORM_SUPER_ADMIN', active: true },
+      ],
+      firms: [{ firmId: 'firm_1', ownerUid: 'uid_user_a', status: 'ACTIVE', currencyUnit: 'IRT' }],
+      memberships: [
+        {
+          uid: 'uid_user_a',
+          firmId: 'firm_1',
+          firmOwnerUid: 'uid_user_a',
+          roles: ['FIRM_OWNER'],
+          status: 'ACTIVE',
+        },
+        {
+          uid: 'uid_user_b',
+          firmId: 'firm_1',
+          firmOwnerUid: 'uid_user_a',
+          roles: ['LAWYER'],
+          status: 'ACTIVE',
+        },
+      ],
+    });
+    const sharedRevocationStore = new InMemoryPersistentSessionRevocationStore({
+      authorizationStore: authStore,
+    });
+    const baseSec = Math.floor(Date.now() / 1000);
+    const tokenMap = new Map<string, DecodedIdToken>([
+      ['tok_sys_admin', buildTestDecodedToken('uid_sys_admin', { iat: baseSec - 60, auth_time: baseSec - 60 })],
+      ['tok_user_a_old', buildTestDecodedToken('uid_user_a', { iat: baseSec - 120, auth_time: baseSec - 120 })],
+      ['tok_user_a_fresh', buildTestDecodedToken('uid_user_a', { iat: baseSec + 120, auth_time: baseSec + 120 })],
+      ['tok_user_b', buildTestDecodedToken('uid_user_b', { iat: baseSec - 60, auth_time: baseSec - 60 })],
+    ]);
+    const makeApp = () =>
+      createApiApp({
+        revocationStore: sharedRevocationStore,
+        authorizationStore: authStore,
+        verifyToken: async (tok) => {
+          const d = tokenMap.get(tok);
+          if (!d) throw new Error('Invalid token');
+          return d;
+        },
+        aiAssistantRunner: async () => ({
+          modelName: 'gemini-4-hydrogen',
+          answerFa: 'پاسخ معتبر',
+          citations: [],
+          riskCaveatsFa: [],
+          recommendedNextStepsFa: [],
+          needsHumanReview: true,
+          sanitizedSnippetsCount: 0,
+        }),
+      });
+
+    const instanceA = makeApp();
+    const instanceB = makeApp();
+
+    // Non-platform-admin (even FIRM_OWNER or LAWYER) cannot suspend/reactivate users
+    const nonAdminSuspend = await request(instanceA)
+      .post('/api/v1/admin/users/uid_user_b/account-status')
+      .set('Authorization', 'Bearer tok_user_a_old')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(nonAdminSuspend.status).toBe(403);
+    expect(nonAdminSuspend.body.error.code).toBe('PLATFORM_ADMIN_REQUIRED');
+
+    // Admin cannot self-modify own status
+    const selfModify = await request(instanceA)
+      .post('/api/v1/admin/users/uid_sys_admin/account-status')
+      .set('Authorization', 'Bearer tok_sys_admin')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(selfModify.status).toBe(400);
+    expect(selfModify.body.error.code).toBe('CANNOT_MODIFY_OWN_ACCOUNT_STATUS');
+
+    // Unknown target UID returns 404 USER_NOT_FOUND
+    const unknownTarget = await request(instanceA)
+      .post('/api/v1/admin/users/uid_nonexistent_user/account-status')
+      .set('Authorization', 'Bearer tok_sys_admin')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(unknownTarget.status).toBe(404);
+    expect(unknownTarget.body.error.code).toBe('USER_NOT_FOUND');
+
+    // Inactive systemAdmins record fails authorization
+    authStore.systemAdmins.set('uid_sys_admin', {
+      uid: 'uid_sys_admin',
+      role: 'PLATFORM_SUPER_ADMIN',
+      active: false,
+    });
+    const inactiveAdminCall = await request(instanceA)
+      .post('/api/v1/admin/users/uid_user_a/account-status')
+      .set('Authorization', 'Bearer tok_sys_admin')
+      .send({ accountStatus: 'SUSPENDED' });
+    expect(inactiveAdminCall.status).toBe(403);
+    expect(inactiveAdminCall.body.error.code).toBe('PLATFORM_ADMIN_REQUIRED');
+    authStore.systemAdmins.set('uid_sys_admin', {
+      uid: 'uid_sys_admin',
+      role: 'PLATFORM_SUPER_ADMIN',
+      active: true,
+    });
+
+    // Authorized platform admin suspends uid_user_a on Instance A
+    const suspendRes = await request(instanceA)
+      .post('/api/v1/admin/users/uid_user_a/account-status')
+      .set('Authorization', 'Bearer tok_sys_admin')
+      .send({ accountStatus: 'SUSPENDED', reason: 'تعلیق اداری برای بررسی انطباق' });
+    expect(suspendRes.status).toBe(200);
+    expect(suspendRes.body.accountStatus).toBe('SUSPENDED');
+    expect(suspendRes.body.accountSuspended).toBe(true);
+    expect(authStore.users.get('uid_user_a')?.accountStatus).toBe('SUSPENDED');
+    expect(sharedRevocationStore.accountStates.get('uid_user_a')?.accountSuspended).toBe(true);
+
+    // Suspended user blocked across Instance B and restarted server even on fresh token timestamp
+    for (const tok of ['tok_user_a_old', 'tok_user_a_fresh']) {
+      const blockedSess = await request(instanceB)
+        .get('/api/v1/auth/session')
+        .set('Authorization', `Bearer ${tok}`);
+      expect(blockedSess.status).toBe(403);
+      expect(blockedSess.body.error.code).toBe('USER_ACCOUNT_INACTIVE');
+    }
+
+    // Platform admin reactivates uid_user_a on Instance B
+    const reactivateRes = await request(instanceB)
+      .post('/api/v1/admin/users/uid_user_a/account-status')
+      .set('Authorization', 'Bearer tok_sys_admin')
+      .send({ accountStatus: 'ACTIVE', reason: 'پایان بررسی و رفع تعلیق' });
+    expect(reactivateRes.status).toBe(200);
+    expect(reactivateRes.body.accountStatus).toBe('ACTIVE');
+    expect(reactivateRes.body.accountSuspended).toBe(false);
+    expect(reactivateRes.body.tokensValidAfterSec).toBeGreaterThanOrEqual(suspendRes.body.tokensValidAfterSec);
+    expect(reactivateRes.body.sessionVersion).toBeGreaterThan(suspendRes.body.sessionVersion);
+    expect(authStore.users.get('uid_user_a')?.accountStatus).toBe('ACTIVE');
+    expect(sharedRevocationStore.accountStates.get('uid_user_a')?.accountSuspended).toBe(false);
+
+    // Pre-reactivation token MUST remain rejected (monotonic cutoff) across restarted server
+    const restarted = makeApp();
+    const oldAfterReactivate = await request(restarted)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer tok_user_a_old');
+    expect(oldAfterReactivate.status).toBe(401);
+    expect(oldAfterReactivate.body.error.code).toBe('TOKEN_REVOKED');
+
+    // Fresh post-reactivation token succeeds cleanly on restarted server & protected routes
+    const freshSession = await request(restarted)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer tok_user_a_fresh');
+    expect(freshSession.status).toBe(200);
+
+    const freshAi = await request(restarted)
+      .post('/api/v1/ai/assistant')
+      .set('Authorization', 'Bearer tok_user_a_fresh')
+      .send(VALID_AI_BODY);
+    expect(freshAi.status).toBe(200);
+  });
+
+  it('15. Firestore REST v1 store atomically suspends & reactivates users/{uid} + account_state while preserving monotonic tokensValidAfterSec', async () => {
+    const { fetchImpl, docs } = createStatefulFirestoreRevocationRestFetch({
+      conflictOnFirstCommits: 1,
+    });
+    const store = createFirestoreSessionRevocationStore({
+      projectId: 'proj-sec',
+      databaseId: 'db-sec',
+      fetchImpl,
+      maxTxRetries: 6,
+    });
+
+    docs.set('users/uid_target_rest', {
+      fields: {
+        uid: { stringValue: 'uid_target_rest' },
+        displayName: { stringValue: 'وکیل آزمایشی' },
+        workspacePreference: { stringValue: 'LAWYER' },
+        accountStatus: { stringValue: 'ACTIVE' },
+      },
+      updateTime: '2026-12-09T00:00:00.000000Z',
+    });
+
+    // Missing target user returns AccountLifecycleTargetNotFoundError
+    await expect(
+      store.setAccountLifecycleState({
+        targetUid: 'uid_does_not_exist',
+        actorRawToken: 'tok_admin_rest',
+        accountStatus: 'SUSPENDED',
+      }),
+    ).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
+
+    // Suspend atomically updates BOTH users/uid and revocations/account_state
+    const suspended = await store.setAccountLifecycleState({
+      targetUid: 'uid_target_rest',
+      actorRawToken: 'tok_admin_rest',
+      accountStatus: 'SUSPENDED',
+      revokedAtSec: 1700002000,
+    });
+    expect(suspended.accountStatus).toBe('SUSPENDED');
+    expect(suspended.accountSuspended).toBe(true);
+    expect(suspended.tokensValidAfterSec).toBe(1700002000);
+    expect(docs.get('users/uid_target_rest')?.fields.accountStatus).toEqual({ stringValue: 'SUSPENDED' });
+    expect(docs.get('users/uid_target_rest')?.fields.displayName).toEqual({ stringValue: 'وکیل آزمایشی' });
+
+    // Old or new token during suspension sees ACCOUNT_SUSPENDED
+    const tokDuringSuspend = buildTestDecodedToken('uid_target_rest', { iat: 1700001900 });
+    expect(await store.inspectRevocationReason('tok_suspended_1', tokDuringSuspend)).toBe(
+      'ACCOUNT_SUSPENDED',
+    );
+
+    // Reactivate atomically transitions SUSPENDED -> ACTIVE and accountSuspended true -> false
+    const reactivated = await store.setAccountLifecycleState({
+      targetUid: 'uid_target_rest',
+      actorRawToken: 'tok_admin_rest',
+      accountStatus: 'ACTIVE',
+      revokedAtSec: 1700002100,
+    });
+    expect(reactivated.accountStatus).toBe('ACTIVE');
+    expect(reactivated.accountSuspended).toBe(false);
+    expect(reactivated.tokensValidAfterSec).toBe(1700002100);
+    expect(reactivated.sessionVersion).toBe(2);
+    expect(docs.get('users/uid_target_rest')?.fields.accountStatus).toEqual({ stringValue: 'ACTIVE' });
+
+    // Pre-reactivation token (iat=1700002050 <= 1700002100) stays revoked; fresh token (iat=1700002200) succeeds
+    const preReactivationTok = buildTestDecodedToken('uid_target_rest', { iat: 1700002050 });
+    const postReactivationTok = buildTestDecodedToken('uid_target_rest', { iat: 1700002200 });
+    expect(await store.inspectRevocationReason('tok_old', preReactivationTok)).toBe(
+      'ALL_SESSIONS_REVOKED',
+    );
+    expect(await store.inspectRevocationReason('tok_new', postReactivationTok)).toBe('ACTIVE');
+
+    // markAccountSuspended(false) directly also transitions true -> false cleanly
+    await store.markAccountSuspended({
+      uid: 'uid_target_rest',
+      rawToken: 'tok_admin_rest',
+      suspended: true,
+      revokedAtSec: 1700002300,
+    });
+    const cleared = await store.markAccountSuspended({
+      uid: 'uid_target_rest',
+      rawToken: 'tok_admin_rest',
+      suspended: false,
+      revokedAtSec: 1700002400,
+    });
+    expect(cleared.accountSuspended).toBe(false);
+    expect(cleared.tokensValidAfterSec).toBe(1700002400);
   });
 });

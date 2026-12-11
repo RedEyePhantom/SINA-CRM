@@ -17,7 +17,7 @@ export interface UserProfileDoc {
   uid: string;
   displayName: string;
   workspacePreference: 'LAWYER' | 'CLIENT';
-  accountStatus: 'ACTIVE' | 'SUSPENDED';
+  accountStatus: 'ACTIVE' | 'SUSPENDED' | 'INACTIVE' | string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -242,6 +242,41 @@ export async function revokeServerSession(
   if (!res.ok) {
     throw new Error(`Server session revocation failed (${res.status})`);
   }
+}
+
+export interface AccountLifecycleUpdateResponse {
+  uid: string;
+  accountStatus: 'ACTIVE' | 'SUSPENDED';
+  accountSuspended: boolean;
+  tokensValidAfterSec: number;
+  sessionVersion: number;
+  updatedByUid: string;
+  updatedAtIso: string;
+  traceId: string | null;
+}
+
+export async function updateUserAccountLifecycle(
+  actorUser: User,
+  targetUid: string,
+  accountStatus: 'ACTIVE' | 'SUSPENDED',
+  reason?: string,
+): Promise<AccountLifecycleUpdateResponse> {
+  const idToken = await actorUser.getIdToken();
+  const res = await fetch(`/api/v1/admin/users/${encodeURIComponent(targetUid)}/account-status`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      accountStatus,
+      ...(reason ? { reason } : {}),
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Account lifecycle update failed (${res.status})`);
+  }
+  return (await res.json()) as AccountLifecycleUpdateResponse;
 }
 
 export async function updateUserProfileAndPii(

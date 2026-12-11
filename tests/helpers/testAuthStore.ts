@@ -8,12 +8,14 @@ import type {
   PaymentSessionStore,
 } from '../../src/server/lib/paymentGateway.ts';
 import type {
+  AccountLifecycleResult,
   RevocationCheckReason,
   RevokedTokenRecord,
   SessionRevocationStore,
   UserRevocationState,
 } from '../../src/server/lib/sessionRevocation.ts';
 import {
+  AccountLifecycleTargetNotFoundError,
   resolveTokenIssuedAtSec,
   SessionRevocationStoreUnavailableError,
 } from '../../src/server/lib/sessionRevocation.ts';
@@ -29,6 +31,7 @@ import type {
   TrustedKnowledgeSourceRecord,
   TrustedMatterRecord,
   TrustedMembershipRecord,
+  TrustedSystemAdminRecord,
   TrustedUserFirmLinkRecord,
   TrustedUserRecord,
 } from '../../src/server/lib/serverAuthorization.ts';
@@ -36,6 +39,7 @@ import type { SystemRole } from '../../src/shared/auth/roles.ts';
 
 export interface InMemoryAuthStoreSeed {
   users?: TrustedUserRecord[];
+  systemAdmins?: TrustedSystemAdminRecord[];
   firms?: TrustedFirmRecord[];
   memberships?: TrustedMembershipRecord[];
   userFirmLinks?: TrustedUserFirmLinkRecord[];
@@ -50,6 +54,7 @@ export interface InMemoryAuthStoreSeed {
 
 export class InMemoryAuthorizationStore implements TrustedAuthorizationStore {
   public readonly users = new Map<string, TrustedUserRecord>();
+  public readonly systemAdmins = new Map<string, TrustedSystemAdminRecord>();
   public readonly firms = new Map<string, TrustedFirmRecord>();
   public readonly memberships = new Map<string, TrustedMembershipRecord>();
   public readonly userFirmLinks = new Map<string, TrustedUserFirmLinkRecord>();
@@ -63,6 +68,7 @@ export class InMemoryAuthorizationStore implements TrustedAuthorizationStore {
 
   constructor(seed: InMemoryAuthStoreSeed = {}) {
     for (const u of seed.users ?? []) this.users.set(u.uid, u);
+    for (const a of seed.systemAdmins ?? []) this.systemAdmins.set(a.uid, a);
     for (const f of seed.firms ?? []) this.firms.set(f.firmId, f);
     for (const m of seed.memberships ?? []) {
       this.memberships.set(`${m.firmId}:${m.uid}`, m);
@@ -95,6 +101,13 @@ export class InMemoryAuthorizationStore implements TrustedAuthorizationStore {
 
   async getUser(_rawToken: string, uid: string): Promise<StoreLookupResult<TrustedUserRecord>> {
     return this.wrap(this.users.get(uid));
+  }
+
+  async getSystemAdmin(
+    _rawToken: string,
+    uid: string,
+  ): Promise<StoreLookupResult<TrustedSystemAdminRecord>> {
+    return this.wrap(this.systemAdmins.get(uid));
   }
 
   async getFirm(_rawToken: string, firmId: string): Promise<StoreLookupResult<TrustedFirmRecord>> {
@@ -424,6 +437,7 @@ export interface InMemoryPersistentSessionRevocationStoreOptions {
   isPersistent?: boolean;
   unavailable?: boolean;
   yieldBeforeMutate?: boolean;
+  authorizationStore?: InMemoryAuthorizationStore;
 }
 
 /**
@@ -434,6 +448,7 @@ export class InMemoryPersistentSessionRevocationStore implements SessionRevocati
   public readonly isPersistent: boolean;
   public unavailable: boolean;
   public readonly yieldBeforeMutate: boolean;
+  public readonly authorizationStore?: InMemoryAuthorizationStore;
   public readonly revokedTokens = new Map<string, RevokedTokenRecord>();
   public readonly accountStates = new Map<string, UserRevocationState>();
 
@@ -441,6 +456,7 @@ export class InMemoryPersistentSessionRevocationStore implements SessionRevocati
     this.isPersistent = options.isPersistent ?? true;
     this.unavailable = options.unavailable ?? false;
     this.yieldBeforeMutate = options.yieldBeforeMutate ?? true;
+    this.authorizationStore = options.authorizationStore;
   }
 
   private hashToken(rawToken: string): string {
@@ -546,6 +562,58 @@ export class InMemoryPersistentSessionRevocationStore implements SessionRevocati
     };
     this.accountStates.set(params.uid, next);
     return { ...next };
+  }
+
+  async setAccountLifecycleState(params: {
+    targetUid: string;
+    actorRawToken: string;
+    accountStatus: 'ACTIVE' | 'SUSPENDED';
+    revokedAtSec?: number;
+  }): Promise<AccountLifecycleResult> {
+    if (this.unavailable || !params.actorRawToken.trim()) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+    if (this.yieldBeforeMutate) {
+      await Promise.resolve();
+    }
+    if (this.unavailable) {
+      throw new SessionRevocationStoreUnavailableError();
+    }
+
+    if (this.authorizationStore) {
+      const existingUser = this.authorizationStore.users.get(params.targetUid);
+      if (!existingUser) {
+        throw new AccountLifecycleTargetNotFoundError();
+      }
+      this.authorizationStore.users.set(params.targetUid, {
+        ...existingUser,
+        accountStatus: params.accountStatus,
+      });
+    }
+
+    const prev = this.accountStates.get(params.targetUid);
+    const requested = Math.max(0, Math.floor(params.revokedAtSec ?? Math.floor(Date.now() / 1000)));
+    const nextCutoff = Math.max(prev?.tokensValidAfterSec ?? 0, requested);
+    const nextVersion = (prev?.sessionVersion ?? 0) + 1;
+    const accountSuspended = params.accountStatus === 'SUSPENDED';
+    const updatedAtIso = new Date().toISOString();
+
+    this.accountStates.set(params.targetUid, {
+      uid: params.targetUid,
+      tokensValidAfterSec: nextCutoff,
+      sessionVersion: nextVersion,
+      accountSuspended,
+      updatedAtIso,
+    });
+
+    return {
+      uid: params.targetUid,
+      accountStatus: params.accountStatus,
+      accountSuspended,
+      tokensValidAfterSec: nextCutoff,
+      sessionVersion: nextVersion,
+      updatedAtIso,
+    };
   }
 
   async inspectRevocationReason(

@@ -1322,6 +1322,19 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["chunkId", "backupId", "firmId", "firmOwnerUid", "chunkIndex", "totalChunks", "payloadPart", "staffAccessUids", "createdByUid", "createdAt"]
+    },
+    "SystemAdmin": {
+      "title": "SystemAdmin",
+      "description": "Platform administrator authorization registry used by server-side account lifecycle workflows.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["PLATFORM_SUPER_ADMIN"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "active", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1532,6 +1545,10 @@
     "/invitations/{invitationId}": {
       "schema": { "$ref": "#/entities/Invitation" },
       "description": "Tenant-scoped staff and client invitations."
+    },
+    "/systemAdmins/{adminUid}": {
+      "schema": { "$ref": "#/entities/SystemAdmin" },
+      "description": "Platform super-administrator authorization registry (no client mutations)."
     }
   }
 }

@@ -182,4 +182,95 @@ describe('GET /api/v1/auth/session', () => {
       .set('Authorization', 'Bearer fresh-relogin-token');
     expect(freshRes.status).toBe(200);
   });
+
+  it('rejects missing (NOT_FOUND) users with 403 USER_ACCOUNT_NOT_FOUND across session, revoke, and protected routes', async () => {
+    const app = createApiApp({
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
+      authorizationStore: new InMemoryAuthorizationStore({
+        users: [],
+        firms: [{ firmId: 'firm_1', ownerUid: 'uid-missing-user', status: 'ACTIVE', currencyUnit: 'IRT' }],
+        memberships: [
+          {
+            uid: 'uid-missing-user',
+            firmId: 'firm_1',
+            firmOwnerUid: 'uid-missing-user',
+            roles: ['FIRM_OWNER'],
+            status: 'ACTIVE',
+          },
+        ],
+      }),
+      verifyToken: async () =>
+        buildDecodedToken({
+          uid: 'uid-missing-user',
+          email: 'missing@sina-legal.ir',
+          email_verified: true,
+        }),
+    });
+
+    const sessionRes = await request(app)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer valid-missing-token');
+    expect(sessionRes.status).toBe(403);
+    expect(sessionRes.body.error.code).toBe('USER_ACCOUNT_NOT_FOUND');
+
+    const revokeRes = await request(app)
+      .post('/api/v1/auth/session/revoke')
+      .set('Authorization', 'Bearer valid-missing-token')
+      .send({ scope: 'SINGLE_SESSION' });
+    expect(revokeRes.status).toBe(403);
+    expect(revokeRes.body.error.code).toBe('USER_ACCOUNT_NOT_FOUND');
+
+    const aiRes = await request(app)
+      .post('/api/v1/ai/assistant')
+      .set('Authorization', 'Bearer valid-missing-token')
+      .send({
+        firmId: 'firm_1',
+        taskMode: 'LEGAL_QNA',
+        prompt: 'سوال حقوقی آزمایشی',
+        enabledSources: ['OFFICIAL_LEGAL'],
+        consentAcknowledged: true,
+      });
+    expect(aiRes.status).toBe(403);
+    expect(aiRes.body.error.code).toBe('USER_ACCOUNT_NOT_FOUND');
+  });
+
+  it('rejects non-ACTIVE (e.g. INACTIVE) users with 403 USER_ACCOUNT_INACTIVE and unavailable user lookups with 503', async () => {
+    const appInactive = createApiApp({
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
+      authorizationStore: new InMemoryAuthorizationStore({
+        users: [{ uid: 'uid-inactive-1', accountStatus: 'INACTIVE' }],
+      }),
+      verifyToken: async () =>
+        buildDecodedToken({
+          uid: 'uid-inactive-1',
+          email: 'inactive@sina-legal.ir',
+          email_verified: true,
+        }),
+    });
+
+    const inactiveRes = await request(appInactive)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer valid-token');
+    expect(inactiveRes.status).toBe(403);
+    expect(inactiveRes.body.error.code).toBe('USER_ACCOUNT_INACTIVE');
+
+    const baseStore = new InMemoryAuthorizationStore();
+    baseStore.getUser = async () => ({ status: 'UNAVAILABLE' });
+    const appDown = createApiApp({
+      revocationStore: new InMemoryPersistentSessionRevocationStore(),
+      authorizationStore: baseStore,
+      verifyToken: async () =>
+        buildDecodedToken({
+          uid: 'uid-down-1',
+          email: 'down@sina-legal.ir',
+          email_verified: true,
+        }),
+    });
+
+    const downRes = await request(appDown)
+      .get('/api/v1/auth/session')
+      .set('Authorization', 'Bearer valid-token');
+    expect(downRes.status).toBe(503);
+    expect(downRes.body.error.code).toBe('AUTHORIZATION_BACKEND_UNAVAILABLE');
+  });
 });

@@ -41,6 +41,46 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isStr(v, lo, hi) {
+      return v is string && v.size() >= lo && v.size() <= hi;
+    }
+
+    function isUid(v) {
+      return isStr(v, 1, 128);
+    }
+
+    function isOptStr(v, hi) {
+      return v is string && v.size() <= hi;
+    }
+
+    function isName(v) {
+      return isStr(v, 2, 120);
+    }
+
+    function isLongName(v) {
+      return isStr(v, 2, 140);
+    }
+
+    function isDateG(v) {
+      return v is string && v.size() == 10 && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isDateJ(v) {
+      return v is string && v.size() == 10 && v.matches('^1[34][0-9]{2}/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isDateSlash(v) {
+      return v is string && v.size() == 10 && v.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$');
+    }
+
+    function isHhMm(v) {
+      return v is string && v.size() == 5 && v.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isMoneyInt(v, lo) {
+      return v is int && v >= lo && v <= 1000000000000;
+    }
+
     function isAllowedRole(role) {
       return role in [
         'FIRM_OWNER',
@@ -98,6 +138,25 @@ service cloud.firestore {
       return isVerifiedUser()
         && exists(/databases/$(database)/documents/firms/$(firmId)/memberships/$(request.auth.uid))
         && membershipDoc(firmId, request.auth.uid).data.status == 'ACTIVE';
+    }
+
+    function isSystemAdmin() {
+      return isVerifiedUser()
+        && (
+          request.auth.token.get('platformAdmin', false) == true
+          || (
+            exists(/databases/$(database)/documents/systemAdmins/$(request.auth.uid))
+            && get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.active == true
+            && get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.uid == request.auth.uid
+            && get(/databases/$(database)/documents/systemAdmins/$(request.auth.uid)).data.role == 'PLATFORM_SUPER_ADMIN'
+          )
+        );
+    }
+
+    function isClientOwnerGet(firmId) {
+      return isActiveFirmMember(firmId)
+        && existing().clientVisible == true
+        && existing().linkedClientPortalUid == request.auth.uid;
     }
 
     function hasFirmRole(firmId, roleList) {
@@ -306,7 +365,7 @@ service cloud.firestore {
     }
 
     function isValidUserRevocation(data, userId, revocationId) {
-      return data.keys().hasAll(['revocationId', 'uid', 'scope', 'updatedAt'])
+      return data.keys().hasAll(['revocationId', 'uid', 'scope', 'revokedAt', 'updatedAt'])
         && data.keys().hasOnly([
           'revocationId', 'uid', 'scope', 'tokenHash',
           'tokensValidAfterSec', 'sessionVersion', 'accountSuspended',
@@ -314,13 +373,31 @@ service cloud.firestore {
         ])
         && data.revocationId == revocationId
         && data.uid == userId
-        && data.scope in ['SINGLE_SESSION', 'ALL_SESSIONS', 'ACCOUNT_STATE']
-        && (!('tokenHash' in data) || (data.tokenHash is string && data.tokenHash.size() == 64))
-        && (!('tokensValidAfterSec' in data) || (data.tokensValidAfterSec is int && data.tokensValidAfterSec >= 0))
-        && (!('sessionVersion' in data) || (data.sessionVersion is int && data.sessionVersion >= 1))
-        && (!('accountSuspended' in data) || data.accountSuspended is bool)
-        && (!('expiresAtMs' in data) || (data.expiresAtMs is int && data.expiresAtMs >= 1))
-        && (!('expiresAtIso' in data) || (data.expiresAtIso is string && data.expiresAtIso.size() >= 10 && data.expiresAtIso.size() <= 40));
+        && (
+          (
+            data.scope == 'SINGLE_SESSION'
+            && revocationId != 'account_state'
+            && revocationId.matches('^tok_[a-f0-9]{56}$')
+            && data.keys().hasAll(['tokenHash', 'expiresAtMs', 'expiresAtIso'])
+            && data.tokenHash is string && data.tokenHash.size() == 64 && data.tokenHash.matches('^[a-f0-9]{64}$')
+            && data.expiresAtMs is int && data.expiresAtMs >= 1
+            && isStr(data.expiresAtIso, 10, 40)
+            && !('accountSuspended' in data)
+            && !('tokensValidAfterSec' in data)
+            && !('sessionVersion' in data)
+          )
+          || (
+            data.scope in ['ALL_SESSIONS', 'ACCOUNT_STATE']
+            && revocationId == 'account_state'
+            && data.keys().hasAll(['tokensValidAfterSec', 'sessionVersion', 'accountSuspended'])
+            && data.tokensValidAfterSec is int && data.tokensValidAfterSec >= 0
+            && data.sessionVersion is int && data.sessionVersion >= 1
+            && data.accountSuspended is bool
+            && !('tokenHash' in data)
+            && !('expiresAtMs' in data)
+            && !('expiresAtIso' in data)
+          )
+        );
     }
 
     function isValidFirm(data, firmId) {
@@ -442,17 +519,24 @@ service cloud.firestore {
         ])
         && data.holidayId == holidayId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
-        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
-        && data.jalaliDate is string && data.jalaliDate.size() == 10 && data.jalaliDate.matches('^1[34][0-9]{2}/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])$')
-        && data.gregorianDate is string && data.gregorianDate.size() == 10 && data.gregorianDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isUid(data.firmOwnerUid)
+        && isName(data.title)
+        && isDateJ(data.jalaliDate)
+        && isDateG(data.gregorianDate)
         && data.isRecurringAnnual is bool
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+        && isUid(data.createdByUid);
     }
 
     function isValidClientRecord(data, firmId, clientId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'clientId', 'firmId', 'firmOwnerUid', 'fullName', 'clientType',
+          'category', 'lifecycleStage', 'conflictCheckStatus',
+          'onboardingIdentityVerified', 'onboardingConflictCleared',
+          'onboardingContactConfirmed', 'onboardingEngagementSigned',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'clientId', 'firmId', 'firmOwnerUid', 'fullName', 'clientType',
           'nationalId', 'mobile', 'email', 'organizationName', 'address',
           'category', 'lifecycleStage', 'assignedLawyerUid', 'assignedLawyerName',
@@ -463,10 +547,10 @@ service cloud.firestore {
         ])
         && data.clientId == clientId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
-        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
+        && isUid(data.firmOwnerUid)
+        && isLongName(data.fullName)
         && data.clientType in ['NATURAL_PERSON', 'LEGAL_ENTITY']
-        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && isStr(data.category, 2, 60)
         && data.lifecycleStage in [
           'LEAD', 'INQUIRY_RECEIVED', 'INITIAL_REVIEW', 'CONFLICT_CHECK',
           'CONSULTATION_PENDING', 'CONSULTATION_COMPLETED', 'ENGAGEMENT_PENDING',
@@ -477,17 +561,17 @@ service cloud.firestore {
         && data.onboardingConflictCleared is bool
         && data.onboardingContactConfirmed is bool
         && data.onboardingEngagementSigned is bool
-        && (!('nationalId' in data) || (data.nationalId is string && data.nationalId.size() <= 11))
-        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 11))
-        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
-        && (!('organizationName' in data) || (data.organizationName is string && data.organizationName.size() <= 140))
-        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
-        && (!('assignedLawyerUid' in data) || (data.assignedLawyerUid is string && data.assignedLawyerUid.size() <= 128))
-        && (!('assignedLawyerName' in data) || (data.assignedLawyerName is string && data.assignedLawyerName.size() <= 120))
-        && (!('internalNotes' in data) || (data.internalNotes is string && data.internalNotes.size() <= 1500))
-        && (!('followUpDateJalali' in data) || (data.followUpDateJalali is string && data.followUpDateJalali.size() <= 10))
+        && (!('nationalId' in data) || isOptStr(data.nationalId, 11))
+        && (!('mobile' in data) || isOptStr(data.mobile, 11))
+        && (!('email' in data) || isOptStr(data.email, 254))
+        && (!('organizationName' in data) || isOptStr(data.organizationName, 140))
+        && (!('address' in data) || isOptStr(data.address, 300))
+        && (!('assignedLawyerUid' in data) || isOptStr(data.assignedLawyerUid, 128))
+        && (!('assignedLawyerName' in data) || isOptStr(data.assignedLawyerName, 120))
+        && (!('internalNotes' in data) || isOptStr(data.internalNotes, 1500))
+        && (!('followUpDateJalali' in data) || isOptStr(data.followUpDateJalali, 10))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+        && isUid(data.createdByUid);
     }
 
     function isValidClientInquiry(data, firmId, inquiryId) {
@@ -582,7 +666,15 @@ service cloud.firestore {
     }
 
     function isValidConsultation(data, firmId, consultationId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'consultationId', 'firmId', 'firmOwnerUid', 'clientName',
+          'consultationType', 'consultationStage', 'scheduledAtIso',
+          'durationMinutes', 'assignedLawyerUid', 'assignedLawyerName',
+          'status', 'feeAmount', 'currencyUnit', 'paymentStatus',
+          'postConsultationAction', 'staffAccessUids', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'consultationId', 'firmId', 'firmOwnerUid', 'inquiryId', 'clientId',
           'clientName', 'consultationType', 'consultationStage', 'scheduledAtIso',
           'durationMinutes', 'assignedLawyerUid', 'assignedLawyerName',
@@ -592,30 +684,37 @@ service cloud.firestore {
         ])
         && data.consultationId == consultationId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
-        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 140
+        && isUid(data.firmOwnerUid)
+        && isLongName(data.clientName)
         && data.consultationType in ['IN_PERSON', 'TELEPHONE', 'ONLINE']
         && data.consultationStage in ['INITIAL', 'FOLLOW_UP']
-        && data.scheduledAtIso is string && data.scheduledAtIso.size() >= 10 && data.scheduledAtIso.size() <= 40
+        && isStr(data.scheduledAtIso, 10, 40)
         && data.durationMinutes is int && data.durationMinutes >= 15 && data.durationMinutes <= 240
-        && data.assignedLawyerUid is string && data.assignedLawyerUid.size() >= 1 && data.assignedLawyerUid.size() <= 128
-        && data.assignedLawyerName is string && data.assignedLawyerName.size() >= 2 && data.assignedLawyerName.size() <= 120
+        && isUid(data.assignedLawyerUid)
+        && isName(data.assignedLawyerName)
         && data.status in ['SCHEDULED', 'COMPLETED', 'CANCELLED', 'NO_SHOW']
-        && data.feeAmount is int && data.feeAmount >= 0 && data.feeAmount <= 1000000000000
+        && isMoneyInt(data.feeAmount, 0)
         && data.currencyUnit in ['IRR', 'IRT']
         && data.paymentStatus in ['UNPAID', 'PAID', 'WAIVED']
         && data.postConsultationAction in ['NONE', 'CONVERTED_TO_CLIENT', 'MATTER_PREP_READY', 'DECLINED']
         && (!('inquiryId' in data) || isValidId(data.inquiryId))
         && (!('clientId' in data) || isValidId(data.clientId))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1500))
+        && (!('notes' in data) || isOptStr(data.notes, 1500))
         && (!('convertedClientId' in data) || isValidId(data.convertedClientId))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+        && isUid(data.createdByUid);
     }
 
     // --- Validation Blueprints (Phase 4) ---
     function isValidMatter(data, firmId, matterId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'matterId', 'firmId', 'firmOwnerUid', 'internalRef', 'isTemporary',
+          'title', 'category', 'status', 'priority', 'primaryClientName',
+          'leadLawyerUid', 'leadLawyerName', 'assignedLawyerUids',
+          'assignedLawyerNames', 'clientPortalVisible', 'staffAccessUids',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'matterId', 'firmId', 'firmOwnerUid', 'internalRef', 'isTemporary',
           'title', 'category', 'status', 'priority', 'jurisdiction', 'departmentName',
           'description', 'primaryClientId', 'primaryClientName', 'leadLawyerUid',
@@ -625,28 +724,28 @@ service cloud.firestore {
         ])
         && data.matterId == matterId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
-        && data.internalRef is string && data.internalRef.size() >= 3 && data.internalRef.size() <= 40 && data.internalRef.matches('^[A-Z0-9_\\-]+$')
+        && isUid(data.firmOwnerUid)
+        && isStr(data.internalRef, 3, 40) && data.internalRef.matches('^[A-Z0-9_\\-]+$')
         && data.isTemporary is bool
-        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && isStr(data.title, 3, 180)
         && data.category in ['CIVIL', 'CRIMINAL', 'FAMILY', 'COMMERCIAL', 'ADMINISTRATIVE', 'EMPLOYMENT', 'PROPERTY', 'ENFORCEMENT', 'APPEAL', 'OTHER']
         && data.status in ['DRAFT', 'INTAKE', 'UNDER_REVIEW', 'ACTIVE', 'PENDING_CLIENT', 'PENDING_COURT', 'SUSPENDED', 'APPEAL', 'CLOSED', 'ARCHIVED']
         && data.priority in ['LOW', 'NORMAL', 'HIGH', 'URGENT']
-        && data.primaryClientName is string && data.primaryClientName.size() >= 2 && data.primaryClientName.size() <= 140
-        && data.leadLawyerUid is string && data.leadLawyerUid.size() >= 1 && data.leadLawyerUid.size() <= 128
-        && data.leadLawyerName is string && data.leadLawyerName.size() >= 2 && data.leadLawyerName.size() <= 120
+        && isLongName(data.primaryClientName)
+        && isUid(data.leadLawyerUid)
+        && isName(data.leadLawyerName)
         && data.assignedLawyerUids is list && data.assignedLawyerUids.size() >= 1 && data.assignedLawyerUids.size() <= 15
         && data.assignedLawyerUids[0] is string && data.assignedLawyerUids[0].size() >= 1
         && data.assignedLawyerNames is list && data.assignedLawyerNames.size() == data.assignedLawyerUids.size()
         && data.clientPortalVisible is bool
-        && (!('jurisdiction' in data) || (data.jurisdiction is string && data.jurisdiction.size() <= 120))
-        && (!('departmentName' in data) || (data.departmentName is string && data.departmentName.size() <= 100))
-        && (!('description' in data) || (data.description is string && data.description.size() <= 1500))
+        && (!('jurisdiction' in data) || isOptStr(data.jurisdiction, 120))
+        && (!('departmentName' in data) || isOptStr(data.departmentName, 100))
+        && (!('description' in data) || isOptStr(data.description, 1500))
         && (!('primaryClientId' in data) || isValidId(data.primaryClientId))
-        && (!('lastTransitionReason' in data) || (data.lastTransitionReason is string && data.lastTransitionReason.size() <= 400))
-        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && (!('lastTransitionReason' in data) || isOptStr(data.lastTransitionReason, 400))
+        && (!('linkedClientPortalUid' in data) || isOptStr(data.linkedClientPortalUid, 128))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+        && isUid(data.createdByUid);
     }
 
     function isValidMatterProceeding(data, firmId, matterId, proceedingId) {
@@ -909,7 +1008,13 @@ service cloud.firestore {
     }
 
     function isValidFirmDocument(data, firmId, docId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'docId', 'firmId', 'firmOwnerUid', 'title', 'category',
+          'confidentiality', 'clientVisible', 'currentVersionNumber',
+          'ocrStatus', 'isPortalUploadRequest', 'portalRequestStatus',
+          'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'docId', 'firmId', 'firmOwnerUid', 'matterId', 'matterInternalRef',
           'matterTitle', 'title', 'description', 'category', 'confidentiality',
           'clientVisible', 'linkedClientPortalUid', 'currentVersionNumber',
@@ -920,8 +1025,8 @@ service cloud.firestore {
         ])
         && data.docId == docId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
-        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && isUid(data.firmOwnerUid)
+        && isStr(data.title, 3, 180)
         && data.category in ['PLEADING', 'COURT_ORDER', 'CONTRACT', 'EVIDENCE', 'IDENTITY_KYC', 'POWER_OF_ATTORNEY', 'INVOICE_RECEIPT', 'CLIENT_UPLOAD', 'OTHER']
         && data.confidentiality in ['INTERNAL_ONLY', 'LAWYER_ONLY', 'CLIENT_PORTAL']
         && data.clientVisible is bool
@@ -931,20 +1036,20 @@ service cloud.firestore {
         && data.isPortalUploadRequest is bool
         && data.portalRequestStatus in ['NONE', 'REQUESTED', 'UPLOADED', 'REVIEWED']
         && (!('matterId' in data) || isValidId(data.matterId))
-        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
-        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
-        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
-        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() <= 128))
+        && (!('matterInternalRef' in data) || isOptStr(data.matterInternalRef, 40))
+        && (!('matterTitle' in data) || isOptStr(data.matterTitle, 180))
+        && (!('description' in data) || isOptStr(data.description, 1000))
+        && (!('linkedClientPortalUid' in data) || isOptStr(data.linkedClientPortalUid, 128))
         && (!('currentVersionId' in data) || isValidId(data.currentVersionId))
-        && (!('latestFileName' in data) || (data.latestFileName is string && data.latestFileName.size() >= 1 && data.latestFileName.size() <= 180))
+        && (!('latestFileName' in data) || isStr(data.latestFileName, 1, 180))
         && (!('latestMimeType' in data) || isAllowedDocumentMime(data.latestMimeType))
         && (!('latestSizeBytes' in data) || (data.latestSizeBytes is int && data.latestSizeBytes >= 0 && data.latestSizeBytes <= 5242880))
         && (!('latestSha256' in data) || (data.latestSha256 is string && data.latestSha256.size() == 64))
-        && (!('ocrSummary' in data) || (data.ocrSummary is string && data.ocrSummary.size() <= 1200))
-        && (!('extractedTextPreview' in data) || (data.extractedTextPreview is string && data.extractedTextPreview.size() <= 2000))
+        && (!('ocrSummary' in data) || isOptStr(data.ocrSummary, 1200))
+        && (!('extractedTextPreview' in data) || isOptStr(data.extractedTextPreview, 2000))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
-        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+        && isUid(data.createdByUid)
+        && isName(data.createdByName);
     }
 
     function isValidDocumentVersion(data, firmId, docId, versionId) {
@@ -1143,7 +1248,15 @@ service cloud.firestore {
 
     // --- Validation Blueprints (Phase 8) ---
     function isValidInvoice(data, firmId, invoiceId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'invoiceId', 'firmId', 'firmOwnerUid', 'invoiceNumber', 'title',
+          'invoiceType', 'status', 'currencyUnit', 'subtotalAmount',
+          'discountAmount', 'taxAmount', 'totalAmount', 'paidAmount',
+          'refundedAmount', 'lineItems', 'clientName', 'clientVisible',
+          'issuedDateJalali', 'dueDateGregorian', 'dueDateJalali',
+          'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'invoiceId', 'firmId', 'firmOwnerUid', 'invoiceNumber', 'title',
           'invoiceType', 'status', 'currencyUnit', 'subtotalAmount',
           'discountAmount', 'taxAmount', 'totalAmount', 'paidAmount',
@@ -1155,38 +1268,37 @@ service cloud.firestore {
         ])
         && data.invoiceId == invoiceId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
-        && data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 40
-        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && isUid(data.firmOwnerUid)
+        && isStr(data.invoiceNumber, 3, 40)
+        && isStr(data.title, 3, 180)
         && data.invoiceType in ['CONSULTATION_FEE', 'RETAINER', 'LEGAL_FEES', 'INSTALLMENT_PLAN', 'CASE_EXPENSE']
         && data.status in ['DRAFT', 'ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'VOID', 'REFUNDED']
         && data.currencyUnit in ['IRR', 'IRT']
-        && data.subtotalAmount is int && data.subtotalAmount >= 1 && data.subtotalAmount <= 1000000000000
+        && isMoneyInt(data.subtotalAmount, 1)
         && data.discountAmount is int && data.discountAmount >= 0 && data.discountAmount < data.subtotalAmount
-        && data.taxAmount is int && data.taxAmount >= 0 && data.taxAmount <= 1000000000000
-        && data.totalAmount is int
+        && isMoneyInt(data.taxAmount, 0)
+        && isMoneyInt(data.totalAmount, 1)
         && data.totalAmount == (data.subtotalAmount - data.discountAmount + data.taxAmount)
-        && data.totalAmount >= 1 && data.totalAmount <= 1000000000000
         && data.paidAmount is int && data.paidAmount >= 0 && data.paidAmount <= data.totalAmount
         && data.refundedAmount is int && data.refundedAmount >= 0 && data.refundedAmount <= data.paidAmount
         && data.lineItems is list && data.lineItems.size() >= 1 && data.lineItems.size() <= 20
         && data.lineItems[0] is map
-        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 140
+        && isLongName(data.clientName)
         && data.clientVisible is bool
-        && data.issuedDateJalali is string && data.issuedDateJalali.size() == 10 && data.issuedDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
-        && data.dueDateGregorian is string && data.dueDateGregorian.size() == 10 && data.dueDateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && data.dueDateJalali is string && data.dueDateJalali.size() == 10 && data.dueDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
+        && isDateSlash(data.issuedDateJalali)
+        && isDateG(data.dueDateGregorian)
+        && isDateSlash(data.dueDateJalali)
         && (!('matterId' in data) || isValidId(data.matterId))
-        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
-        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && (!('matterInternalRef' in data) || isOptStr(data.matterInternalRef, 40))
+        && (!('matterTitle' in data) || isOptStr(data.matterTitle, 180))
         && (!('consultationId' in data) || isValidId(data.consultationId))
         && (!('clientId' in data) || isValidId(data.clientId))
-        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() >= 1 && data.linkedClientPortalUid.size() <= 128))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('linkedClientPortalUid' in data) || isUid(data.linkedClientPortalUid))
+        && (!('notes' in data) || isOptStr(data.notes, 1000))
         && (!('lastPaymentId' in data) || isValidId(data.lastPaymentId))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
-        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+        && isUid(data.createdByUid)
+        && isName(data.createdByName);
     }
 
     function isValidInvoiceInstallment(data, firmId, installmentId) {
@@ -1205,28 +1317,34 @@ service cloud.firestore {
         ])
         && data.installmentId == installmentId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isUid(data.firmOwnerUid)
         && isValidId(data.invoiceId)
-        && data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 40
+        && isStr(data.invoiceNumber, 3, 40)
         && data.installmentNumber is int && data.installmentNumber >= 1 && data.installmentNumber <= 24
-        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
-        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000000
+        && isLongName(data.title)
+        && isMoneyInt(data.amount, 1)
         && data.paidAmount is int && data.paidAmount >= 0 && data.paidAmount <= data.amount
         && data.currencyUnit in ['IRR', 'IRT']
-        && data.dueDateGregorian is string && data.dueDateGregorian.size() == 10 && data.dueDateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && data.dueDateJalali is string && data.dueDateJalali.size() == 10 && data.dueDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
+        && isDateG(data.dueDateGregorian)
+        && isDateSlash(data.dueDateJalali)
         && data.status in ['PENDING', 'PAID', 'OVERDUE', 'WAIVED']
         && data.clientVisible is bool
         && (!('matterId' in data) || isValidId(data.matterId))
-        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() >= 1 && data.linkedClientPortalUid.size() <= 128))
-        && (!('paidAtIso' in data) || (data.paidAtIso is string && data.paidAtIso.size() <= 40))
+        && (!('linkedClientPortalUid' in data) || isUid(data.linkedClientPortalUid))
+        && (!('paidAtIso' in data) || isOptStr(data.paidAtIso, 40))
         && (!('lastPaymentId' in data) || isValidId(data.lastPaymentId))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+        && isUid(data.createdByUid);
     }
 
     function isValidPaymentRecord(data, firmId, paymentId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'paymentId', 'firmId', 'firmOwnerUid', 'invoiceId', 'invoiceNumber',
+          'entryKind', 'paymentMethod', 'gatewayMode', 'gatewayName', 'status',
+          'amount', 'currencyUnit', 'clientName', 'clientVisible', 'trackingRef',
+          'paidDateJalali', 'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
           'paymentId', 'firmId', 'firmOwnerUid', 'invoiceId', 'invoiceNumber',
           'installmentId', 'matterId', 'entryKind', 'paymentMethod', 'gatewayMode',
           'gatewayName', 'status', 'amount', 'currencyUnit', 'clientName',
@@ -1235,27 +1353,27 @@ service cloud.firestore {
         ])
         && data.paymentId == paymentId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isUid(data.firmOwnerUid)
         && isValidId(data.invoiceId)
-        && data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 40
+        && isStr(data.invoiceNumber, 3, 40)
         && (!('installmentId' in data) || isValidId(data.installmentId))
         && (!('matterId' in data) || isValidId(data.matterId))
         && data.entryKind in ['PAYMENT', 'REFUND']
         && data.paymentMethod in ['SANDBOX_GATEWAY', 'BANK_TRANSFER', 'CARD_POS', 'CASH']
         && data.gatewayMode in ['SANDBOX', 'MANUAL']
-        && data.gatewayName is string && data.gatewayName.size() >= 2 && data.gatewayName.size() <= 120
+        && isName(data.gatewayName)
         && data.status in ['VERIFIED', 'REFUNDED', 'FAILED']
-        && data.amount is int && data.amount >= 1 && data.amount <= 1000000000000
+        && isMoneyInt(data.amount, 1)
         && data.currencyUnit in ['IRR', 'IRT']
-        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 140
-        && (!('linkedClientPortalUid' in data) || (data.linkedClientPortalUid is string && data.linkedClientPortalUid.size() >= 1 && data.linkedClientPortalUid.size() <= 128))
+        && isLongName(data.clientName)
+        && (!('linkedClientPortalUid' in data) || isUid(data.linkedClientPortalUid))
         && data.clientVisible is bool
-        && data.trackingRef is string && data.trackingRef.size() >= 3 && data.trackingRef.size() <= 80
-        && data.paidDateJalali is string && data.paidDateJalali.size() == 10 && data.paidDateJalali.matches('^[0-9]{4}/[0-9]{2}/[0-9]{2}$')
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && isStr(data.trackingRef, 3, 80)
+        && isDateSlash(data.paidDateJalali)
+        && (!('notes' in data) || isOptStr(data.notes, 500))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
-        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+        && isUid(data.createdByUid)
+        && isName(data.createdByName);
     }
 
     function isValidPaymentSession(data, firmId, sessionId) {
@@ -1417,7 +1535,14 @@ service cloud.firestore {
     }
 
     function isValidAiAssistantMessage(data, firmId, sessionId, messageId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'messageId', 'sessionId', 'firmId', 'firmOwnerUid', 'senderType',
+          'authorUid', 'authorName', 'taskMode', 'enabledSources', 'promptText',
+          'answerText', 'citations', 'riskCaveats', 'recommendedNextSteps',
+          'needsHumanReview', 'reviewStatus', 'staffAccessUids', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'messageId', 'sessionId', 'firmId', 'firmOwnerUid', 'senderType',
           'authorUid', 'authorName', 'taskMode', 'enabledSources', 'promptText',
           'answerText', 'citations', 'riskCaveats', 'recommendedNextSteps',
@@ -1428,27 +1553,27 @@ service cloud.firestore {
         && data.messageId == messageId
         && data.sessionId == sessionId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isUid(data.firmOwnerUid)
         && data.senderType in ['USER', 'ASSISTANT']
-        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
-        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
+        && isUid(data.authorUid)
+        && isName(data.authorName)
         && data.taskMode in ['LEGAL_QNA', 'MATTER_SUMMARY', 'DOCUMENT_ANALYSIS', 'DRAFT_OUTLINE']
         && data.enabledSources is list
         && data.enabledSources.size() >= 1 && data.enabledSources.size() <= 3
         && data.enabledSources.hasOnly(['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'])
-        && data.promptText is string && data.promptText.size() >= 1 && data.promptText.size() <= 4000
-        && data.answerText is string && data.answerText.size() <= 24000
+        && isStr(data.promptText, 1, 4000)
+        && isOptStr(data.answerText, 24000)
         && data.citations is list && data.citations.size() <= 25
         && data.riskCaveats is list && data.riskCaveats.size() <= 20
         && data.recommendedNextSteps is list && data.recommendedNextSteps.size() <= 20
-        && (!('modelName' in data) || (data.modelName is string && data.modelName.size() <= 80))
+        && (!('modelName' in data) || isOptStr(data.modelName, 80))
         && data.needsHumanReview is bool
         && data.reviewStatus in ['PENDING_LAWYER_REVIEW', 'APPROVED', 'NEEDS_REVISION', 'REJECTED']
-        && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 500))
-        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() >= 1 && data.reviewedByUid.size() <= 128))
-        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() >= 2 && data.reviewedByName.size() <= 120))
+        && (!('reviewNote' in data) || isOptStr(data.reviewNote, 500))
+        && (!('reviewedByUid' in data) || isUid(data.reviewedByUid))
+        && (!('reviewedByName' in data) || isName(data.reviewedByName))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+        && isUid(data.createdByUid);
     }
 
     function isValidAiUsageLog(data, firmId, logId) {
@@ -1466,28 +1591,34 @@ service cloud.firestore {
         ])
         && data.logId == logId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isUid(data.firmOwnerUid)
         && isValidId(data.sessionId)
         && isValidId(data.messageId)
         && (!('matterId' in data) || isValidId(data.matterId))
-        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
+        && (!('matterInternalRef' in data) || isOptStr(data.matterInternalRef, 40))
         && data.taskMode in ['LEGAL_QNA', 'MATTER_SUMMARY', 'DOCUMENT_ANALYSIS', 'DRAFT_OUTLINE']
         && data.enabledSources is list
         && data.enabledSources.size() >= 1 && data.enabledSources.size() <= 3
         && data.enabledSources.hasOnly(['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'])
-        && data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 80
+        && isStr(data.modelName, 2, 80)
         && data.consentAcknowledged == true
         && data.contextItemCount is int && data.contextItemCount >= 0 && data.contextItemCount <= 20
         && data.promptCharCount is int && data.promptCharCount >= 1 && data.promptCharCount <= 20000
-        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
-        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120
+        && isUid(data.actorUid)
+        && isName(data.actorName)
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+        && isUid(data.createdByUid);
     }
 
     // --- Validation Blueprints (Phase 10: Legal Knowledge Base & RAG) ---
     function isValidKnowledgeSource(data, firmId, sourceId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'sourceId', 'firmId', 'firmOwnerUid', 'title', 'sourceType',
+          'sourceCategory', 'verificationStatus', 'chunkCount', 'charCount',
+          'embeddingModel', 'embeddingDimensions', 'isActive',
+          'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'sourceId', 'firmId', 'firmOwnerUid', 'title', 'sourceType', 'sourceCategory',
           'verificationStatus', 'citationRef', 'matterId', 'matterInternalRef',
           'matterTitle', 'linkedDocumentId', 'chunkCount', 'charCount',
@@ -1497,30 +1628,37 @@ service cloud.firestore {
         ])
         && data.sourceId == sourceId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
-        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && isUid(data.firmOwnerUid)
+        && isStr(data.title, 3, 180)
         && data.sourceType in ['STATUTE', 'JUDICIAL_PRECEDENT', 'FIRM_TEMPLATE', 'MATTER_MEMO', 'DOCTRINE']
         && data.sourceCategory in ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH']
         && data.verificationStatus in ['PENDING_VERIFICATION', 'VERIFIED_FIRM_PRECEDENT', 'VERIFIED_OFFICIAL_STATUTE', 'UNVERIFIED_EXTERNAL']
-        && (!('citationRef' in data) || (data.citationRef is string && data.citationRef.size() <= 180))
+        && (!('citationRef' in data) || isOptStr(data.citationRef, 180))
         && (!('matterId' in data) || isValidId(data.matterId))
-        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
-        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && (!('matterInternalRef' in data) || isOptStr(data.matterInternalRef, 40))
+        && (!('matterTitle' in data) || isOptStr(data.matterTitle, 180))
         && (!('linkedDocumentId' in data) || isValidId(data.linkedDocumentId))
         && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 25
         && data.charCount is int && data.charCount >= 20 && data.charCount <= 35000
-        && data.embeddingModel is string && data.embeddingModel.size() >= 2 && data.embeddingModel.size() <= 80
+        && isStr(data.embeddingModel, 2, 80)
         && data.embeddingDimensions is int && data.embeddingDimensions >= 1 && data.embeddingDimensions <= 4096
         && data.isActive is bool
-        && (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() >= 1 && data.verifiedByUid.size() <= 128))
-        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() >= 2 && data.verifiedByName.size() <= 120))
+        && (!('verifiedByUid' in data) || isUid(data.verifiedByUid))
+        && (!('verifiedByName' in data) || isName(data.verifiedByName))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
-        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+        && isUid(data.createdByUid)
+        && isName(data.createdByName);
     }
 
     function isValidKnowledgeChunk(data, firmId, chunkId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'chunkId', 'sourceId', 'firmId', 'firmOwnerUid', 'chunkIndex',
+          'sourceTitle', 'sourceType', 'sourceCategory', 'verificationStatus',
+          'textContent', 'normalizedKeywords', 'tokenEstimate', 'embeddingModel',
+          'embeddingDimensions', 'embeddingVector', 'isActive',
+          'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'chunkId', 'sourceId', 'firmId', 'firmOwnerUid', 'chunkIndex', 'sourceTitle',
           'sourceType', 'sourceCategory', 'verificationStatus', 'citationRef',
           'matterId', 'matterInternalRef', 'textContent', 'normalizedKeywords',
@@ -1530,31 +1668,37 @@ service cloud.firestore {
         && data.chunkId == chunkId
         && isValidId(data.sourceId)
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isUid(data.firmOwnerUid)
         && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 24
-        && data.sourceTitle is string && data.sourceTitle.size() >= 3 && data.sourceTitle.size() <= 180
+        && isStr(data.sourceTitle, 3, 180)
         && data.sourceType in ['STATUTE', 'JUDICIAL_PRECEDENT', 'FIRM_TEMPLATE', 'MATTER_MEMO', 'DOCTRINE']
         && data.sourceCategory in ['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH']
         && data.verificationStatus in ['PENDING_VERIFICATION', 'VERIFIED_FIRM_PRECEDENT', 'VERIFIED_OFFICIAL_STATUTE', 'UNVERIFIED_EXTERNAL']
-        && (!('citationRef' in data) || (data.citationRef is string && data.citationRef.size() <= 180))
+        && (!('citationRef' in data) || isOptStr(data.citationRef, 180))
         && (!('matterId' in data) || isValidId(data.matterId))
-        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
-        && data.textContent is string && data.textContent.size() >= 1 && data.textContent.size() <= 2500
+        && (!('matterInternalRef' in data) || isOptStr(data.matterInternalRef, 40))
+        && isStr(data.textContent, 1, 2500)
         && data.normalizedKeywords is list && data.normalizedKeywords.size() <= 25
         && (data.normalizedKeywords.size() == 0 || data.normalizedKeywords[0] is string)
         && data.tokenEstimate is int && data.tokenEstimate >= 1 && data.tokenEstimate <= 2000
-        && data.embeddingModel is string && data.embeddingModel.size() >= 2 && data.embeddingModel.size() <= 80
+        && isStr(data.embeddingModel, 2, 80)
         && data.embeddingDimensions is int && data.embeddingDimensions >= 1 && data.embeddingDimensions <= 4096
         && data.embeddingVector is list && data.embeddingVector.size() >= 1 && data.embeddingVector.size() <= 4096
         && (data.embeddingVector[0] is float || data.embeddingVector[0] is int)
         && data.isActive is bool
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+        && isUid(data.createdByUid);
     }
 
     // --- Validation Blueprints (Phase 11: AI Document Analysis & Legal Drafting) ---
     function isValidAiDraft(data, firmId, draftId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'draftId', 'firmId', 'firmOwnerUid', 'title', 'documentType',
+          'status', 'currentVersionNumber', 'currentVersionId', 'currentContent',
+          'enabledSources', 'modelName', 'needsHumanReview',
+          'staffAccessUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'draftId', 'firmId', 'firmOwnerUid', 'title', 'documentType',
           'matterId', 'matterInternalRef', 'matterTitle', 'linkedDocumentId',
           'status', 'currentVersionNumber', 'currentVersionId', 'currentContent',
@@ -1565,29 +1709,29 @@ service cloud.firestore {
         ])
         && data.draftId == draftId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
-        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && isUid(data.firmOwnerUid)
+        && isStr(data.title, 3, 180)
         && data.documentType in ['PETITION', 'DEFENSE_BRIEF', 'APPEAL_BRIEF', 'CONTRACT', 'LEGAL_NOTICE', 'CLIENT_ADVISORY_LETTER']
         && (!('matterId' in data) || isValidId(data.matterId))
-        && (!('matterInternalRef' in data) || (data.matterInternalRef is string && data.matterInternalRef.size() <= 40))
-        && (!('matterTitle' in data) || (data.matterTitle is string && data.matterTitle.size() <= 180))
+        && (!('matterInternalRef' in data) || isOptStr(data.matterInternalRef, 40))
+        && (!('matterTitle' in data) || isOptStr(data.matterTitle, 180))
         && (!('linkedDocumentId' in data) || isValidId(data.linkedDocumentId))
         && data.status in ['PENDING_LAWYER_REVIEW', 'APPROVED', 'NEEDS_REVISION', 'REJECTED', 'FINALIZED']
         && data.currentVersionNumber is int && data.currentVersionNumber >= 1 && data.currentVersionNumber <= 200
         && isValidId(data.currentVersionId)
-        && data.currentContent is string && data.currentContent.size() >= 20 && data.currentContent.size() <= 30000
+        && isStr(data.currentContent, 20, 30000)
         && data.enabledSources is list && data.enabledSources.size() >= 1 && data.enabledSources.size() <= 3
         && data.enabledSources.hasOnly(['PRIVATE_FIRM', 'OFFICIAL_LEGAL', 'INTERNET_RESEARCH'])
-        && data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 80
+        && isStr(data.modelName, 2, 80)
         && data.needsHumanReview == true
-        && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 500))
-        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() >= 1 && data.reviewedByUid.size() <= 128))
-        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() >= 2 && data.reviewedByName.size() <= 120))
-        && (!('finalizedByUid' in data) || (data.finalizedByUid is string && data.finalizedByUid.size() >= 1 && data.finalizedByUid.size() <= 128))
-        && (!('finalizedByName' in data) || (data.finalizedByName is string && data.finalizedByName.size() >= 2 && data.finalizedByName.size() <= 120))
+        && (!('reviewNote' in data) || isOptStr(data.reviewNote, 500))
+        && (!('reviewedByUid' in data) || isUid(data.reviewedByUid))
+        && (!('reviewedByName' in data) || isName(data.reviewedByName))
+        && (!('finalizedByUid' in data) || isUid(data.finalizedByUid))
+        && (!('finalizedByName' in data) || isName(data.finalizedByName))
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
-        && data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 120;
+        && isUid(data.createdByUid)
+        && isName(data.createdByName);
     }
 
     function isValidAiDraftVersion(data, firmId, draftId, versionId) {
@@ -1604,69 +1748,99 @@ service cloud.firestore {
         && data.versionId == versionId
         && data.draftId == draftId
         && data.firmId == firmId
-        && data.firmOwnerUid is string && data.firmOwnerUid.size() >= 1 && data.firmOwnerUid.size() <= 128
+        && isUid(data.firmOwnerUid)
         && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 200
         && data.changeOrigin in ['AI_GENERATED', 'AI_REGENERATED', 'LAWYER_MANUAL_EDIT']
-        && data.changeSummaryFa is string && data.changeSummaryFa.size() >= 3 && data.changeSummaryFa.size() <= 240
-        && data.content is string && data.content.size() >= 20 && data.content.size() <= 30000
+        && isStr(data.changeSummaryFa, 3, 240)
+        && isStr(data.content, 20, 30000)
         && data.citations is list && data.citations.size() <= 20
         && data.riskCaveats is list && data.riskCaveats.size() <= 15
         && (data.riskCaveats.size() == 0 || data.riskCaveats[0] is string)
-        && (!('modelName' in data) || (data.modelName is string && data.modelName.size() <= 80))
-        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
-        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
+        && (!('modelName' in data) || isOptStr(data.modelName, 80))
+        && isUid(data.authorUid)
+        && isName(data.authorName)
         && isValidStaffAccessList(data.staffAccessUids)
-        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+        && isUid(data.createdByUid);
     }
 
     function isValidTrashEntry(data, firmId, trashId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'trashId', 'firmId', 'firmOwnerUid', 'resourceType', 'collectionPath',
+          'originalId', 'title', 'isTestData', 'payloadJson', 'deletedByUid',
+          'deletedByName', 'staffAccessUids', 'createdByUid', 'deletedAt'
+        ])
+        && data.keys().hasOnly([
           'trashId', 'firmId', 'firmOwnerUid', 'resourceType', 'collectionPath',
           'originalId', 'title', 'subtitle', 'isTestData', 'payloadJson',
           'deletedByUid', 'deletedByName', 'staffAccessUids', 'createdByUid', 'deletedAt'
         ])
         && data.trashId == trashId && data.firmId == firmId
-        && data.firmOwnerUid is string && isValidId(data.originalId)
-        && data.resourceType is string && data.collectionPath is string
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isUid(data.firmOwnerUid) && isValidId(data.originalId)
+        && isStr(data.resourceType, 2, 40) && isStr(data.collectionPath, 3, 200)
+        && isStr(data.title, 1, 200)
+        && (!('subtitle' in data) || isOptStr(data.subtitle, 240))
         && data.isTestData is bool
-        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 750000
+        && isStr(data.payloadJson, 2, 750000)
+        && isUid(data.deletedByUid) && isStr(data.deletedByName, 1, 120)
         && isValidStaffAccessList(data.staffAccessUids)
         && data.createdByUid == data.deletedByUid;
     }
 
     function isValidFirmBackup(data, firmId, backupId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
+          'backupId', 'firmId', 'firmOwnerUid', 'label', 'backupKind',
+          'storageTarget', 'includeTestData', 'totalRecords', 'totalChunks',
+          'totalBytes', 'checksumSha256', 'collectionCountsJson', 'createdAtJalali',
+          'createdByUid', 'createdByName', 'staffAccessUids', 'createdAt'
+        ])
+        && data.keys().hasOnly([
           'backupId', 'firmId', 'firmOwnerUid', 'label', 'backupKind',
           'storageTarget', 'includeTestData', 'totalRecords', 'totalChunks',
           'totalBytes', 'checksumSha256', 'collectionCountsJson', 'createdAtJalali',
           'createdByUid', 'createdByName', 'staffAccessUids', 'createdAt'
         ])
         && data.backupId == backupId && data.firmId == firmId
-        && data.firmOwnerUid is string && data.label is string
+        && isUid(data.firmOwnerUid) && isStr(data.label, 2, 180)
         && data.backupKind in ['MANUAL', 'PRE_RESET', 'PRE_RESTORE', 'EXPORT_ONLY']
         && data.storageTarget in ['CLOUD_VAULT', 'LOCAL_AND_CLOUD']
         && data.includeTestData is bool
-        && data.totalRecords is int && data.totalChunks is int && data.totalBytes is int
+        && data.totalRecords is int && data.totalRecords >= 0
+        && data.totalChunks is int && data.totalChunks >= 1
+        && data.totalBytes is int && data.totalBytes >= 2
         && data.checksumSha256 is string && data.checksumSha256.size() == 64
-        && data.collectionCountsJson is string && data.createdAtJalali is string
+        && isStr(data.collectionCountsJson, 2, 4000)
+        && isStr(data.createdAtJalali, 8, 24)
+        && isUid(data.createdByUid) && isName(data.createdByName)
         && isValidStaffAccessList(data.staffAccessUids);
     }
 
     function isValidFirmBackupChunk(data, firmId, backupId, chunkId) {
-      return data.keys().hasOnly([
+      return data.keys().hasAll([
           'chunkId', 'backupId', 'firmId', 'firmOwnerUid', 'chunkIndex',
           'totalChunks', 'payloadPart', 'staffAccessUids', 'createdByUid', 'createdAt'
         ])
-        && data.chunkId == chunkId && data.backupId == backupId && data.firmId == firmId
-        && data.chunkIndex is int && data.totalChunks is int
-        && data.payloadPart is string && data.payloadPart.size() >= 1 && data.payloadPart.size() <= 500000
-        && isValidStaffAccessList(data.staffAccessUids);
+        && data.keys().hasOnly([
+          'chunkId', 'backupId', 'firmId', 'firmOwnerUid', 'chunkIndex',
+          'totalChunks', 'payloadPart', 'staffAccessUids', 'createdByUid', 'createdAt'
+        ])
+        && data.chunkId == chunkId && isValidId(data.backupId)
+        && data.backupId == backupId && data.firmId == firmId
+        && isUid(data.firmOwnerUid)
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex < data.totalChunks
+        && data.totalChunks is int && data.totalChunks >= 1
+        && isStr(data.payloadPart, 1, 500000)
+        && isValidStaffAccessList(data.staffAccessUids)
+        && isUid(data.createdByUid);
     }
 
     // --- Collection Rules ---
+    match /systemAdmins/{adminUid} {
+      allow get: if isVerifiedUser() && isOwner(adminUid) && isValidId(adminUid);
+      allow list, create, update, delete: if false;
+    }
+
     match /users/{userId} {
-      allow get: if isSignedIn() && isOwner(userId) && isValidId(userId);
+      allow get: if isValidId(userId) && ((isSignedIn() && isOwner(userId)) || isSystemAdmin());
       allow list: if false;
       allow create: if isVerifiedUser()
         && isOwner(userId)
@@ -1676,14 +1850,25 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser()
-        && isOwner(userId)
         && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
-        && incoming().accountStatus == existing().accountStatus
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'workspacePreference', 'updatedAt']);
+        && (
+          (
+            isOwner(userId)
+            && incoming().accountStatus == existing().accountStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'workspacePreference', 'updatedAt'])
+          )
+          || (
+            isSystemAdmin()
+            && !isOwner(userId)
+            && incoming().accountStatus in ['ACTIVE', 'SUSPENDED']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/users/$(userId)/revocations/account_state).data.accountSuspended == (incoming().accountStatus == 'SUSPENDED')
+          )
+        );
       allow delete: if false;
 
       match /private/{docId} {
@@ -1731,27 +1916,65 @@ service cloud.firestore {
       }
 
       match /revocations/{revocationId} {
-        allow get: if isVerifiedUser() && isOwner(userId) && isValidId(revocationId);
+        allow get: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(revocationId)
+          && (
+            isOwner(userId)
+            || (isSystemAdmin() && !isOwner(userId) && revocationId == 'account_state')
+          );
         allow list: if false;
         allow create: if isVerifiedUser()
-          && isOwner(userId)
+          && isValidId(userId)
           && isValidId(revocationId)
           && isValidUserRevocation(incoming(), userId, revocationId)
-          && (!('revokedAt' in incoming()) || incoming().revokedAt == request.time)
-          && incoming().updatedAt == request.time;
+          && incoming().revokedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isOwner(userId)
+              && (
+                incoming().scope == 'SINGLE_SESSION'
+                || (incoming().scope == 'ALL_SESSIONS' && incoming().accountSuspended == false)
+              )
+            )
+            || (
+              isSystemAdmin()
+              && !isOwner(userId)
+              && revocationId == 'account_state'
+              && incoming().scope == 'ACCOUNT_STATE'
+            )
+          );
         allow update: if isVerifiedUser()
-          && isOwner(userId)
+          && isValidId(userId)
           && isValidId(revocationId)
           && isValidUserRevocation(incoming(), userId, revocationId)
           && revocationId == 'account_state'
           && (!('tokensValidAfterSec' in existing()) || incoming().tokensValidAfterSec >= existing().tokensValidAfterSec)
           && (!('sessionVersion' in existing()) || incoming().sessionVersion > existing().sessionVersion)
-          && (!('accountSuspended' in existing()) || existing().accountSuspended == false || incoming().accountSuspended == true)
-          && (!('revokedAt' in incoming()) || incoming().revokedAt == request.time)
+          && incoming().revokedAt == request.time
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'scope', 'tokensValidAfterSec', 'sessionVersion', 'accountSuspended', 'revokedAt', 'updatedAt'
-          ]);
+          ])
+          && (
+            (
+              isOwner(userId)
+              && incoming().scope == 'ALL_SESSIONS'
+              && existing().accountSuspended == false
+              && incoming().accountSuspended == false
+            )
+            || (
+              isSystemAdmin()
+              && !isOwner(userId)
+              && incoming().scope == 'ACCOUNT_STATE'
+              && (
+                (existing().accountSuspended == false && incoming().accountSuspended == true)
+                || (existing().accountSuspended == true && incoming().accountSuspended == false)
+                || (incoming().accountSuspended == existing().accountSuspended)
+              )
+            )
+          );
         allow delete: if false;
       }
 

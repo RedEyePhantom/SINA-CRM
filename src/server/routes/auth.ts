@@ -35,31 +35,44 @@ export function createAuthRouter(
     '/auth/session',
     requireAuth,
     asyncRouteHandler<AuthenticatedRequest>(async (req, res) => {
-      const uid = req.authUser?.uid ?? '';
-      const rawToken = req.rawToken ?? '';
-      if (uid && rawToken) {
-        const userRes = await authorizationStore.getUser(rawToken, uid);
-        if (userRes.status === 'UNAVAILABLE') {
-          throw new AppHttpError(
-            503,
-            'AUTHORIZATION_BACKEND_UNAVAILABLE',
-            'سرویس بررسی وضعیت حساب کاربری موقتاً در دسترس نیست.',
-          );
-        }
-        if (userRes.status === 'PERMISSION_DENIED') {
-          throw new AppHttpError(
-            403,
-            'USER_ACCESS_DENIED',
-            'دسترسی به اطلاعات حساب کاربری مجاز نیست.',
-          );
-        }
-        if (userRes.status === 'FOUND' && userRes.data.accountStatus !== 'ACTIVE') {
-          throw new AppHttpError(
-            403,
-            'USER_ACCOUNT_INACTIVE',
-            'حساب کاربری شما غیرفعال یا مسدود شده است.',
-          );
-        }
+      const uid = req.authUser?.uid?.trim() ?? '';
+      const rawToken = req.rawToken?.trim() ?? '';
+      if (!uid || !rawToken) {
+        throw new AppHttpError(
+          401,
+          'UNAUTHORIZED_INVALID_TOKEN',
+          'اطلاعات نشست احرازشده کامل نیست.',
+        );
+      }
+
+      const userRes = await authorizationStore.getUser(rawToken, uid);
+      if (userRes.status === 'UNAVAILABLE') {
+        throw new AppHttpError(
+          503,
+          'AUTHORIZATION_BACKEND_UNAVAILABLE',
+          'سرویس بررسی وضعیت حساب کاربری موقتاً در دسترس نیست.',
+        );
+      }
+      if (userRes.status === 'PERMISSION_DENIED') {
+        throw new AppHttpError(
+          403,
+          'USER_ACCESS_DENIED',
+          'دسترسی به اطلاعات حساب کاربری مجاز نیست.',
+        );
+      }
+      if (userRes.status === 'NOT_FOUND') {
+        throw new AppHttpError(
+          403,
+          'USER_ACCOUNT_NOT_FOUND',
+          'پروفایل کاربری فعال برای این حساب در سامانه یافت نشد.',
+        );
+      }
+      if (userRes.data.uid !== uid || userRes.data.accountStatus !== 'ACTIVE') {
+        throw new AppHttpError(
+          403,
+          'USER_ACCOUNT_INACTIVE',
+          'حساب کاربری شما غیرفعال یا مسدود شده است.',
+        );
       }
 
       res.status(200).json({

@@ -26,6 +26,7 @@ import { errorHandler, notFoundApiHandler } from './middleware/errorHandler.ts';
 import { createApiRateLimiter } from './middleware/rateLimit.ts';
 import type { TokenVerifier } from './middleware/requireFirebaseAuth.ts';
 import { traceIdMiddleware } from './middleware/traceId.ts';
+import { createAdminUsersRouter } from './routes/adminUsers.ts';
 import { createAiRouter } from './routes/ai.ts';
 import { createAuthRouter } from './routes/auth.ts';
 import { healthRouter } from './routes/health.ts';
@@ -105,6 +106,7 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
 
   app.use('/api/v1', healthRouter);
   app.use('/api/v1', createAuthRouter(options.verifyToken, revocationStore, authorizationStore));
+  app.use('/api/v1', createAdminUsersRouter(options.verifyToken, revocationStore, authorizationStore));
   app.use(
     '/api/v1',
     createAiRouter(

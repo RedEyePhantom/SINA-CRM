@@ -268,6 +268,7 @@ describe('Execution Block 02 — Payment Sandbox Integrity, Atomic Replay Protec
       roles: ['CLIENT'],
       invoiceId: 'inv_demo',
     });
+    authStore.users.set('usr_attacker_2', { uid: 'usr_attacker_2', accountStatus: 'ACTIVE' });
     const sharedRevocationStore = new InMemoryPersistentSessionRevocationStore();
     const clientApp = createApiApp({
       verifyToken: makeVerifier('usr_client_1', 'client@example.com'),
