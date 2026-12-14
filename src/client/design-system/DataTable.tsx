@@ -137,7 +137,7 @@ export function DataTable<T>({
         <table className="w-full border-collapse text-sm">
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead>
-            <tr className="border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
+            <tr className="border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs font-medium text-[#526071] dark:text-[#94A3B8]">
               {columns.map((col) => {
                 const alignClass = col.align === 'end' ? 'text-end' : 'text-start';
                 const isSorted = sortKey === col.key;
@@ -159,7 +159,7 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => handleSort(col.key)}
-                        className="inline-flex items-center gap-1.5 hover:text-[#0F172A] dark:hover:text-[#F4EFE6] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] rounded-sm"
+                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center gap-1.5 py-2 -my-2 px-1.5 -mx-1.5 hover:text-[#0F172A] dark:hover:text-[#F4EFE6] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] rounded-sm"
                       >
                         <span>{col.header}</span>
                         {isSorted ? (
@@ -203,7 +203,7 @@ export function DataTable<T>({
       </div>
 
       {pageSize && pageSize > 0 && sortedRows.length > pageSize && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs text-[#64748B] dark:text-[#94A3B8]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs text-[#526071] dark:text-[#94A3B8]">
           <span className="tabular-nums">
             {isEn
               ? `Showing ${startIndex}–${endIndex} of ${sortedRows.length}`
@@ -214,7 +214,7 @@ export function DataTable<T>({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="inline-flex items-center gap-1 rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-[#EFEAE0] dark:hover:bg-[#162032] cursor-pointer"
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-[#EFEAE0] dark:hover:bg-[#162032] cursor-pointer"
             >
               {isEn ? (
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -232,7 +232,7 @@ export function DataTable<T>({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="inline-flex items-center gap-1 rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-[#EFEAE0] dark:hover:bg-[#162032] cursor-pointer"
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-[#EFEAE0] dark:hover:bg-[#162032] cursor-pointer"
             >
               <span>{isEn ? 'Next' : 'بعدی'}</span>
               {isEn ? (

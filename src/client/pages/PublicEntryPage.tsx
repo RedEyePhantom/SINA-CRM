@@ -282,7 +282,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                       </div>
                     )}
                   </div>
-                  <figcaption className="px-4 py-2.5 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#101723] flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  <figcaption className="px-4 py-2.5 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#101723] flex items-center justify-between text-[11px] text-[#526071] dark:text-[#94A3B8]">
                     <span className="font-editorial uppercase tracking-[0.14em] text-[#8C6623] dark:text-[#D1AA63]">
                       Sina Legal Practice Suite
                     </span>

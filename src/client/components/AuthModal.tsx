@@ -110,7 +110,11 @@ export function AuthModal({
 
     const parsedEmail = safeEmailSchema.safeParse(email);
     if (!parsedEmail.success) {
-      setErrorMsg(parsedEmail.error.issues[0]?.message ?? (isEn ? 'Invalid email.' : 'ایمیل معتبر نیست.'));
+      setErrorMsg(
+        isEn
+          ? 'Please enter a valid email address.'
+          : parsedEmail.error.issues[0]?.message ?? 'ایمیل معتبر نیست.',
+      );
       return;
     }
 
@@ -147,7 +151,9 @@ export function AuthModal({
         const parsedName = nonEmptyPersianTextSchema(2, 120).safeParse(displayName);
         if (!parsedName.success) {
           setErrorMsg(
-            parsedName.error.issues[0]?.message ?? (isEn ? 'Full name is invalid.' : 'نام کامل معتبر نیست.'),
+            isEn
+              ? 'Full name must be between 2 and 120 characters.'
+              : parsedName.error.issues[0]?.message ?? 'نام کامل معتبر نیست.',
           );
           setLoading(false);
           return;
@@ -219,10 +225,10 @@ export function AuthModal({
                 setTab(id);
                 setErrorMsg(null);
               }}
-              className={`py-2 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[40px] py-2 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
                 tab === id
                   ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
-                  : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                  : 'text-[#526071] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               {label}
@@ -276,7 +282,7 @@ export function AuthModal({
             </Button>
           </div>
         ) : (
-          <form onSubmit={(e) => void handleEmailSubmit(e)} className="flex flex-col gap-4">
+          <form onSubmit={(e) => void handleEmailSubmit(e)} noValidate className="flex flex-col gap-4">
             {tab === 'email_register' && (
               <Input
                 label={isEn ? 'Full Name' : 'نام و نام خانوادگی'}
@@ -290,7 +296,7 @@ export function AuthModal({
               label={isEn ? 'Email Address' : 'نشانی ایمیل'}
               type="email"
               dir="ltr"
-              className="text-end"
+              className={isEn ? 'text-start' : 'text-end'}
               placeholder="name@firm.ir"
               required
               value={email}
@@ -301,7 +307,7 @@ export function AuthModal({
                 label={isEn ? 'Password' : 'رمز عبور'}
                 type="password"
                 dir="ltr"
-                className="text-end"
+                className={isEn ? 'text-start' : 'text-end'}
                 placeholder={isEn ? 'Minimum 6 characters' : 'حداقل ۶ کاراکتر'}
                 required
                 value={password}

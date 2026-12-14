@@ -2,6 +2,7 @@ import { useOptionalTheme } from '../theme/ThemeProvider.tsx';
 
 interface BrandMarkProps {
   compact?: boolean;
+  compactOnMobile?: boolean;
   className?: string;
 }
 
@@ -49,17 +50,33 @@ export function BrandLogoSvg({ className = 'h-8 w-8' }: { className?: string }) 
   );
 }
 
-export function BrandMark({ compact = false, className = '' }: BrandMarkProps) {
+export function BrandMark({
+  compact = false,
+  compactOnMobile = false,
+  className = '',
+}: BrandMarkProps) {
   const { locale } = useOptionalTheme();
   return (
-    <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 ${className}`}>
+    <span
+      className={`inline-flex items-center gap-2 sm:gap-2.5 whitespace-nowrap ${
+        compactOnMobile ? 'min-w-0 max-w-full' : 'shrink-0'
+      } ${className}`}
+    >
       <BrandLogoSvg className="h-8 w-8 shrink-0" />
       {!compact && (
-        <span className="flex flex-col leading-none">
-          <span className="text-[14px] sm:text-[15px] font-bold tracking-tight text-[#0F172A] dark:text-[#F4EFE6]">
+        <span className={`flex flex-col leading-none ${compactOnMobile ? 'min-w-0' : ''}`}>
+          <span
+            className={`text-[13px] sm:text-[15px] font-bold tracking-tight text-[#0F172A] dark:text-[#F4EFE6] ${
+              compactOnMobile ? 'truncate' : ''
+            }`}
+          >
             {locale === 'en' ? 'Sina Legal Automation' : 'اتوماسیون حقوقی سینا'}
           </span>
-          <span className="mt-0.5 text-[9px] font-editorial tracking-[0.18em] uppercase text-[#8C6623] dark:text-[#D1AA63]">
+          <span
+            className={`mt-0.5 text-[9px] font-editorial tracking-[0.18em] uppercase text-[#8C6623] dark:text-[#D1AA63] ${
+              compactOnMobile ? 'hidden sm:block' : ''
+            }`}
+          >
             Sina Legal Chambers
           </span>
         </span>

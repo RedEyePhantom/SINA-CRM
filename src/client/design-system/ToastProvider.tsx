@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { useOptionalTheme } from '../theme/ThemeProvider.tsx';
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'error';
 
@@ -23,6 +24,8 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const { locale } = useOptionalTheme();
+  const isEn = locale === 'en';
   const [items, setItems] = useState<ToastItem[]>([]);
 
   const dismiss = useCallback((id: string) => {
@@ -95,8 +98,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(item.id)}
-              aria-label="بستن اعلان"
-              className="text-[#64748B] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F4EFE6] cursor-pointer"
+              aria-label={isEn ? 'Dismiss notification' : 'بستن اعلان'}
+              className="min-h-[36px] min-w-[36px] -m-1.5 inline-flex items-center justify-center rounded-md text-[#64748B] hover:text-[#0F172A] hover:bg-[#EFEAE0] dark:text-[#94A3B8] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] cursor-pointer transition-colors shrink-0"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

@@ -196,18 +196,20 @@ interface ModuleShowcaseRow {
   id: string;
   orderNumber: number;
   title: string;
+  titleEn: string;
   status: 'active' | 'sandbox';
   statusLabel: string;
+  statusLabelEn: string;
   sampleFee: number;
   currency: CurrencyUnit;
 }
 
 const ACTIVE_MODULE_ROWS: ModuleShowcaseRow[] = [
-  { id: 'm1', orderNumber: 1, title: 'پرونده‌ها، دادرسی‌ها و مراجع قضایی', status: 'active', statusLabel: 'فعال و مستقر', sampleFee: 0, currency: 'IRT' },
-  { id: 'm2', orderNumber: 2, title: 'مدیریت موکلین، تعارض منافع و پذیرش', status: 'active', statusLabel: 'فعال و مستقر', sampleFee: 15000000, currency: 'IRT' },
-  { id: 'm3', orderNumber: 3, title: 'تقویم جلالی، وظایف و تایید مهلت‌ها', status: 'active', statusLabel: 'فعال و مستقر', sampleFee: 0, currency: 'IRT' },
-  { id: 'm4', orderNumber: 4, title: 'مخزن خصوصی اسناد، OCR و امور مالی', status: 'sandbox', statusLabel: 'پرداخت Sandbox فعال', sampleFee: 25000000, currency: 'IRR' },
-  { id: 'm5', orderNumber: 5, title: 'دستیار هوش مصنوعی، RAG و گزارش‌های ممیزی', status: 'active', statusLabel: 'با تایید وکیل فعال', sampleFee: 0, currency: 'IRT' },
+  { id: 'm1', orderNumber: 1, title: 'پرونده‌ها، دادرسی‌ها و مراجع قضایی', titleEn: 'Matters, Court Proceedings & Judicial Bodies', status: 'active', statusLabel: 'فعال و مستقر', statusLabelEn: 'Active', sampleFee: 0, currency: 'IRT' },
+  { id: 'm2', orderNumber: 2, title: 'مدیریت موکلین، تعارض منافع و پذیرش', titleEn: 'Client CRM, Conflict Screening & Intake', status: 'active', statusLabel: 'فعال و مستقر', statusLabelEn: 'Active', sampleFee: 15000000, currency: 'IRT' },
+  { id: 'm3', orderNumber: 3, title: 'تقویم جلالی، وظایف و تایید مهلت‌ها', titleEn: 'Jalali Calendar, Tasks & Verified Deadlines', status: 'active', statusLabel: 'فعال و مستقر', statusLabelEn: 'Active', sampleFee: 0, currency: 'IRT' },
+  { id: 'm4', orderNumber: 4, title: 'مخزن خصوصی اسناد، OCR و امور مالی', titleEn: 'Private Document Vault, OCR & Ledger', status: 'sandbox', statusLabel: 'پرداخت Sandbox فعال', statusLabelEn: 'Sandbox Payment Active', sampleFee: 25000000, currency: 'IRR' },
+  { id: 'm5', orderNumber: 5, title: 'دستیار هوش مصنوعی، RAG و گزارش‌های ممیزی', titleEn: 'AI Legal Assistant, RAG & Audit Reports', status: 'active', statusLabel: 'با تایید وکیل فعال', statusLabelEn: 'Lawyer-Approved Active', sampleFee: 0, currency: 'IRT' },
 ];
 
 interface HealthApiResponse {
@@ -370,32 +372,42 @@ export function WorkspaceShellPage({
 
     const nameResult = nonEmptyPersianTextSchema(3, 80).safeParse(fullName);
     if (!nameResult.success) {
-      errors.fullName = nameResult.error.issues[0]?.message ?? 'نام معتبر نیست.';
+      errors.fullName = isEn
+        ? 'Enter at least 3 characters for full name.'
+        : (nameResult.error.issues[0]?.message ?? 'نام معتبر نیست.');
     }
     const nidResult = iranianNationalIdSchema.safeParse(nationalId);
     if (!nidResult.success) {
-      errors.nationalId = nidResult.error.issues[0]?.message ?? 'شناسه ملی معتبر نیست.';
+      errors.nationalId = isEn
+        ? 'Enter a valid 10-digit Iranian National ID.'
+        : (nidResult.error.issues[0]?.message ?? 'شناسه ملی معتبر نیست.');
     }
     const mobileResult = iranianMobileSchema.safeParse(mobile);
     if (!mobileResult.success) {
-      errors.mobile = mobileResult.error.issues[0]?.message ?? 'شماره موبایل معتبر نیست.';
+      errors.mobile = isEn
+        ? 'Mobile number must be 11 digits starting with 09.'
+        : (mobileResult.error.issues[0]?.message ?? 'شماره موبایل معتبر نیست.');
     }
     const emailResult = safeEmailSchema.safeParse(email);
     if (!emailResult.success) {
-      errors.email = emailResult.error.issues[0]?.message ?? 'ایمیل معتبر نیست.';
+      errors.email = isEn
+        ? 'Enter a valid email address.'
+        : (emailResult.error.issues[0]?.message ?? 'ایمیل معتبر نیست.');
     }
 
     setFormErrors(errors);
     if (Object.keys(errors).length === 0) {
       notify({
         tone: 'success',
-        title: 'اعتبارسنجی فرم با موفقیت انجام شد',
+        title: isEn ? 'Form validation succeeded' : 'اعتبارسنجی فرم با موفقیت انجام شد',
       });
     } else {
       notify({
         tone: 'error',
-        title: 'خطای اعتبارسنجی فرم',
-        description: 'لطفاً فیلدهای مشخص‌شده را اصلاح کنید.',
+        title: isEn ? 'Form validation failed' : 'خطای اعتبارسنجی فرم',
+        description: isEn
+          ? 'Please correct the highlighted fields.'
+          : 'لطفاً فیلدهای مشخص‌شده را اصلاح کنید.',
       });
     }
   };
@@ -403,31 +415,36 @@ export function WorkspaceShellPage({
   const columns: ColumnDef<ModuleShowcaseRow>[] = [
     {
       key: 'order',
-      header: 'ردیف',
+      header: isEn ? '#' : 'ردیف',
       numeric: true,
       sortValue: (row) => row.orderNumber,
-      render: (row) => toPersianDigits(row.orderNumber),
+      render: (row) => (isEn ? row.orderNumber : toPersianDigits(row.orderNumber)),
     },
     {
       key: 'title',
-      header: 'عنوان ماژول و محدوده',
-      sortValue: (row) => row.title,
-      render: (row) => <span className="font-medium">{row.title}</span>,
+      header: isEn ? 'Module & Scope' : 'عنوان ماژول و محدوده',
+      sortValue: (row) => (isEn ? row.titleEn : row.title),
+      render: (row) => <span className="font-medium">{isEn ? row.titleEn : row.title}</span>,
     },
     {
       key: 'status',
-      header: 'وضعیت',
+      header: isEn ? 'Status' : 'وضعیت',
       render: (row) => {
         const toneMap: Record<ModuleShowcaseRow['status'], StatusTone> = {
           active: 'success',
           sandbox: 'info',
         };
-        return <StatusBadge tone={toneMap[row.status]} label={row.statusLabel} />;
+        return (
+          <StatusBadge
+            tone={toneMap[row.status]}
+            label={isEn ? row.statusLabelEn : row.statusLabel}
+          />
+        );
       },
     },
     {
       key: 'money',
-      header: 'نمونه قالب واحد پولی',
+      header: isEn ? 'Sample Currency Format' : 'نمونه قالب واحد پولی',
       align: 'end',
       numeric: true,
       sortValue: (row) => row.sampleFee,
@@ -456,11 +473,19 @@ export function WorkspaceShellPage({
           <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
             <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
               <div>
-                <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  اتصال زنده سرویس پایه (`/api/v1/health`)
+                <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] flex flex-wrap items-center gap-2">
+                  <span>{isEn ? 'Live Service Health Probe' : 'اتصال زنده سرویس پایه'}</span>
+                  <code
+                    dir="ltr"
+                    className="font-mono text-xs px-1.5 py-0.5 rounded-sm bg-[#EFEAE0] dark:bg-[#162032] text-[#735118] dark:text-[#D1AA63]"
+                  >
+                    /api/v1/health
+                  </code>
                 </h2>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                  بررسی پاسخ سرور Express و شناسه ردیابی درخواست‌ها
+                  {isEn
+                    ? 'Inspect live Express server readiness and request trace identifier'
+                    : 'بررسی پاسخ سرور Express و شناسه ردیابی درخواست‌ها'}
                 </p>
               </div>
               <Button
@@ -469,44 +494,68 @@ export function WorkspaceShellPage({
                 loading={healthLoading}
                 onClick={() => void checkHealthEndpoint()}
               >
-                استعلام مجدد سلامت سرور
+                {isEn ? 'Refresh Health Check' : 'استعلام مجدد سلامت سرور'}
               </Button>
             </div>
             {healthLoading ? (
-              <LoadingState label="در حال استعلام سلامت سرور..." />
+              <LoadingState label={isEn ? 'Checking server health...' : 'در حال استعلام سلامت سرور...'} />
             ) : healthError ? (
               <ErrorState description={healthError} onRetry={() => void checkHealthEndpoint()} />
             ) : healthInfo ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] text-sm">
                 <div className="py-1">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">وضعیت سرویس</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    {isEn ? 'Service Status' : 'وضعیت سرویس'}
+                  </p>
                   <div className="mt-1.5">
                     {healthInfo.checks?.ready === false || healthInfo.status === 'degraded' ? (
-                      <StatusBadge tone="warning" label="در دسترس با محدودیت زیرساخت" />
+                      <StatusBadge
+                        tone="warning"
+                        label={isEn ? 'Degraded Infrastructure' : 'در دسترس با محدودیت زیرساخت'}
+                      />
                     ) : (
-                      <StatusBadge tone="success" label="فعال و آماده" />
+                      <StatusBadge tone="success" label={isEn ? 'Active & Ready' : 'فعال و آماده'} />
                     )}
                   </div>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">منطقه زمانی سرور</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    {isEn ? 'Server Timezone' : 'منطقه زمانی سرور'}
+                  </p>
                   <p className="mt-1.5 font-mono text-xs tabular-nums">{healthInfo.timezone}</p>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">وضعیت درگاه و هوش مصنوعی</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    {isEn ? 'Payment Gateway & AI' : 'وضعیت درگاه و هوش مصنوعی'}
+                  </p>
                   <p className="mt-1.5 text-xs text-[#0F172A] dark:text-[#F4EFE6]">
-                    {healthInfo.capabilities?.aiConfigured ? 'هوش مصنوعی متصل' : 'سرویس هوش مصنوعی غیرفعال'} ·{' '}
+                    {healthInfo.capabilities?.aiConfigured
+                      ? isEn
+                        ? 'AI Connected'
+                        : 'هوش مصنوعی متصل'
+                      : isEn
+                        ? 'AI Service Disabled'
+                        : 'سرویس هوش مصنوعی غیرفعال'}{' '}
+                    ·{' '}
                     {healthInfo.capabilities?.payment?.livePspAvailable
-                      ? 'درگاه واقعی فعال'
+                      ? isEn
+                        ? 'Live PSP Active'
+                        : 'درگاه واقعی فعال'
                       : healthInfo.capabilities?.payment?.sandboxAvailable ||
                           (healthInfo.capabilities?.paymentGatewayMode === 'SANDBOX' &&
                             healthInfo.checks?.paymentSandboxReady !== false)
-                        ? 'درگاه آزمایشی Sandbox فعال (درگاه واقعی پیاده‌سازی نشده)'
-                        : 'درگاه پرداخت غیرفعال / نیازمند پیکربندی'}
+                        ? isEn
+                          ? 'Sandbox Gateway Active (Live PSP Not Implemented)'
+                          : 'درگاه آزمایشی Sandbox فعال (درگاه واقعی پیاده‌سازی نشده)'
+                        : isEn
+                          ? 'Payment Gateway Unavailable / Misconfigured'
+                          : 'درگاه پرداخت غیرفعال / نیازمند پیکربندی'}
                   </p>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">شناسه پیگیری</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    {isEn ? 'Trace ID' : 'شناسه پیگیری'}
+                  </p>
                   <p className="mt-1.5 font-mono text-xs tabular-nums truncate">
                     {healthInfo.traceId ?? '—'}
                   </p>
@@ -517,7 +566,9 @@ export function WorkspaceShellPage({
 
           <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-4">
-              دکمه‌ها، نشانگرهای وضعیت، پنجره گفتگو و اعلان‌ها
+              {isEn
+                ? 'Buttons, Status Badges, Dialog & Notifications'
+                : 'دکمه‌ها، نشانگرهای وضعیت، پنجره گفتگو و اعلان‌ها'}
             </h2>
             <div className="flex flex-wrap items-center gap-3 pb-6 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <Button
@@ -527,100 +578,108 @@ export function WorkspaceShellPage({
                 }}
                 loading={buttonLoading}
               >
-                اقدام اصلی
+                {isEn ? 'Primary Action' : 'اقدام اصلی'}
               </Button>
               <Button variant="secondary" onClick={() => setModalOpen(true)}>
-                باز کردن پنجره گفتگو
+                {isEn ? 'Open Dialog' : 'باز کردن پنجره گفتگو'}
               </Button>
               <Button
                 variant="outline"
                 onClick={() =>
                   notify({
                     tone: 'info',
-                    title: 'اعلان نمونه سامانه',
-                    description: 'اعلان راست‌به‌چپ با موفقیت نمایش داده شد.',
+                    title: isEn ? 'Sample System Notification' : 'اعلان نمونه سامانه',
+                    description: isEn
+                      ? 'Accessible toast notification displayed cleanly.'
+                      : 'اعلان راست‌به‌چپ با موفقیت نمایش داده شد.',
                   })
                 }
               >
-                نمایش اعلان
+                {isEn ? 'Show Toast' : 'نمایش اعلان'}
               </Button>
-              <Button variant="ghost">دکمه ساده</Button>
-              <Button variant="danger">اقدام حساس</Button>
+              <Button variant="ghost">{isEn ? 'Ghost Action' : 'دکمه ساده'}</Button>
+              <Button variant="danger">{isEn ? 'Sensitive Action' : 'اقدام حساس'}</Button>
             </div>
             <div className="flex flex-wrap items-center gap-3 pt-5">
-              <StatusBadge tone="neutral" label="پیش‌نویس" />
-              <StatusBadge tone="info" label="در حال بررسی" />
-              <StatusBadge tone="success" label="تاییدشده" />
-              <StatusBadge tone="warning" label="در انتظار موکل" />
-              <StatusBadge tone="danger" label="مهلت فوری" />
+              <StatusBadge tone="neutral" label={isEn ? 'Draft' : 'پیش‌نویس'} />
+              <StatusBadge tone="info" label={isEn ? 'In Review' : 'در حال بررسی'} />
+              <StatusBadge tone="success" label={isEn ? 'Approved' : 'تاییدشده'} />
+              <StatusBadge tone="warning" label={isEn ? 'Awaiting Client' : 'در انتظار موکل'} />
+              <StatusBadge tone="danger" label={isEn ? 'Urgent Deadline' : 'مهلت فوری'} />
             </div>
           </section>
 
           <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-4">
-              فرم نمونه با اعتبارسنجی Zod و کنترل شناسه ملی
+              {isEn
+                ? 'Zod Validation & Iranian National ID Verification Form'
+                : 'فرم نمونه با اعتبارسنجی Zod و کنترل شناسه ملی'}
             </h2>
             <form onSubmit={handleValidateForm} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Input
-                label="نام و نام خانوادگی"
-                placeholder="مثلاً: سارا محمدی"
+                label={isEn ? 'Full Name' : 'نام و نام خانوادگی'}
+                placeholder={isEn ? 'e.g. Sara Mohammadi' : 'مثلاً: سارا محمدی'}
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 error={formErrors.fullName}
               />
               <Input
-                label="شناسه ملی (۱۰ رقمی)"
-                placeholder="مثلاً: ۰۰۷۹۴۲۱۷۹۲"
+                label={isEn ? 'National ID (10 digits)' : 'شناسه ملی (۱۰ رقمی)'}
+                placeholder={isEn ? 'e.g. 0079421792' : 'مثلاً: ۰۰۷۹۴۲۱۷۹۲'}
                 dir="ltr"
-                className="text-end font-mono tabular-nums"
+                className={`${isEn ? 'text-start' : 'text-end'} font-mono tabular-nums`}
                 required
                 value={nationalId}
                 onChange={(e) => setNationalId(e.target.value)}
                 error={formErrors.nationalId}
               />
               <Input
-                label="شماره موبایل"
+                label={isEn ? 'Mobile Number' : 'شماره موبایل'}
                 placeholder="09123456789"
                 dir="ltr"
-                className="text-end font-mono tabular-nums"
+                className={`${isEn ? 'text-start' : 'text-end'} font-mono tabular-nums`}
                 required
                 value={mobile}
                 onChange={(e) => setMobile(e.target.value)}
                 error={formErrors.mobile}
               />
               <Input
-                label="نشانی ایمیل"
+                label={isEn ? 'Email Address' : 'نشانی ایمیل'}
                 type="email"
                 placeholder="name@example.com"
                 dir="ltr"
-                className="text-end"
+                className={isEn ? 'text-start' : 'text-end'}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 error={formErrors.email}
               />
-              <Select
-                label="نقش کاربری نمونه"
-                value={roleType}
-                onChange={(e) => setRoleType(e.target.value)}
-                options={[
-                  { value: 'LAWYER', label: 'وکیل پایه یک' },
-                  { value: 'LEGAL_ASSISTANT', label: 'دستیار حقوقی' },
-                  { value: 'FIRM_ADMIN', label: 'مدیر موسسه' },
-                  { value: 'CLIENT', label: 'موکل' },
-                ]}
-              />
+              <div className="md:col-span-2">
+                <Select
+                  label={isEn ? 'Sample Role' : 'نقش کاربری نمونه'}
+                  value={roleType}
+                  onChange={(e) => setRoleType(e.target.value)}
+                  options={[
+                    { value: 'LAWYER', label: isEn ? 'Attorney at Law' : 'وکیل پایه یک' },
+                    { value: 'LEGAL_ASSISTANT', label: isEn ? 'Legal Assistant' : 'دستیار حقوقی' },
+                    { value: 'FIRM_ADMIN', label: isEn ? 'Firm Administrator' : 'مدیر موسسه' },
+                    { value: 'CLIENT', label: isEn ? 'Client' : 'موکل' },
+                  ]}
+                />
+              </div>
               <div className="md:col-span-2">
                 <Textarea
-                  label="توضیحات تکمیلی"
-                  placeholder="خلاصه موضوع یا یادداشت آزمون..."
+                  label={isEn ? 'Additional Notes' : 'توضیحات تکمیلی'}
+                  placeholder={isEn ? 'Case summary or test notes...' : 'خلاصه موضوع یا یادداشت آزمون...'}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </div>
               <div className="md:col-span-2 flex justify-end pt-2">
-                <Button type="submit">آزمون اعتبارسنجی فرم</Button>
+                <Button type="submit">
+                  {isEn ? 'Validate Form' : 'آزمون اعتبارسنجی فرم'}
+                </Button>
               </div>
             </form>
           </section>
@@ -628,25 +687,26 @@ export function WorkspaceShellPage({
           <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                جدول داده‌ها و وضعیت‌های نمایش
+                {isEn ? 'Data Table & Display States' : 'جدول داده‌ها و وضعیت‌های نمایش'}
               </h2>
               <div className="flex items-center gap-1 p-1 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
                 {(
                   [
-                    ['ready', 'داده'],
-                    ['loading', 'بارگذاری'],
-                    ['empty', 'خالی'],
-                    ['error', 'خطا'],
+                    ['ready', isEn ? 'Data' : 'داده'],
+                    ['loading', isEn ? 'Loading' : 'بارگذاری'],
+                    ['empty', isEn ? 'Empty' : 'خالی'],
+                    ['error', isEn ? 'Error' : 'خطا'],
                   ] as const
                 ).map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={tableState === key}
                     onClick={() => setTableState(key)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
                       tableState === key
                         ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
-                        : 'text-[#64748B] dark:text-[#94A3B8]'
+                        : 'text-[#526071] dark:text-[#94A3B8]'
                     }`}
                   >
                     {label}
@@ -656,8 +716,8 @@ export function WorkspaceShellPage({
             </div>
             {tableState === 'error' ? (
               <ErrorState
-                title="خطای آزمایشی دریافت جدول"
-                description="حالت خطای استاندارد با دکمه تلاش مجدد"
+                title={isEn ? 'Sample Table Load Error' : 'خطای آزمایشی دریافت جدول'}
+                description={isEn ? 'Standard error state with retry action.' : 'حالت خطای استاندارد با دکمه تلاش مجدد'}
                 onRetry={() => setTableState('ready')}
               />
             ) : (
@@ -674,7 +734,7 @@ export function WorkspaceShellPage({
     }
 
     if (!authReady) {
-      return <LoadingState label="در حال بررسی وضعیت احراز هویت..." />;
+      return <LoadingState label={isEn ? 'Checking authentication status...' : 'در حال بررسی وضعیت احراز هویت...'} />;
     }
 
     if (!user) {
@@ -703,8 +763,12 @@ export function WorkspaceShellPage({
         <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
           <EmptyState
             icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
-            title="نشانی ایمیل شما هنوز تایید نشده است"
-            description="برای رعایت امنیت و جلوگیری از جعل هویت، پیش از ایجاد موسسه یا پذیرش دعوت‌نامه باید ایمیل خود را تایید کنید."
+            title={isEn ? 'Email address not verified yet' : 'نشانی ایمیل شما هنوز تایید نشده است'}
+            description={
+              isEn
+                ? 'To protect tenant security and prevent impersonation, verify your email address before creating a firm or accepting an invitation.'
+                : 'برای رعایت امنیت و جلوگیری از جعل هویت، پیش از ایجاد موسسه یا پذیرش دعوت‌نامه باید ایمیل خود را تایید کنید.'
+            }
             action={
               <div className="flex flex-wrap gap-3 justify-center">
                 <Button
@@ -712,15 +776,15 @@ export function WorkspaceShellPage({
                     void sendEmailVerification(user).then(() => {
                       notify({
                         tone: 'success',
-                        title: 'ایمیل تایید مجدداً ارسال شد',
+                        title: isEn ? 'Verification email resent' : 'ایمیل تایید مجدداً ارسال شد',
                       });
                     });
                   }}
                 >
-                  ارسال مجدد ایمیل تایید
+                  {isEn ? 'Resend Verification Email' : 'ارسال مجدد ایمیل تایید'}
                 </Button>
                 <Button variant="outline" onClick={() => void signOutUser()}>
-                  خروج از حساب
+                  {isEn ? 'Sign Out' : 'خروج از حساب'}
                 </Button>
               </div>
             }
@@ -745,11 +809,15 @@ export function WorkspaceShellPage({
         <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
           <EmptyState
             icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
-            title="دسترسی محدود به پورتال موکل"
-            description="نقش شما در موسسه انتخابی «موکل» است و دسترسی به میز کار وکلا و یادداشت‌های داخلی مسدود شده است."
+            title={isEn ? 'Access restricted to Client Portal' : 'دسترسی محدود به پورتال موکل'}
+            description={
+              isEn
+                ? 'Your role in the selected firm is Client, so Staff Workspace and internal attorney notes are restricted.'
+                : 'نقش شما در موسسه انتخابی «موکل» است و دسترسی به میز کار وکلا و یادداشت‌های داخلی مسدود شده است.'
+            }
             action={
               <Button onClick={() => onNavigate('portal', 'portal-overview')}>
-                انتقال به پورتال موکل
+                {isEn ? 'Go to Client Portal' : 'انتقال به پورتال موکل'}
               </Button>
             }
           />
@@ -878,26 +946,26 @@ export function WorkspaceShellPage({
         <div className="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div>
             <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              {currentItem.label}
+              {isEn ? currentItem.labelEn : currentItem.label}
             </h2>
             <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
-              موسسه فعال: {activeFirm.name}
+              {isEn ? `Active firm: ${activeFirm.name}` : `موسسه فعال: ${activeFirm.name}`}
             </p>
           </div>
-          <StatusBadge tone="neutral" label="مسیر نامعتبر" />
+          <StatusBadge tone="neutral" label={isEn ? 'Unavailable' : 'مسیر نامعتبر'} />
         </div>
 
         <EmptyState
-          title={`بخش «${currentItem.label}» در دسترس نیست`}
+          title={isEn ? `${currentItem.labelEn} is unavailable` : `بخش «${currentItem.label}» در دسترس نیست`}
           description={currentItem.description}
           action={
             mode === 'workspace' ? (
               <Button variant="outline" onClick={() => setActiveSection('overview')}>
-                بازگشت به نمای کلی میز کار
+                {isEn ? 'Return to Overview' : 'بازگشت به نمای کلی میز کار'}
               </Button>
             ) : (
               <Button variant="outline" onClick={() => setActiveSection('portal-overview')}>
-                بازگشت به نمای کلی پورتال موکل
+                {isEn ? 'Return to Client Portal' : 'بازگشت به نمای کلی پورتال موکل'}
               </Button>
             )
           }
@@ -939,7 +1007,7 @@ export function WorkspaceShellPage({
             id="firm-switcher"
             value={activeFirmId ?? ''}
             onChange={(e) => setActiveFirmId(e.target.value)}
-            className="w-full rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#F7F4EC] dark:bg-[#101723] px-2.5 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] focus:outline-none focus:border-[#8C6623] dark:focus:border-[#D1AA63]"
+            className="w-full min-h-[38px] rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#F7F4EC] dark:bg-[#101723] px-2.5 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#8C6623]/25 dark:focus:ring-[#D1AA63]/25 focus:border-[#8C6623] dark:focus:border-[#D1AA63]"
           >
             {userFirmLinks.map((link) => (
               <option key={link.firmId} value={link.firmId}>
@@ -955,14 +1023,15 @@ export function WorkspaceShellPage({
           {!isClientOnlyInFirm && (
             <button
               type="button"
+              aria-pressed={mode === 'workspace'}
               onClick={() => {
                 onNavigate('workspace', 'overview');
                 setDrawerOpen(false);
               }}
-              className={`py-1.5 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[36px] py-1.5 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
                 mode === 'workspace'
                   ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
-                  : 'text-[#64748B] dark:text-[#94A3B8] border border-transparent'
+                  : 'text-[#526071] dark:text-[#94A3B8] border border-transparent'
               }`}
             >
               {isEn ? 'Workspace' : 'محیط وکیل'}
@@ -970,14 +1039,15 @@ export function WorkspaceShellPage({
           )}
           <button
             type="button"
+            aria-pressed={mode === 'portal'}
             onClick={() => {
               onNavigate('portal', 'portal-overview');
               setDrawerOpen(false);
             }}
-            className={`py-1.5 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[36px] py-1.5 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'portal'
                 ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
-                : 'text-[#64748B] dark:text-[#94A3B8] border border-transparent'
+                : 'text-[#526071] dark:text-[#94A3B8] border border-transparent'
             }`}
           >
             {isEn ? 'Client Portal' : 'پورتال موکل'}
@@ -1114,7 +1184,7 @@ export function WorkspaceShellPage({
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-[#64748B] dark:text-[#94A3B8] hidden sm:inline whitespace-nowrap">
+              <span className="text-[#526071] dark:text-[#94A3B8] hidden sm:inline whitespace-nowrap">
                 {activeFirm
                   ? activeFirm.name
                   : mode === 'workspace'
@@ -1125,7 +1195,7 @@ export function WorkspaceShellPage({
                       ? 'Client Portal'
                       : 'پورتال موکل'}
               </span>
-              <span className="text-[#94A3B8] hidden sm:inline" aria-hidden="true">
+              <span className="text-[#526071] dark:text-[#94A3B8] hidden sm:inline" aria-hidden="true">
                 /
               </span>
               <h1 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] truncate">
@@ -1135,7 +1205,7 @@ export function WorkspaceShellPage({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden md:inline text-xs text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap">
+            <span className="hidden md:inline text-xs text-[#526071] dark:text-[#94A3B8] whitespace-nowrap">
               {isEn
                 ? new Intl.DateTimeFormat('en-US', {
                     timeZone: 'Asia/Tehran',
@@ -1216,26 +1286,35 @@ export function WorkspaceShellPage({
       <Dialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="پنجره گفتگوی استاندارد"
-        description="پشتیبانی از کلید Escape، کلیک بیرون از کادر و تمرکز دسترس‌پذیر"
+        title={isEn ? 'Standard Confirmation Dialog' : 'پنجره گفتگوی استاندارد'}
+        description={
+          isEn
+            ? 'Supports Escape key, backdrop click-outside, and accessible focus restoration'
+            : 'پشتیبانی از کلید Escape، کلیک بیرون از کادر و تمرکز دسترس‌پذیر'
+        }
         footer={
           <>
             <Button variant="ghost" onClick={() => setModalOpen(false)}>
-              انصراف
+              {isEn ? 'Cancel' : 'انصراف'}
             </Button>
             <Button
               onClick={() => {
                 setModalOpen(false);
-                notify({ tone: 'success', title: 'تاییدیه پنجره گفتگو ثبت شد' });
+                notify({
+                  tone: 'success',
+                  title: isEn ? 'Dialog confirmation recorded' : 'تاییدیه پنجره گفتگو ثبت شد',
+                });
               }}
             >
-              تایید نمونه
+              {isEn ? 'Confirm Sample' : 'تایید نمونه'}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
-          این پنجره گفتگو به‌عنوان الگوی استاندارد تایید اقدامات حساس و فرم‌های کوتاه استفاده می‌شود.
+          {isEn
+            ? 'This dialog serves as the standard accessible confirmation pattern for sensitive actions and concise forms.'
+            : 'این پنجره گفتگو به‌عنوان الگوی استاندارد تایید اقدامات حساس و فرم‌های کوتاه استفاده می‌شود.'}
         </p>
       </Dialog>
     </div>
