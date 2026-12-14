@@ -387,6 +387,11 @@ describe('firestoreRestClient & FirestoreTenantRepository', () => {
 
   it('A1 & A3: rejects missing/malformed/mismatched firm ownership and corrupt/overflowing Firestore numeric fields without silent 0 coercion', async () => {
     // A3: malformed integer strings, non-safe integers, non-finite doubles, and corrupt values throw INVALID_FIRESTORE_DATA
+    expect(decodeFirestoreValue({ integerValue: '0' })).toBe(0);
+    expect(Object.is(decodeFirestoreValue({ integerValue: '-0' }), 0)).toBe(true);
+    expect(decodeFirestoreValue({ doubleValue: 0 })).toBe(0);
+    expect(decodeFirestoreValue({ integerValue: '-42' })).toBe(-42);
+
     expect(() => decodeFirestoreValue({ integerValue: 'abc' })).toThrow(FirestoreRestRepositoryError);
     expect(() => decodeFirestoreValue({ integerValue: '' })).toThrow(FirestoreRestRepositoryError);
     expect(() => decodeFirestoreValue({ integerValue: '12.5' })).toThrow(FirestoreRestRepositoryError);
@@ -493,6 +498,9 @@ describe('firestoreRestClient & FirestoreTenantRepository', () => {
 
     await expect(
       repo.readScopedDoc<SampleDoc>('tok', firmCtx, ['sampleDocs', 'corrupt_num'], SampleDocSchema),
+    ).rejects.toMatchObject({ code: 'INVALID_FIRESTORE_DATA' });
+    await expect(
+      repo.deleteScopedDoc('tok', firmCtx, ['sampleDocs', 'corrupt_num']),
     ).rejects.toMatchObject({ code: 'INVALID_FIRESTORE_DATA' });
 
     for (const id of ['missing_owner', 'empty_owner', 'malformed_owner', 'mismatched_owner']) {

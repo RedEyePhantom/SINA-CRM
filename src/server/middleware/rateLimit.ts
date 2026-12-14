@@ -70,6 +70,11 @@ export function createApiRateLimiter(options: ApiRateLimitOptions = {}) {
           buckets.delete(bucketKey);
         }
       }
+      while (buckets.size > 5_000) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey === undefined) break;
+        buckets.delete(oldestKey);
+      }
     }
 
     next();

@@ -191,6 +191,9 @@ interface HealthApiResponse {
     smsConfigured: boolean;
     paymentGatewayMode: string;
   };
+  checks?: {
+    ready?: boolean;
+  };
   timestamp: string;
   traceId: string | null;
 }
@@ -413,7 +416,11 @@ export function WorkspaceShellPage({
                 <div className="py-1">
                   <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">وضعیت سرویس</p>
                   <div className="mt-1.5">
-                    <StatusBadge tone="success" label="فعال و آماده" />
+                    {healthInfo.checks?.ready === false || healthInfo.status === 'degraded' ? (
+                      <StatusBadge tone="warning" label="در دسترس با محدودیت زیرساخت" />
+                    ) : (
+                      <StatusBadge tone="success" label="فعال و آماده" />
+                    )}
                   </div>
                 </div>
                 <div className="py-1">

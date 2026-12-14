@@ -874,9 +874,12 @@ export async function recordManualPayment(
       if (
         !Number.isSafeInteger(liveInvoice.totalAmount) ||
         !Number.isSafeInteger(liveInvoice.paidAmount) ||
+        !Number.isSafeInteger(liveInvoice.refundedAmount) ||
         liveInvoice.totalAmount < 1 ||
         liveInvoice.paidAmount < 0 ||
-        liveInvoice.paidAmount > liveInvoice.totalAmount
+        liveInvoice.paidAmount > liveInvoice.totalAmount ||
+        liveInvoice.refundedAmount < 0 ||
+        liveInvoice.refundedAmount > liveInvoice.paidAmount
       ) {
         throw new ClientRepositoryError(
           'VALIDATION_FAILED',
@@ -1620,9 +1623,12 @@ export async function executeSandboxGatewayPayment(
       if (
         !Number.isSafeInteger(liveInvoice.totalAmount) ||
         !Number.isSafeInteger(liveInvoice.paidAmount) ||
+        !Number.isSafeInteger(liveInvoice.refundedAmount) ||
         liveInvoice.totalAmount < 1 ||
         liveInvoice.paidAmount < 0 ||
-        liveInvoice.paidAmount > liveInvoice.totalAmount
+        liveInvoice.paidAmount > liveInvoice.totalAmount ||
+        liveInvoice.refundedAmount < 0 ||
+        liveInvoice.refundedAmount > liveInvoice.paidAmount
       ) {
         throw new ClientRepositoryError(
           'VALIDATION_FAILED',

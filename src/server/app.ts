@@ -55,7 +55,8 @@ export interface ApiAppOptions {
 export function createApiApp(options: ApiAppOptions = {}): Express {
   const app = express();
   const revocationStore = options.revocationStore ?? defaultSessionRevocationStore;
-  const authorizationStore = options.authorizationStore ?? createFirestoreRestAuthorizationStore();
+  const authorizationStore =
+    options.authorizationStore ?? createFirestoreRestAuthorizationStore({ maxReadRetries: 2 });
   const paymentGateway =
     options.paymentGateway ??
     (options.paymentSessionStore

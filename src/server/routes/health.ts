@@ -18,6 +18,18 @@ export interface HealthRouterOptions {
   checkFirestoreDependency?: FirestoreHealthChecker;
   firestoreProbeTimeoutMs?: number;
   fetchImpl?: typeof fetch;
+  distIndexPath?: string;
+}
+
+const VALID_NODE_ENVS = new Set(['development', 'production', 'test']);
+
+function isValidHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 export function createDefaultFirestoreHealthChecker(
@@ -64,19 +76,82 @@ export function createDefaultFirestoreHealthChecker(
   };
 }
 
-async function evaluateHealthChecks(checkFirestore: FirestoreHealthChecker) {
-  const isProduction = process.env.NODE_ENV === 'production';
-  const distIndexPath = path.resolve(process.cwd(), 'dist', 'index.html');
+function hasInvalidEnvConfiguration(isProduction: boolean, livePspConfigured: boolean): boolean {
+  const rawNodeEnv = process.env.NODE_ENV;
+  if (rawNodeEnv !== undefined && rawNodeEnv.trim() !== '' && !VALID_NODE_ENVS.has(rawNodeEnv.trim())) {
+    return true;
+  }
+
+  if (!firebaseConfig.projectId?.trim() || !firebaseConfig.firestoreDatabaseId?.trim()) {
+    return true;
+  }
+
+  const rawRateLimit = process.env.RATE_LIMIT_MAX_PER_MINUTE;
+  if (rawRateLimit !== undefined && rawRateLimit.trim() !== '') {
+    const trimmedRate = rawRateLimit.trim();
+    if (!/^[1-9]\d*$/.test(trimmedRate)) {
+      return true;
+    }
+  }
+
+  const rawAppUrl = process.env.APP_URL?.trim();
+  if (rawAppUrl && !isValidHttpUrl(rawAppUrl)) {
+    return true;
+  }
+
+  const rawEmailWebhook = process.env.EMAIL_PROVIDER_WEBHOOK_URL?.trim();
+  if (rawEmailWebhook && !isValidHttpUrl(rawEmailWebhook)) {
+    return true;
+  }
+
+  const rawSmsWebhook = process.env.SMS_PROVIDER_WEBHOOK_URL?.trim();
+  if (rawSmsWebhook && !isValidHttpUrl(rawSmsWebhook)) {
+    return true;
+  }
+
+  const rawSandboxSecret = process.env.PAYMENT_SANDBOX_SECRET;
+  if (rawSandboxSecret !== undefined && rawSandboxSecret.trim().length > 0) {
+    const trimmed = rawSandboxSecret.trim();
+    const isPlaceholder =
+      trimmed.startsWith('MY_') || trimmed === 'changeme' || trimmed === 'secret';
+    if (trimmed.length < 16 || /\s/.test(trimmed) || (isProduction && isPlaceholder)) {
+      return true;
+    }
+  } else if (
+    isProduction &&
+    !livePspConfigured &&
+    rawSandboxSecret !== undefined &&
+    rawSandboxSecret.length > 0
+  ) {
+    // Whitespace-only secret in production is invalid env config
+    return true;
+  }
+
+  return false;
+}
+
+async function evaluateHealthChecks(
+  checkFirestore: FirestoreHealthChecker,
+  options: { distIndexPath?: string } = {},
+) {
+  const rawNodeEnv = process.env.NODE_ENV?.trim();
+  const isProduction = rawNodeEnv === 'production';
+  const distIndexPath = options.distIndexPath ?? path.resolve(process.cwd(), 'dist', 'index.html');
   const distBuilt = fs.existsSync(distIndexPath);
   const aiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
   const emailConfigured = Boolean(
-    process.env.EMAIL_PROVIDER_API_KEY?.trim() && process.env.EMAIL_PROVIDER_WEBHOOK_URL?.trim(),
+    process.env.EMAIL_PROVIDER_API_KEY?.trim() &&
+      process.env.EMAIL_PROVIDER_WEBHOOK_URL?.trim() &&
+      isValidHttpUrl(process.env.EMAIL_PROVIDER_WEBHOOK_URL.trim()),
   );
   const smsConfigured = Boolean(
-    process.env.SMS_PROVIDER_API_KEY?.trim() && process.env.SMS_PROVIDER_WEBHOOK_URL?.trim(),
+    process.env.SMS_PROVIDER_API_KEY?.trim() &&
+      process.env.SMS_PROVIDER_WEBHOOK_URL?.trim() &&
+      isValidHttpUrl(process.env.SMS_PROVIDER_WEBHOOK_URL.trim()),
   );
   const paymentSandboxSecretConfigured = Boolean(process.env.PAYMENT_SANDBOX_SECRET?.trim());
   const livePspConfigured = Boolean(process.env.LIVE_PSP_MERCHANT_ID?.trim());
+  const envConfigInvalid = hasInvalidEnvConfiguration(isProduction, livePspConfigured);
 
   const firestoreCheck = await checkFirestore();
 
@@ -90,6 +165,16 @@ async function evaluateHealthChecks(checkFirestore: FirestoreHealthChecker) {
   if (isProduction && !paymentSandboxSecretConfigured && !livePspConfigured) {
     readinessIssues.push('PAYMENT_SANDBOX_SECRET_MISSING');
   }
+  if (envConfigInvalid) {
+    readinessIssues.push('INVALID_ENV_CONFIG');
+  }
+
+  const ready = readinessIssues.length === 0;
+  const phase = !ready
+    ? 'DEGRADED'
+    : isProduction
+      ? 'PRODUCTION_READY'
+      : 'DEVELOPMENT_READY';
 
   return {
     isProduction,
@@ -99,9 +184,11 @@ async function evaluateHealthChecks(checkFirestore: FirestoreHealthChecker) {
     smsConfigured,
     paymentSandboxSecretConfigured,
     livePspConfigured,
+    envConfigInvalid,
     firestoreCheck,
     readinessIssues,
-    ready: readinessIssues.length === 0,
+    ready,
+    phase,
   };
 }
 
@@ -117,13 +204,16 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
   router.get(
     '/health',
     asyncRouteHandler<TracedRequest>(async (req, res) => {
-      const checks = await evaluateHealthChecks(checkFirestore);
+      const checks = await evaluateHealthChecks(checkFirestore, {
+        distIndexPath: options.distIndexPath,
+      });
       res.status(200).json({
-        status: 'ok',
+        status: checks.ready ? 'ok' : 'degraded',
         service: 'sina-legal-automation',
-        phase: 'PRODUCTION_READY',
+        phase: checks.phase,
         environment: checks.isProduction ? 'production' : 'development',
         timezone: 'Asia/Tehran',
+        issues: checks.readinessIssues,
         capabilities: {
           aiConfigured: checks.aiConfigured,
           emailConfigured: checks.emailConfigured,
@@ -134,7 +224,11 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
           distBuilt: checks.distBuilt,
           firestoreReachable: checks.firestoreCheck.reachable,
           firestoreLatencyMs: checks.firestoreCheck.latencyMs,
-          paymentSandboxReady: checks.isProduction ? checks.paymentSandboxSecretConfigured : true,
+          paymentSandboxReady: checks.isProduction
+            ? (checks.paymentSandboxSecretConfigured || checks.livePspConfigured) &&
+              !checks.envConfigInvalid
+            : !checks.envConfigInvalid,
+          envConfigValid: !checks.envConfigInvalid,
           externalEmailWebhook: checks.emailConfigured,
           externalSmsWebhook: checks.smsConfigured,
           ready: checks.ready,
@@ -158,10 +252,13 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
   router.get(
     '/health/ready',
     asyncRouteHandler<TracedRequest>(async (req, res) => {
-      const checks = await evaluateHealthChecks(checkFirestore);
+      const checks = await evaluateHealthChecks(checkFirestore, {
+        distIndexPath: options.distIndexPath,
+      });
       const statusCode = checks.ready ? 200 : 503;
       res.status(statusCode).json({
         status: checks.ready ? 'ready' : 'not_ready',
+        phase: checks.phase,
         service: 'sina-legal-automation',
         environment: checks.isProduction ? 'production' : 'development',
         issues: checks.readinessIssues,
@@ -170,9 +267,11 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
           firestoreReachable: checks.firestoreCheck.reachable,
           firestoreLatencyMs: checks.firestoreCheck.latencyMs,
           paymentSandboxSecretConfigured: checks.paymentSandboxSecretConfigured,
+          envConfigValid: !checks.envConfigInvalid,
           aiConfigured: checks.aiConfigured,
           emailConfigured: checks.emailConfigured,
           smsConfigured: checks.smsConfigured,
+          ready: checks.ready,
         },
         timestamp: new Date().toISOString(),
         traceId: req.traceId ?? null,

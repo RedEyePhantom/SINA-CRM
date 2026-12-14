@@ -209,6 +209,7 @@ export interface FirestoreRestStoreOptions {
   databaseId?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  maxReadRetries?: number;
 }
 
 type DocumentMapOutcome<T> =
@@ -223,6 +224,7 @@ export function createFirestoreRestAuthorizationStore(
     databaseId: options.databaseId,
     fetchImpl: options.fetchImpl,
     timeoutMs: options.timeoutMs,
+    maxReadRetries: options.maxReadRetries ?? 0,
   });
 
   async function fetchDocument<T>(

@@ -72,6 +72,7 @@ export async function fetchApiWithTimeout(
       });
 
       if (allowGetRetry && attempt < maxRetries && isRetryableHttpStatus(response.status)) {
+        await response.body?.cancel?.().catch(() => {});
         await new Promise((resolve) =>
           setTimeout(resolve, computeClientJitterBackoffMs(attempt, baseDelayMs)),
         );

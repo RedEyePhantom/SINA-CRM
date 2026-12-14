@@ -394,5 +394,58 @@ describe('Client FirmRepository Integrity, Tenant Isolation & MVCC Transactions'
     expect(txRaw?.firmId).toBe('firm_a');
     expect(txRaw?.firmOwnerUid).toBe('owner_a');
   });
+
+  it('A1 nested resources: enforces strict firmId and firmOwnerUid across deeply nested subcollections', async () => {
+    const adapter = new SimulatedFirestoreAdapter();
+    const repo = createFirmRepository(adapter, { throwRawDomainErrors: true });
+
+    await repo.createFirmDoc(FIRM_A, ['matters', 'm_1', 'events', 'ev_1'], {
+      eventId: 'ev_1',
+      matterId: 'm_1',
+      title: 'جلسه رسیدگی بدوی',
+    });
+    const storedNested = await repo.getFirmDoc<Record<string, unknown>>(FIRM_A, [
+      'matters',
+      'm_1',
+      'events',
+      'ev_1',
+    ]);
+    expect(storedNested.firmId).toBe('firm_a');
+    expect(storedNested.firmOwnerUid).toBe('owner_a');
+
+    adapter.seedDoc(['firms', 'firm_a', 'documents', 'd_1', 'versions', 'v_bad_owner'], {
+      versionId: 'v_bad_owner',
+      firmId: 'firm_a',
+      firmOwnerUid: 'owner_b',
+      summary: 'نسخه جعلی',
+    });
+    adapter.seedDoc(['firms', 'firm_a', 'documents', 'd_1', 'versions', 'v_missing_owner'], {
+      versionId: 'v_missing_owner',
+      firmId: 'firm_a',
+      summary: 'نسخه بدون مالک',
+    });
+
+    for (const badId of ['v_bad_owner', 'v_missing_owner']) {
+      await expect(
+        repo.getFirmDoc(FIRM_A, ['documents', 'd_1', 'versions', badId]),
+      ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+      await expect(
+        repo.updateFirmDoc(
+          FIRM_A,
+          ['documents', 'd_1', 'versions', badId],
+          { summary: 'تغییر' },
+          { allowedKeys: new Set(['summary']) },
+        ),
+      ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+      await expect(
+        repo.deleteFirmDoc(FIRM_A, ['documents', 'd_1', 'versions', badId]),
+      ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+      await expect(
+        repo.runFirmTransaction(FIRM_A, async (tx) =>
+          tx.getScoped(['documents', 'd_1', 'versions', badId]),
+        ),
+      ).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' });
+    }
+  });
 });
 

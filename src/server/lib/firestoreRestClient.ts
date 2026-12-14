@@ -217,7 +217,7 @@ export function decodeFirestoreValue(value: FirestoreRestValue | undefined): unk
         'مقدار عدد صحیح پایگاه داده خارج از محدوده مجاز ایمن (SafeInteger) است.',
       );
     }
-    return parsed;
+    return parsed === 0 ? 0 : parsed;
   }
   if ('doubleValue' in value) {
     if (typeof value.doubleValue !== 'number' || !Number.isFinite(value.doubleValue)) {
@@ -922,10 +922,6 @@ export function createFirestoreTenantRepository(
           throw new FirestoreRestRepositoryError('INVALID_FIRESTORE_DATA', lookup.message);
         }
 
-        if (lookup.status === 'INVALID_DATA') {
-          throw new FirestoreRestRepositoryError('INVALID_FIRESTORE_DATA', lookup.message);
-        }
-
         assertScopedDocumentOwnership(lookup.data, firmCtx);
 
         const cleanPatch: Record<string, unknown> = {};
@@ -1010,6 +1006,9 @@ export function createFirestoreTenantRepository(
             'UNAVAILABLE',
             'پایگاه داده موقتاً در دسترس نیست.',
           );
+        }
+        if (lookup.status === 'INVALID_DATA') {
+          throw new FirestoreRestRepositoryError('INVALID_FIRESTORE_DATA', lookup.message);
         }
 
         assertScopedDocumentOwnership(lookup.data, firmCtx);

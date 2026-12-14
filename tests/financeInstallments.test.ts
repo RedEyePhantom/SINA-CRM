@@ -514,4 +514,239 @@ describe('Block 05 Part A2 — Installment Payment Allocation, Sandbox Sync & Re
     expect(paymentCredits).toHaveLength(1);
     expect(paymentCredits[0]?.amount).toBe(1_500_000);
   });
+
+  it('prevents double payment or overpayment under concurrent payment attempts on the same installment', async () => {
+    const { adapter, repo, firm, memberships } = setupFinanceFixture();
+
+    const { invoiceId } = await createInvoiceAndSchedule(
+      firm,
+      memberships,
+      'uid_finance_1',
+      'مدیر مالی',
+      ['FINANCE_OFFICER'],
+      {
+        title: 'قرارداد تست همزمانی',
+        invoiceType: 'RETAINER',
+        currencyUnit: 'IRT',
+        clientName: 'آقای رضایی',
+        dueDateGregorian: '2026-09-10',
+        discountAmount: 0,
+        taxPercent: 0,
+        issueImmediately: true,
+        installmentCount: 1,
+        lineItems: [{ title: 'حق‌الوکاله', quantity: 1, unitPrice: 5_000_000 }],
+      },
+      repo,
+    );
+
+    const invoice = adapter.readRaw<InvoiceDoc>(['firms', firm.firmId, 'invoices', invoiceId])!;
+    const inst = adapter
+      .listCollectionDocs<InvoiceInstallmentDoc>(['firms', firm.firmId, 'installments'])
+      .map((d) => d.data)
+      .find((i) => i.invoiceId === invoiceId)!;
+
+    await recordManualPayment(
+      firm,
+      memberships,
+      'uid_finance_1',
+      'مدیر مالی',
+      ['FINANCE_OFFICER'],
+      invoice,
+      inst,
+      { amount: 2_000_000, paymentMethod: 'BANK_TRANSFER', trackingRef: 'CONC-BASE' },
+      repo,
+    );
+
+    const refreshedInv = adapter.readRaw<InvoiceDoc>(['firms', firm.firmId, 'invoices', invoiceId])!;
+    const refreshedInst = adapter.readRaw<InvoiceInstallmentDoc>([
+      'firms',
+      firm.firmId,
+      'installments',
+      inst.installmentId,
+    ])!;
+
+    // Remaining balance is 3,000,000; fire two concurrent 2,000,000 payments
+    const settled = await Promise.allSettled([
+      recordManualPayment(
+        firm,
+        memberships,
+        'uid_finance_1',
+        'مدیر مالی',
+        ['FINANCE_OFFICER'],
+        refreshedInv,
+        refreshedInst,
+        { amount: 2_000_000, paymentMethod: 'CARD_POS', trackingRef: 'CONC-1' },
+        repo,
+      ),
+      recordManualPayment(
+        firm,
+        memberships,
+        'uid_finance_1',
+        'مدیر مالی',
+        ['FINANCE_OFFICER'],
+        refreshedInv,
+        refreshedInst,
+        { amount: 2_000_000, paymentMethod: 'CASH', trackingRef: 'CONC-2' },
+        repo,
+      ),
+    ]);
+
+    const fulfilled = settled.filter((r) => r.status === 'fulfilled');
+    const rejected = settled.filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]?.reason).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const finalInv = adapter.readRaw<InvoiceDoc>(['firms', firm.firmId, 'invoices', invoiceId])!;
+    const finalInst = adapter.readRaw<InvoiceInstallmentDoc>([
+      'firms',
+      firm.firmId,
+      'installments',
+      inst.installmentId,
+    ])!;
+    expect(finalInv.paidAmount).toBe(4_000_000);
+    expect(finalInst.paidAmount).toBe(4_000_000);
+    expect(finalInv.status).toBe('PARTIALLY_PAID');
+
+    const payments = adapter
+      .listCollectionDocs<PaymentRecordDoc>(['firms', firm.firmId, 'payments'])
+      .map((d) => d.data);
+    expect(payments).toHaveLength(2);
+    expect(payments.reduce((sum, p) => sum + p.amount, 0)).toBe(4_000_000);
+  });
+
+  it('fails closed when invoice or installment numeric fields (totalAmount, paidAmount, refundedAmount) are missing or corrupt', async () => {
+    const { adapter, repo, firm, memberships } = setupFinanceFixture();
+
+    const { invoiceId } = await createInvoiceAndSchedule(
+      firm,
+      memberships,
+      'uid_owner_1',
+      'وکیل مالک',
+      ['FIRM_OWNER'],
+      {
+        title: 'صورتحساب فیلد ناقص',
+        invoiceType: 'RETAINER',
+        currencyUnit: 'IRT',
+        clientName: 'موکل آزمون',
+        linkedClientPortalUid: 'uid_client_missing_num',
+        dueDateGregorian: '2026-09-15',
+        discountAmount: 0,
+        taxPercent: 0,
+        issueImmediately: true,
+        installmentCount: 1,
+        lineItems: [{ title: 'حق‌الوکاله', quantity: 1, unitPrice: 3_000_000 }],
+      },
+      repo,
+    );
+
+    const invoice = adapter.readRaw<InvoiceDoc>(['firms', firm.firmId, 'invoices', invoiceId])!;
+    const inst = adapter
+      .listCollectionDocs<InvoiceInstallmentDoc>(['firms', firm.firmId, 'installments'])
+      .map((d) => d.data)
+      .find((i) => i.invoiceId === invoiceId)!;
+
+    // Corrupt live invoice by removing refundedAmount
+    const corruptInvoice: Record<string, unknown> = { ...invoice };
+    delete corruptInvoice.refundedAmount;
+    adapter.seedDoc(['firms', firm.firmId, 'invoices', invoiceId], corruptInvoice);
+
+    await expect(
+      recordManualPayment(
+        firm,
+        memberships,
+        'uid_owner_1',
+        'وکیل مالک',
+        ['FIRM_OWNER'],
+        invoice,
+        inst,
+        { amount: 1_000_000, paymentMethod: 'CASH', trackingRef: 'MISS-NUM-1' },
+        repo,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    await expect(
+      recordRefund(
+        firm,
+        memberships,
+        'uid_owner_1',
+        'وکیل مالک',
+        ['FIRM_OWNER'],
+        invoice,
+        { amount: 500_000, trackingRef: 'MISS-RFD-1', reason: 'فیلد نامعتبر' },
+        repo,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    // Restore valid invoice, corrupt installment by setting paidAmount undefined/missing
+    adapter.seedDoc(['firms', firm.firmId, 'invoices', invoiceId], { ...invoice });
+    const corruptInst: Record<string, unknown> = { ...inst };
+    delete corruptInst.paidAmount;
+    adapter.seedDoc(['firms', firm.firmId, 'installments', inst.installmentId], corruptInst);
+
+    await expect(
+      recordManualPayment(
+        firm,
+        memberships,
+        'uid_owner_1',
+        'وکیل مالک',
+        ['FIRM_OWNER'],
+        invoice,
+        inst,
+        { amount: 1_000_000, paymentMethod: 'CASH', trackingRef: 'MISS-INST-NUM' },
+        repo,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const mockClientUser = {
+      uid: 'uid_client_missing_num',
+      getIdToken: async () => 'tok_miss_num',
+    } as unknown as User;
+    const validGatewayFetch: typeof fetch = async (input) => {
+      if (String(input).endsWith('/checkout')) {
+        return new Response(
+          JSON.stringify({
+            sessionId: 'SBX_MISS_NUM',
+            sessionToken: 'signed.token',
+            amount: 1_000_000,
+            currencyUnit: 'IRT',
+            invoiceId,
+            installmentId: inst.installmentId,
+            expiresAtIso: new Date(Date.now() + 600_000).toISOString(),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          sessionId: 'SBX_MISS_NUM',
+          status: 'VERIFIED_SANDBOX',
+          invoiceId,
+          installmentId: inst.installmentId,
+          amount: 1_000_000,
+          currencyUnit: 'IRT',
+          gatewayName: 'Sandbox',
+          trackingRef: 'TRK-MISS-NUM',
+          verifiedAtIso: new Date().toISOString(),
+        }),
+        { status: 200 },
+      );
+    };
+
+    await expect(
+      executeSandboxGatewayPayment(
+        mockClientUser,
+        firm,
+        memberships,
+        'موکل آزمون',
+        ['CLIENT'],
+        invoice,
+        inst,
+        1_000_000,
+        'SUCCEED',
+        repo,
+        validGatewayFetch,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
 });

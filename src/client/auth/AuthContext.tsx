@@ -90,10 +90,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firmInvitations, setFirmInvitations] = useState<InvitationDoc[]>([]);
   const [firmAuditLogs, setFirmAuditLogs] = useState<AuditLogDoc[]>([]);
 
+  const prevUserUidRef = useRef<string | null>(null);
+
   useEffect(() => {
     void testFirestoreConnection();
 
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      const nextUid = nextUser?.uid ?? null;
+      if (prevUserUidRef.current && prevUserUidRef.current !== nextUid) {
+        clearRagCaches();
+      }
+      prevUserUidRef.current = nextUid;
       setUser(nextUser);
       if (!nextUser) {
         clearRagCaches();

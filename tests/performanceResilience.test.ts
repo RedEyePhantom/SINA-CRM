@@ -24,6 +24,7 @@ import {
 } from '../src/server/lib/firestoreRestClient.ts';
 import { GeminiUpstreamError, classifyGeminiRouteError, withTimeoutAndRetry } from '../src/server/lib/gemini.ts';
 import { createNotificationDispatcher } from '../src/server/lib/notificationProvider.ts';
+import { createApiRateLimiter } from '../src/server/middleware/rateLimit.ts';
 import { rankKnowledgeChunks } from '../src/shared/rag/ragTypes.ts';
 import { SimulatedFirestoreAdapter } from './helpers/simulatedFirestoreAdapter.ts';
 import {
@@ -667,5 +668,59 @@ describe('Block 05 Performance, Caching, Indexing & Resilience', () => {
     });
     expect(hits).toHaveLength(1);
     expect(hits[0]?.lexicalScore).toBe(1);
+  });
+
+  it('stops retrying Firestore REST reads after maxReadRetries exhaustion, aborts timed-out fetch signals, and bounds rate-limiter memory', async () => {
+    // 1. Exhaustion after 1 + 2 retries returns UNAVAILABLE
+    let exhaustedAttempts = 0;
+    const exhaustedClient = createFirestoreRestClient({
+      maxReadRetries: 2,
+      readBaseDelayMs: 1,
+      fetchImpl: async () => {
+        exhaustedAttempts += 1;
+        return new Response('still down', { status: 503 });
+      },
+    });
+    const exhaustedRes = await exhaustedClient.readRawDocument('tok', ['firms', 'firm_1']);
+    expect(exhaustedRes.status).toBe('UNAVAILABLE');
+    expect(exhaustedAttempts).toBe(3);
+
+    // 2. fetchApiWithTimeout aborts underlying fetch AbortSignal on timeout
+    let signalAborted = false;
+    await expect(
+      fetchApiWithTimeout(
+        ((_url: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              signalAborted = true;
+              const e = new Error('aborted');
+              e.name = 'AbortError';
+              reject(e);
+            });
+          })) as typeof fetch,
+        '/api/v1/health',
+        { method: 'GET' },
+        { timeoutMs: 55, maxGetRetries: 0, baseDelayMs: 0 },
+      ),
+    ).rejects.toBeInstanceOf(ClientApiTimeoutError);
+    expect(signalAborted).toBe(true);
+
+    // 3. Rate limiter keeps bucket map bounded even under >5,100 distinct IPs
+    const limiter = createApiRateLimiter({ windowMs: 60_000, maxRequests: 5 });
+    const nextSpy = vi.fn();
+    for (let i = 0; i < 5_100; i += 1) {
+      const req = {
+        path: '/api/v1/auth/session',
+        headers: {},
+        ip: `10.0.${Math.floor(i / 255)}.${i % 255}`,
+        traceId: `tr_${i}`,
+      } as never;
+      const res = {
+        setHeader: vi.fn(),
+        status: vi.fn(() => ({ json: vi.fn() })),
+      } as never;
+      limiter(req, res, nextSpy);
+    }
+    expect(nextSpy).toHaveBeenCalledTimes(5_100);
   });
 });

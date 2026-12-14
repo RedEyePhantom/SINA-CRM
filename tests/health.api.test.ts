@@ -1,108 +1,323 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/server/app.ts';
 
-describe('API v1 Foundation & Error Envelope', () => {
-  const app = createApiApp();
+function withTempDistHtml(fn: (distIndexPath: string) => Promise<void>): Promise<void> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sina-health-dist-'));
+  const filePath = path.join(dir, 'index.html');
+  fs.writeFileSync(filePath, '<!doctype html><html><body>ok</body></html>', 'utf8');
+  return fn(filePath).finally(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+}
 
-  it('returns healthy status with traceId on GET /api/v1/health', async () => {
-    const res = await request(app).get('/api/v1/health');
-    expect(res.status).toBe(200);
-    expect(res.headers['x-trace-id']).toMatch(/^req_/);
-    expect(res.headers['x-powered-by']).toBeUndefined();
-    expect(res.body.status).toBe('ok');
-    expect(res.body.service).toBe('sina-legal-automation');
-    expect(res.body.phase).toBe('PRODUCTION_READY');
-    expect(['production', 'development']).toContain(res.body.environment);
-    expect(res.body.timezone).toBe('Asia/Tehran');
-    expect(typeof res.body.capabilities.aiConfigured).toBe('boolean');
-    expect(typeof res.body.capabilities.emailConfigured).toBe('boolean');
-    expect(typeof res.body.capabilities.smsConfigured).toBe('boolean');
-    expect(['SANDBOX', 'LIVE_CONFIGURED']).toContain(res.body.capabilities.paymentGatewayMode);
-    expect(res.body.traceId).toBe(res.headers['x-trace-id']);
+describe('API v1 Foundation, Health Readiness & Error Envelope', () => {
+  it('returns DEVELOPMENT_READY in healthy dev and PRODUCTION_READY only when all prod checks pass', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.PAYMENT_SANDBOX_SECRET;
+    const prevGemini = process.env.GEMINI_API_KEY;
+    const prevEmailKey = process.env.EMAIL_PROVIDER_API_KEY;
+    const prevEmailUrl = process.env.EMAIL_PROVIDER_WEBHOOK_URL;
+    const prevSmsKey = process.env.SMS_PROVIDER_API_KEY;
+    const prevSmsUrl = process.env.SMS_PROVIDER_WEBHOOK_URL;
+
+    try {
+      process.env.NODE_ENV = 'development';
+      const healthyDevApp = createApiApp({
+        healthOptions: {
+          checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 12, statusCode: 404 }),
+        },
+      });
+      const devRes = await request(healthyDevApp).get('/api/v1/health');
+      expect(devRes.status).toBe(200);
+      expect(devRes.headers['x-trace-id']).toMatch(/^req_/);
+      expect(devRes.headers['x-powered-by']).toBeUndefined();
+      expect(devRes.body.status).toBe('ok');
+      expect(devRes.body.service).toBe('sina-legal-automation');
+      expect(devRes.body.phase).toBe('DEVELOPMENT_READY');
+      expect(devRes.body.environment).toBe('development');
+      expect(devRes.body.issues).toEqual([]);
+      expect(devRes.body.checks.ready).toBe(true);
+      expect(devRes.body.timezone).toBe('Asia/Tehran');
+      expect(['SANDBOX', 'LIVE_CONFIGURED']).toContain(devRes.body.capabilities.paymentGatewayMode);
+      expect(devRes.body.traceId).toBe(devRes.headers['x-trace-id']);
+
+      await withTempDistHtml(async (distIndexPath) => {
+        process.env.NODE_ENV = 'production';
+        process.env.PAYMENT_SANDBOX_SECRET = 'prod_sandbox_secret_at_least_24_chars';
+        // Optional integrations omitted must NOT break readiness
+        delete process.env.GEMINI_API_KEY;
+        delete process.env.EMAIL_PROVIDER_API_KEY;
+        delete process.env.EMAIL_PROVIDER_WEBHOOK_URL;
+        delete process.env.SMS_PROVIDER_API_KEY;
+        delete process.env.SMS_PROVIDER_WEBHOOK_URL;
+
+        const healthyProdApp = createApiApp({
+          healthOptions: {
+            distIndexPath,
+            checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 9, statusCode: 404 }),
+          },
+        });
+
+        const prodHealth = await request(healthyProdApp).get('/api/v1/health');
+        expect(prodHealth.status).toBe(200);
+        expect(prodHealth.body.status).toBe('ok');
+        expect(prodHealth.body.phase).toBe('PRODUCTION_READY');
+        expect(prodHealth.body.checks.ready).toBe(true);
+        expect(prodHealth.body.capabilities.aiConfigured).toBe(false);
+        expect(prodHealth.body.capabilities.emailConfigured).toBe(false);
+        expect(prodHealth.body.capabilities.smsConfigured).toBe(false);
+
+        const prodReady = await request(healthyProdApp).get('/api/v1/health/ready');
+        expect(prodReady.status).toBe(200);
+        expect(prodReady.body.status).toBe('ready');
+        expect(prodReady.body.phase).toBe('PRODUCTION_READY');
+        expect(prodReady.body.issues).toEqual([]);
+      });
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevSecret !== undefined) process.env.PAYMENT_SANDBOX_SECRET = prevSecret;
+      else delete process.env.PAYMENT_SANDBOX_SECRET;
+      if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+      else delete process.env.GEMINI_API_KEY;
+      if (prevEmailKey !== undefined) process.env.EMAIL_PROVIDER_API_KEY = prevEmailKey;
+      else delete process.env.EMAIL_PROVIDER_API_KEY;
+      if (prevEmailUrl !== undefined) process.env.EMAIL_PROVIDER_WEBHOOK_URL = prevEmailUrl;
+      else delete process.env.EMAIL_PROVIDER_WEBHOOK_URL;
+      if (prevSmsKey !== undefined) process.env.SMS_PROVIDER_API_KEY = prevSmsKey;
+      else delete process.env.SMS_PROVIDER_API_KEY;
+      if (prevSmsUrl !== undefined) process.env.SMS_PROVIDER_WEBHOOK_URL = prevSmsUrl;
+      else delete process.env.SMS_PROVIDER_WEBHOOK_URL;
+    }
   });
 
-  it('echoes valid incoming x-trace-id header', async () => {
+  it('echoes valid incoming x-trace-id header and returns normalized 404 envelope', async () => {
+    const app = createApiApp({
+      healthOptions: {
+        checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 5, statusCode: 404 }),
+      },
+    });
     const res = await request(app)
       .get('/api/v1/health')
       .set('x-trace-id', 'trace_custom_01');
     expect(res.status).toBe(200);
     expect(res.body.traceId).toBe('trace_custom_01');
+
+    const notFound = await request(app).get('/api/v1/nonexistent');
+    expect(notFound.status).toBe(404);
+    expect(notFound.body.error.code).toBe('ENDPOINT_NOT_FOUND');
+    expect(notFound.body.error.message).toContain('یافت نشد');
+    expect(notFound.body.error.traceId).toBeTruthy();
   });
 
-  it('returns normalized localized JSON 404 for unknown /api routes', async () => {
-    const res = await request(app).get('/api/v1/nonexistent');
-    expect(res.status).toBe(404);
-    expect(res.body.error.code).toBe('ENDPOINT_NOT_FOUND');
-    expect(res.body.error.message).toContain('یافت نشد');
-    expect(res.body.error.traceId).toBeTruthy();
-  });
-
-  it('serves /health/live and fails closed on /health/ready when production lacks required runtime secrets', async () => {
-    const liveRes = await request(app).get('/api/v1/health/live');
-    expect(liveRes.status).toBe(200);
-    expect(liveRes.body.status).toBe('alive');
-    expect(typeof liveRes.body.uptimeSeconds).toBe('number');
-
+  it('Part A2 Scenario 1 & 2: returns 503 FIRESTORE_UNREACHABLE and DEGRADED phase on unreachable or timed-out Firestore while keeping /health/live 200', async () => {
     const prevEnv = process.env.NODE_ENV;
     const prevSecret = process.env.PAYMENT_SANDBOX_SECRET;
     try {
-      process.env.NODE_ENV = 'production';
-      delete process.env.PAYMENT_SANDBOX_SECRET;
-      const readyFailRes = await request(app).get('/api/v1/health/ready');
-      expect(readyFailRes.status).toBe(503);
-      expect(readyFailRes.body.status).toBe('not_ready');
-      expect(readyFailRes.body.issues).toContain('PAYMENT_SANDBOX_SECRET_MISSING');
+      await withTempDistHtml(async (distIndexPath) => {
+        process.env.NODE_ENV = 'production';
+        process.env.PAYMENT_SANDBOX_SECRET = 'prod_secret_valid_24_characters_long';
+
+        // Scenario 1: Firestore unreachable (HTTP 503 / network error)
+        const unreachableApp = createApiApp({
+          healthOptions: {
+            distIndexPath,
+            fetchImpl: async () => new Response('down', { status: 503 }),
+          },
+        });
+        const unreachableHealth = await request(unreachableApp).get('/api/v1/health');
+        expect(unreachableHealth.status).toBe(200);
+        expect(unreachableHealth.body.status).toBe('degraded');
+        expect(unreachableHealth.body.phase).toBe('DEGRADED');
+        expect(unreachableHealth.body.phase).not.toBe('PRODUCTION_READY');
+        expect(unreachableHealth.body.checks.ready).toBe(false);
+        expect(unreachableHealth.body.issues).toContain('FIRESTORE_UNREACHABLE');
+
+        const unreachableReady = await request(unreachableApp).get('/api/v1/health/ready');
+        expect(unreachableReady.status).toBe(503);
+        expect(unreachableReady.body.status).toBe('not_ready');
+        expect(unreachableReady.body.phase).toBe('DEGRADED');
+        expect(unreachableReady.body.issues).toContain('FIRESTORE_UNREACHABLE');
+
+        // Scenario 2: Firestore timeout (hanging fetch aborted via firestoreProbeTimeoutMs)
+        const timeoutApp = createApiApp({
+          healthOptions: {
+            distIndexPath,
+            firestoreProbeTimeoutMs: 200,
+            fetchImpl: ((_url: RequestInfo | URL, init?: RequestInit) =>
+              new Promise<Response>((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () => {
+                  const err = new Error('aborted');
+                  err.name = 'AbortError';
+                  reject(err);
+                });
+              })) as typeof fetch,
+          },
+        });
+
+        const liveWhileTimeout = await request(timeoutApp).get('/api/v1/health/live');
+        expect(liveWhileTimeout.status).toBe(200);
+        expect(liveWhileTimeout.body.status).toBe('alive');
+
+        const timeoutReady = await request(timeoutApp).get('/api/v1/health/ready');
+        expect(timeoutReady.status).toBe(503);
+        expect(timeoutReady.body.status).toBe('not_ready');
+        expect(timeoutReady.body.phase).toBe('DEGRADED');
+        expect(timeoutReady.body.checks.firestoreReachable).toBe(false);
+        expect(timeoutReady.body.issues).toContain('FIRESTORE_UNREACHABLE');
+
+        const timeoutHealth = await request(timeoutApp).get('/api/v1/health');
+        expect(timeoutHealth.body.phase).toBe('DEGRADED');
+        expect(timeoutHealth.body.status).toBe('degraded');
+      });
     } finally {
       process.env.NODE_ENV = prevEnv;
-      if (prevSecret !== undefined) {
-        process.env.PAYMENT_SANDBOX_SECRET = prevSecret;
-      } else {
-        delete process.env.PAYMENT_SANDBOX_SECRET;
-      }
+      if (prevSecret !== undefined) process.env.PAYMENT_SANDBOX_SECRET = prevSecret;
+      else delete process.env.PAYMENT_SANDBOX_SECRET;
     }
   });
 
-  it('reports 200 ready when Firestore REST dependency probe succeeds and 503 FIRESTORE_UNREACHABLE when it fails or times out', async () => {
+  it('Part A2 Scenario 3 & 4: fails readiness on missing production payment config or missing dist/index.html', async () => {
     const prevEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.PAYMENT_SANDBOX_SECRET;
+    const prevMerchant = process.env.LIVE_PSP_MERCHANT_ID;
     try {
-      process.env.NODE_ENV = 'development';
+      await withTempDistHtml(async (distIndexPath) => {
+        process.env.NODE_ENV = 'production';
+        delete process.env.PAYMENT_SANDBOX_SECRET;
+        delete process.env.LIVE_PSP_MERCHANT_ID;
 
-      const healthyApp = createApiApp({
-        healthOptions: {
-          fetchImpl: async () => new Response(JSON.stringify({}), { status: 404 }),
-          firestoreProbeTimeoutMs: 500,
-        },
-      });
-      const healthyRes = await request(healthyApp).get('/api/v1/health/ready');
-      expect(healthyRes.status).toBe(200);
-      expect(healthyRes.body.status).toBe('ready');
-      expect(healthyRes.body.checks.firestoreReachable).toBe(true);
-      expect(typeof healthyRes.body.checks.firestoreLatencyMs).toBe('number');
-      expect(healthyRes.body.issues).toEqual([]);
-
-      let probeCalls = 0;
-      const failingApp = createApiApp({
-        healthOptions: {
-          checkFirestoreDependency: async () => {
-            probeCalls += 1;
-            return { reachable: false, latencyMs: 502, errorCode: 'TIMEOUT' };
+        // Scenario 3: Missing production payment configuration
+        const missingSecretApp = createApiApp({
+          healthOptions: {
+            distIndexPath,
+            checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 8, statusCode: 404 }),
           },
-        },
-      });
-      const liveWhileDown = await request(failingApp).get('/api/v1/health/live');
-      expect(liveWhileDown.status).toBe(200);
-      expect(liveWhileDown.body.status).toBe('alive');
-      expect(probeCalls).toBe(0);
+        });
+        const readyMissingSecret = await request(missingSecretApp).get('/api/v1/health/ready');
+        expect(readyMissingSecret.status).toBe(503);
+        expect(readyMissingSecret.body.status).toBe('not_ready');
+        expect(readyMissingSecret.body.phase).toBe('DEGRADED');
+        expect(readyMissingSecret.body.issues).toContain('PAYMENT_SANDBOX_SECRET_MISSING');
 
-      const failRes = await request(failingApp).get('/api/v1/health/ready');
-      expect(failRes.status).toBe(503);
-      expect(failRes.body.status).toBe('not_ready');
-      expect(failRes.body.checks.firestoreReachable).toBe(false);
-      expect(failRes.body.issues).toContain('FIRESTORE_UNREACHABLE');
-      expect(probeCalls).toBe(1);
+        const healthMissingSecret = await request(missingSecretApp).get('/api/v1/health');
+        expect(healthMissingSecret.body.status).toBe('degraded');
+        expect(healthMissingSecret.body.phase).toBe('DEGRADED');
+        expect(healthMissingSecret.body.phase).not.toBe('PRODUCTION_READY');
+
+        // Scenario 4: Missing production dist/index.html build artifact
+        process.env.PAYMENT_SANDBOX_SECRET = 'prod_secret_valid_24_characters_long';
+        const missingDistApp = createApiApp({
+          healthOptions: {
+            distIndexPath: path.join(os.tmpdir(), 'definitely_nonexistent_dir_sina', 'index.html'),
+            checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 8, statusCode: 404 }),
+          },
+        });
+        const readyMissingDist = await request(missingDistApp).get('/api/v1/health/ready');
+        expect(readyMissingDist.status).toBe(503);
+        expect(readyMissingDist.body.status).toBe('not_ready');
+        expect(readyMissingDist.body.phase).toBe('DEGRADED');
+        expect(readyMissingDist.body.checks.distBuilt).toBe(false);
+        expect(readyMissingDist.body.issues).toContain('PRODUCTION_DIST_MISSING');
+
+        const healthMissingDist = await request(missingDistApp).get('/api/v1/health');
+        expect(healthMissingDist.body.status).toBe('degraded');
+        expect(healthMissingDist.body.phase).toBe('DEGRADED');
+      });
     } finally {
       process.env.NODE_ENV = prevEnv;
+      if (prevSecret !== undefined) process.env.PAYMENT_SANDBOX_SECRET = prevSecret;
+      else delete process.env.PAYMENT_SANDBOX_SECRET;
+      if (prevMerchant !== undefined) process.env.LIVE_PSP_MERCHANT_ID = prevMerchant;
+      else delete process.env.LIVE_PSP_MERCHANT_ID;
+    }
+  });
+
+  it('Part A2 Scenario 5 & 6: detects invalid env config without leaking secrets and recovers after Firestore restoration', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.PAYMENT_SANDBOX_SECRET;
+    const prevRate = process.env.RATE_LIMIT_MAX_PER_MINUTE;
+    const prevWebhook = process.env.EMAIL_PROVIDER_WEBHOOK_URL;
+    try {
+      await withTempDistHtml(async (distIndexPath) => {
+        // Scenario 5: Invalid env configuration (short secret, bad NODE_ENV, bad webhook URL, bad rate limit)
+        process.env.NODE_ENV = 'production';
+        process.env.PAYMENT_SANDBOX_SECRET = 'too_short_sec';
+        process.env.RATE_LIMIT_MAX_PER_MINUTE = 'not_a_number';
+        process.env.EMAIL_PROVIDER_WEBHOOK_URL = 'invalid-url-without-scheme';
+
+        const invalidEnvApp = createApiApp({
+          healthOptions: {
+            distIndexPath,
+            checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 6, statusCode: 404 }),
+          },
+        });
+
+        const invalidReady = await request(invalidEnvApp).get('/api/v1/health/ready');
+        expect(invalidReady.status).toBe(503);
+        expect(invalidReady.body.status).toBe('not_ready');
+        expect(invalidReady.body.phase).toBe('DEGRADED');
+        expect(invalidReady.body.checks.envConfigValid).toBe(false);
+        expect(invalidReady.body.issues).toContain('INVALID_ENV_CONFIG');
+        const serialized = JSON.stringify(invalidReady.body);
+        expect(serialized).not.toContain('too_short_sec');
+        expect(serialized).not.toContain('invalid-url-without-scheme');
+
+        // Also test invalid NODE_ENV
+        process.env.PAYMENT_SANDBOX_SECRET = 'prod_secret_valid_24_characters_long';
+        process.env.RATE_LIMIT_MAX_PER_MINUTE = '120';
+        delete process.env.EMAIL_PROVIDER_WEBHOOK_URL;
+        process.env.NODE_ENV = 'broken_env_name';
+
+        const badNodeEnvReady = await request(invalidEnvApp).get('/api/v1/health/ready');
+        expect(badNodeEnvReady.status).toBe(503);
+        expect(badNodeEnvReady.body.issues).toContain('INVALID_ENV_CONFIG');
+        expect(badNodeEnvReady.body.phase).toBe('DEGRADED');
+
+        // Scenario 6: Firestore recovery after temporary outage
+        process.env.NODE_ENV = 'development';
+        let probeCalls = 0;
+        const recoveringApp = createApiApp({
+          healthOptions: {
+            distIndexPath,
+            checkFirestoreDependency: async () => {
+              probeCalls += 1;
+              if (probeCalls === 1) {
+                return { reachable: false, latencyMs: 120, errorCode: 'HTTP_503' };
+              }
+              return { reachable: true, latencyMs: 7, statusCode: 404 };
+            },
+          },
+        });
+
+        const failedReady = await request(recoveringApp).get('/api/v1/health/ready');
+        expect(failedReady.status).toBe(503);
+        expect(failedReady.body.status).toBe('not_ready');
+        expect(failedReady.body.phase).toBe('DEGRADED');
+        expect(failedReady.body.issues).toContain('FIRESTORE_UNREACHABLE');
+
+        const recoveredReady = await request(recoveringApp).get('/api/v1/health/ready');
+        expect(recoveredReady.status).toBe(200);
+        expect(recoveredReady.body.status).toBe('ready');
+        expect(recoveredReady.body.phase).toBe('DEVELOPMENT_READY');
+        expect(recoveredReady.body.issues).toEqual([]);
+
+        const recoveredHealth = await request(recoveringApp).get('/api/v1/health');
+        expect(recoveredHealth.status).toBe(200);
+        expect(recoveredHealth.body.status).toBe('ok');
+        expect(recoveredHealth.body.phase).toBe('DEVELOPMENT_READY');
+      });
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevSecret !== undefined) process.env.PAYMENT_SANDBOX_SECRET = prevSecret;
+      else delete process.env.PAYMENT_SANDBOX_SECRET;
+      if (prevRate !== undefined) process.env.RATE_LIMIT_MAX_PER_MINUTE = prevRate;
+      else delete process.env.RATE_LIMIT_MAX_PER_MINUTE;
+      if (prevWebhook !== undefined) process.env.EMAIL_PROVIDER_WEBHOOK_URL = prevWebhook;
+      else delete process.env.EMAIL_PROVIDER_WEBHOOK_URL;
     }
   });
 });
