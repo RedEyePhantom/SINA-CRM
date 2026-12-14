@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LocaleMode } from '../localization/locale.ts';
 import { nonEmptyPersianTextSchema } from '../validation/primitives.ts';
 
 export const MESSAGE_CHANNEL_TYPES = ['INTERNAL_STAFF', 'CLIENT_PORTAL'] as const;
@@ -9,6 +10,15 @@ export const MESSAGE_CHANNEL_LABELS_FA: Record<MessageChannelType, string> = {
   CLIENT_PORTAL: 'مکاتبه پورتال موکل',
 };
 
+export const MESSAGE_CHANNEL_LABELS_EN: Record<MessageChannelType, string> = {
+  INTERNAL_STAFF: 'Internal Firm Confidential',
+  CLIENT_PORTAL: 'Client Portal Correspondence',
+};
+
+export function getMessageChannelLabel(channel: MessageChannelType, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? MESSAGE_CHANNEL_LABELS_EN : MESSAGE_CHANNEL_LABELS_FA)[channel] ?? channel;
+}
+
 export const THREAD_STATUSES = ['OPEN', 'WAITING_CLIENT', 'CLOSED'] as const;
 export type ThreadStatus = (typeof THREAD_STATUSES)[number];
 
@@ -17,6 +27,16 @@ export const THREAD_STATUS_LABELS_FA: Record<ThreadStatus, string> = {
   WAITING_CLIENT: 'در انتظار پاسخ موکل',
   CLOSED: 'بسته‌شده',
 };
+
+export const THREAD_STATUS_LABELS_EN: Record<ThreadStatus, string> = {
+  OPEN: 'Open',
+  WAITING_CLIENT: 'Awaiting Client Reply',
+  CLOSED: 'Closed',
+};
+
+export function getThreadStatusLabel(status: ThreadStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? THREAD_STATUS_LABELS_EN : THREAD_STATUS_LABELS_FA)[status] ?? status;
+}
 
 export const NOTIFICATION_CATEGORIES = [
   'NEW_MESSAGE',
@@ -36,6 +56,22 @@ export const NOTIFICATION_CATEGORY_LABELS_FA: Record<NotificationCategory, strin
   MATTER_UPDATE: 'تغییر وضعیت پرونده',
   SYSTEM_ALERT: 'اعلان سامانه‌ای',
 };
+
+export const NOTIFICATION_CATEGORY_LABELS_EN: Record<NotificationCategory, string> = {
+  NEW_MESSAGE: 'New Message',
+  PORTAL_DOC_REQUEST: 'Document Request / Upload',
+  DEADLINE_ALERT: 'Statutory Deadline Alert',
+  MEETING_SCHEDULED: 'Hearing / Calendar Appointment',
+  MATTER_UPDATE: 'Matter Status Update',
+  SYSTEM_ALERT: 'System Notification',
+};
+
+export function getNotificationCategoryLabel(
+  category: NotificationCategory,
+  locale: LocaleMode = 'fa',
+): string {
+  return (locale === 'en' ? NOTIFICATION_CATEGORY_LABELS_EN : NOTIFICATION_CATEGORY_LABELS_FA)[category] ?? category;
+}
 
 export const DELIVERY_CHANNELS = ['EMAIL', 'SMS'] as const;
 export type DeliveryChannel = (typeof DELIVERY_CHANNELS)[number];

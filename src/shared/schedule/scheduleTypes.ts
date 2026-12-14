@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { toLatinDigits } from '../localization/jalali.ts';
+import type { LocaleMode } from '../localization/locale.ts';
 import { nonEmptyPersianTextSchema } from '../validation/primitives.ts';
 
 export const TASK_PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
@@ -12,6 +13,17 @@ export const TASK_PRIORITY_LABELS_FA: Record<TaskPriority, string> = {
   URGENT: 'فوری',
 };
 
+export const TASK_PRIORITY_LABELS_EN: Record<TaskPriority, string> = {
+  LOW: 'Low',
+  NORMAL: 'Normal',
+  HIGH: 'High',
+  URGENT: 'Urgent',
+};
+
+export function getTaskPriorityLabel(priority: TaskPriority, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? TASK_PRIORITY_LABELS_EN : TASK_PRIORITY_LABELS_FA)[priority] ?? priority;
+}
+
 export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'WAITING', 'DONE', 'CANCELLED'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
@@ -23,6 +35,18 @@ export const TASK_STATUS_LABELS_FA: Record<TaskStatus, string> = {
   CANCELLED: 'لغوشده',
 };
 
+export const TASK_STATUS_LABELS_EN: Record<TaskStatus, string> = {
+  TODO: 'To Do',
+  IN_PROGRESS: 'In Progress',
+  WAITING: 'Awaiting Approval / Reply',
+  DONE: 'Completed',
+  CANCELLED: 'Cancelled',
+};
+
+export function getTaskStatusLabel(status: TaskStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? TASK_STATUS_LABELS_EN : TASK_STATUS_LABELS_FA)[status] ?? status;
+}
+
 export const TASK_RECURRENCES = ['NONE', 'WEEKLY', 'BIWEEKLY', 'MONTHLY'] as const;
 export type TaskRecurrence = (typeof TASK_RECURRENCES)[number];
 
@@ -32,6 +56,17 @@ export const TASK_RECURRENCE_LABELS_FA: Record<TaskRecurrence, string> = {
   BIWEEKLY: 'هر دو هفته',
   MONTHLY: 'ماهانه',
 };
+
+export const TASK_RECURRENCE_LABELS_EN: Record<TaskRecurrence, string> = {
+  NONE: 'One-Time',
+  WEEKLY: 'Weekly',
+  BIWEEKLY: 'Biweekly',
+  MONTHLY: 'Monthly',
+};
+
+export function getTaskRecurrenceLabel(recurrence: TaskRecurrence, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? TASK_RECURRENCE_LABELS_EN : TASK_RECURRENCE_LABELS_FA)[recurrence] ?? recurrence;
+}
 
 export const DEADLINE_SOURCE_TYPES = [
   'MANUAL',
@@ -48,6 +83,17 @@ export const DEADLINE_SOURCE_LABELS_FA: Record<DeadlineSourceType, string> = {
   INTERNAL_REMINDER: 'یادآور داخلی پیش از سررسید',
 };
 
+export const DEADLINE_SOURCE_LABELS_EN: Record<DeadlineSourceType, string> = {
+  MANUAL: 'Manual Entry',
+  CALCULATED: 'Rule-Calculated (Requires Counsel Verification)',
+  COURT_SPECIFIED: 'Court-Ordered / Notice Deadline',
+  INTERNAL_REMINDER: 'Internal Advance Reminder',
+};
+
+export function getDeadlineSourceLabel(sourceType: DeadlineSourceType, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? DEADLINE_SOURCE_LABELS_EN : DEADLINE_SOURCE_LABELS_FA)[sourceType] ?? sourceType;
+}
+
 export const DEADLINE_STATUSES = ['OPEN', 'MET', 'MISSED', 'CANCELLED'] as const;
 export type DeadlineStatus = (typeof DEADLINE_STATUSES)[number];
 
@@ -57,6 +103,17 @@ export const DEADLINE_STATUS_LABELS_FA: Record<DeadlineStatus, string> = {
   MISSED: 'منقضی‌شده (تجاوز از مهلت)',
   CANCELLED: 'لغو / منتفی‌شده',
 };
+
+export const DEADLINE_STATUS_LABELS_EN: Record<DeadlineStatus, string> = {
+  OPEN: 'Open',
+  MET: 'Met / Filed',
+  MISSED: 'Missed / Expired',
+  CANCELLED: 'Cancelled',
+};
+
+export function getDeadlineStatusLabel(status: DeadlineStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? DEADLINE_STATUS_LABELS_EN : DEADLINE_STATUS_LABELS_FA)[status] ?? status;
+}
 
 export const CALENDAR_EVENT_KINDS = [
   'COURT_HEARING',
@@ -75,6 +132,18 @@ export const CALENDAR_EVENT_KIND_LABELS_FA: Record<CalendarEventKind, string> = 
   LAWYER_BLOCK: 'بازه مسدودی زمان وکیل',
 };
 
+export const CALENDAR_EVENT_KIND_LABELS_EN: Record<CalendarEventKind, string> = {
+  COURT_HEARING: 'Court Hearing',
+  CLIENT_MEETING: 'Client Meeting',
+  INTERNAL_SESSION: 'Internal Team Session',
+  FILING_APPOINTMENT: 'Filing / Expert Appointment',
+  LAWYER_BLOCK: 'Counsel Time Block',
+};
+
+export function getCalendarEventKindLabel(kind: CalendarEventKind, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? CALENDAR_EVENT_KIND_LABELS_EN : CALENDAR_EVENT_KIND_LABELS_FA)[kind] ?? kind;
+}
+
 export const CALENDAR_EVENT_STATUSES = [
   'SCHEDULED',
   'COMPLETED',
@@ -89,6 +158,17 @@ export const CALENDAR_EVENT_STATUS_LABELS_FA: Record<CalendarEventStatus, string
   CANCELLED: 'لغوشده',
   RESCHEDULED: 'تغییر زمان داده‌شده',
 };
+
+export const CALENDAR_EVENT_STATUS_LABELS_EN: Record<CalendarEventStatus, string> = {
+  SCHEDULED: 'Scheduled',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+  RESCHEDULED: 'Rescheduled',
+};
+
+export function getCalendarEventStatusLabel(status: CalendarEventStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? CALENDAR_EVENT_STATUS_LABELS_EN : CALENDAR_EVENT_STATUS_LABELS_FA)[status] ?? status;
+}
 
 const gregorianYmdSchema = z
   .string()

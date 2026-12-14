@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LocaleMode } from '../localization/locale.ts';
 import {
   AI_SOURCE_CATEGORIES,
   sanitizeUntrustedContextText,
@@ -26,6 +27,18 @@ export const KNOWLEDGE_SOURCE_TYPE_LABELS_FA: Record<KnowledgeSourceType, string
   DOCTRINE: 'دکترین و پژوهش حقوقی',
 };
 
+export const KNOWLEDGE_SOURCE_TYPE_LABELS_EN: Record<KnowledgeSourceType, string> = {
+  STATUTE: 'Statute & Official Regulation',
+  JUDICIAL_PRECEDENT: 'Judicial Precedent / Appellate Ruling',
+  FIRM_TEMPLATE: 'Firm Brief & Contract Template',
+  MATTER_MEMO: 'Matter Legal Memorandum',
+  DOCTRINE: 'Legal Doctrine & Commentary',
+};
+
+export function getKnowledgeSourceTypeLabel(type: KnowledgeSourceType, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? KNOWLEDGE_SOURCE_TYPE_LABELS_EN : KNOWLEDGE_SOURCE_TYPE_LABELS_FA)[type] ?? type;
+}
+
 export const KNOWLEDGE_VERIFICATION_STATUSES = [
   'PENDING_VERIFICATION',
   'VERIFIED_FIRM_PRECEDENT',
@@ -41,6 +54,20 @@ export const KNOWLEDGE_VERIFICATION_LABELS_FA: Record<KnowledgeVerificationStatu
   VERIFIED_OFFICIAL_STATUTE: 'متن رسمی تاییدشده',
   UNVERIFIED_EXTERNAL: 'منبع تاییدنشده / بیرونی',
 };
+
+export const KNOWLEDGE_VERIFICATION_LABELS_EN: Record<KnowledgeVerificationStatus, string> = {
+  PENDING_VERIFICATION: 'Pending Attorney Verification',
+  VERIFIED_FIRM_PRECEDENT: 'Verified Firm Precedent',
+  VERIFIED_OFFICIAL_STATUTE: 'Verified Official Statute',
+  UNVERIFIED_EXTERNAL: 'Unverified External Source',
+};
+
+export function getKnowledgeVerificationLabel(
+  status: KnowledgeVerificationStatus,
+  locale: LocaleMode = 'fa',
+): string {
+  return (locale === 'en' ? KNOWLEDGE_VERIFICATION_LABELS_EN : KNOWLEDGE_VERIFICATION_LABELS_FA)[status] ?? status;
+}
 
 export const MAX_KNOWLEDGE_INGEST_CHARS = 35_000;
 export const MAX_KNOWLEDGE_CHUNK_CHARS = 1_400;

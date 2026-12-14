@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LocaleMode } from '../localization/locale.ts';
 import {
   AI_SOURCE_CATEGORIES,
   AI_SOURCE_CATEGORY_LABELS_FA,
@@ -25,6 +26,17 @@ export const AI_ANALYSIS_FOCUS_LABELS_FA: Record<AiAnalysisFocusMode, string> = 
   INCONSISTENCY_CHECK: 'شناسایی ابهامات، تعارضات متنی و نواقص مستندات',
 };
 
+export const AI_ANALYSIS_FOCUS_LABELS_EN: Record<AiAnalysisFocusMode, string> = {
+  FULL_AUDIT: 'Comprehensive Document Audit (Summary, Facts, Risk & Conflicts)',
+  CLAUSE_RISK: 'Obligations, Contract Clauses & Legal Risk Review',
+  TIMELINE_FACTS: 'Extract Key Events, Dates & Statutory Deadlines',
+  INCONSISTENCY_CHECK: 'Detect Ambiguities, Contradictions & Missing Evidence',
+};
+
+export function getAiAnalysisFocusLabel(mode: AiAnalysisFocusMode, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? AI_ANALYSIS_FOCUS_LABELS_EN : AI_ANALYSIS_FOCUS_LABELS_FA)[mode] ?? mode;
+}
+
 export const AI_DRAFT_DOCUMENT_TYPES = [
   'PETITION',
   'DEFENSE_BRIEF',
@@ -45,6 +57,19 @@ export const AI_DRAFT_TYPE_LABELS_FA: Record<AiDraftDocumentType, string> = {
   CLIENT_ADVISORY_LETTER: 'نامه مشاوره و گزارش به موکل',
 };
 
+export const AI_DRAFT_TYPE_LABELS_EN: Record<AiDraftDocumentType, string> = {
+  PETITION: 'Civil / Criminal Petition',
+  DEFENSE_BRIEF: 'Defense Brief',
+  APPEAL_BRIEF: 'Appellate / Objection Brief',
+  CONTRACT: 'Contract / Agreement Draft',
+  LEGAL_NOTICE: 'Formal Legal Notice',
+  CLIENT_ADVISORY_LETTER: 'Client Advisory Letter & Case Memo',
+};
+
+export function getAiDraftTypeLabel(type: AiDraftDocumentType, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? AI_DRAFT_TYPE_LABELS_EN : AI_DRAFT_TYPE_LABELS_FA)[type] ?? type;
+}
+
 export const AI_DRAFT_STATUSES = [
   'PENDING_LAWYER_REVIEW',
   'APPROVED',
@@ -62,6 +87,18 @@ export const AI_DRAFT_STATUS_LABELS_FA: Record<AiDraftStatus, string> = {
   REJECTED: 'رد شده',
   FINALIZED: 'نهایی‌شده (آماده بهره‌برداری توسط وکیل)',
 };
+
+export const AI_DRAFT_STATUS_LABELS_EN: Record<AiDraftStatus, string> = {
+  PENDING_LAWYER_REVIEW: 'Pending Attorney Review',
+  APPROVED: 'Approved by Counsel',
+  NEEDS_REVISION: 'Needs Revision',
+  REJECTED: 'Rejected',
+  FINALIZED: 'Finalized (Ready for Filing by Counsel)',
+};
+
+export function getAiDraftStatusLabel(status: AiDraftStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? AI_DRAFT_STATUS_LABELS_EN : AI_DRAFT_STATUS_LABELS_FA)[status] ?? status;
+}
 
 export const MAX_ANALYSIS_SOURCE_TEXT_CHARS = 24_000;
 export const MAX_DRAFT_BODY_CHARS = 30_000;

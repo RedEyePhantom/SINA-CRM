@@ -1,3 +1,5 @@
+import type { LocaleMode } from './locale.ts';
+
 const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'] as const;
 const ARABIC_INDIC_ZERO = 0x0660;
 const PERSIAN_ZERO = 0x06f0;
@@ -21,10 +23,30 @@ export function toLatinDigits(input: string): string {
   return out;
 }
 
-export function formatJalaliDate(dateInput: Date | string | number): string {
+export function formatDigits(input: string | number, locale: LocaleMode = 'fa'): string {
+  return locale === 'en' ? toLatinDigits(String(input)) : toPersianDigits(input);
+}
+
+export function formatNumberLocalized(value: number, locale: LocaleMode = 'fa'): string {
+  const formatted = new Intl.NumberFormat('en-US').format(value);
+  return locale === 'en' ? formatted : toPersianDigits(formatted);
+}
+
+export function formatJalaliDate(
+  dateInput: Date | string | number,
+  locale: LocaleMode = 'fa',
+): string {
   const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
   if (Number.isNaN(date.getTime())) {
-    return 'تاریخ نامعتبر';
+    return locale === 'en' ? 'Invalid date' : 'تاریخ نامعتبر';
+  }
+  if (locale === 'en') {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Tehran',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(date);
   }
   return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
     timeZone: 'Asia/Tehran',
@@ -34,10 +56,24 @@ export function formatJalaliDate(dateInput: Date | string | number): string {
   }).format(date);
 }
 
-export function formatJalaliDateTime(dateInput: Date | string | number): string {
+export function formatJalaliDateTime(
+  dateInput: Date | string | number,
+  locale: LocaleMode = 'fa',
+): string {
   const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
   if (Number.isNaN(date.getTime())) {
-    return 'زمان نامعتبر';
+    return locale === 'en' ? 'Invalid time' : 'زمان نامعتبر';
+  }
+  if (locale === 'en') {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Tehran',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
   }
   return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
     timeZone: 'Asia/Tehran',
@@ -50,12 +86,15 @@ export function formatJalaliDateTime(dateInput: Date | string | number): string 
   }).format(date);
 }
 
-export function formatJalaliWeekday(dateInput: Date | string | number): string {
+export function formatJalaliWeekday(
+  dateInput: Date | string | number,
+  locale: LocaleMode = 'fa',
+): string {
   const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
   if (Number.isNaN(date.getTime())) {
     return '';
   }
-  return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'fa-IR-u-ca-persian', {
     timeZone: 'Asia/Tehran',
     weekday: 'long',
   }).format(date);

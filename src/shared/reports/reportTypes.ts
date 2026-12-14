@@ -1,11 +1,15 @@
+import type { LocaleMode } from '../localization/locale.ts';
 import {
   hasPermission,
+  ROLE_LABELS_EN,
   ROLE_LABELS_FA,
   type SystemRole,
 } from '../auth/roles.ts';
 import type { CurrencyUnit } from '../localization/currency.ts';
 import {
+  EXPENSE_CATEGORY_LABELS_EN,
   EXPENSE_CATEGORY_LABELS_FA,
+  INVOICE_TYPE_LABELS_EN,
   INVOICE_TYPE_LABELS_FA,
   summarizeFirmFinance,
   type ExpenseCategory,
@@ -17,8 +21,11 @@ import {
   type PaymentStatus,
 } from '../finance/financeTypes.ts';
 import {
+  MATTER_CATEGORY_LABELS_EN,
   MATTER_CATEGORY_LABELS_FA,
+  MATTER_PRIORITY_LABELS_EN,
   MATTER_PRIORITY_LABELS_FA,
+  MATTER_STATUS_LABELS_EN,
   MATTER_STATUS_LABELS_FA,
   type MatterCategory,
   type MatterPriority,
@@ -56,6 +63,20 @@ export const REPORT_TAB_LABELS_FA: Record<ReportTabId, string> = {
   audit: 'ممیزی امنیتی',
 };
 
+export const REPORT_TAB_LABELS_EN: Record<ReportTabId, string> = {
+  executive: 'Executive KPIs',
+  matters: 'Matters & Intake',
+  workload: 'Attorney Workload',
+  schedule: 'Deadlines & Calendar',
+  finance: 'Financial Performance',
+  ai: 'AI Governance',
+  audit: 'Security Audit Log',
+};
+
+export function getReportTabLabel(tab: ReportTabId, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? REPORT_TAB_LABELS_EN : REPORT_TAB_LABELS_FA)[tab] ?? tab;
+}
+
 export const REPORT_TIMEFRAMES = ['ALL', '30D', '90D', '365D'] as const;
 export type ReportTimeframe = (typeof REPORT_TIMEFRAMES)[number];
 
@@ -65,6 +86,17 @@ export const REPORT_TIMEFRAME_LABELS_FA: Record<ReportTimeframe, string> = {
   '90D': '۹۰ روز اخیر',
   '365D': 'یک سال اخیر',
 };
+
+export const REPORT_TIMEFRAME_LABELS_EN: Record<ReportTimeframe, string> = {
+  ALL: 'All Time',
+  '30D': 'Last 30 Days',
+  '90D': 'Last 90 Days',
+  '365D': 'Last 12 Months',
+};
+
+export function getReportTimeframeLabel(tf: ReportTimeframe, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? REPORT_TIMEFRAME_LABELS_EN : REPORT_TIMEFRAME_LABELS_FA)[tf] ?? tf;
+}
 
 export function getTimeframeCutoffMs(timeframe: ReportTimeframe, nowMs = Date.now()): number | null {
   if (timeframe === 'ALL') return null;
@@ -143,6 +175,7 @@ export function buildMatterAnalyticsReport(
   matters: ReadonlyArray<ReportMatterInput>,
   timeframe: ReportTimeframe = 'ALL',
   nowMs = Date.now(),
+  locale: LocaleMode = 'fa',
 ): MatterAnalyticsReport {
   const cutoff = getTimeframeCutoffMs(timeframe, nowMs);
   const filtered = matters.filter((m) => isWithinTimeframe(m.createdAtMs, cutoff));
@@ -183,6 +216,7 @@ export function buildMatterAnalyticsReport(
       }))
       .sort((a, b) => b.count - a.count);
 
+  const isEn = locale === 'en';
   return {
     totalMatters: total,
     activeMatters: active,
@@ -190,9 +224,9 @@ export function buildMatterAnalyticsReport(
     officialMatters: total - temporary,
     closedOrArchivedMatters: closedOrArchived,
     completionRatePercent: total > 0 ? Math.round((closedOrArchived / total) * 100) : 0,
-    byStatus: toBreakdown(statusCounts, MATTER_STATUS_LABELS_FA),
-    byCategory: toBreakdown(categoryCounts, MATTER_CATEGORY_LABELS_FA),
-    byPriority: toBreakdown(priorityCounts, MATTER_PRIORITY_LABELS_FA),
+    byStatus: toBreakdown(statusCounts, isEn ? MATTER_STATUS_LABELS_EN : MATTER_STATUS_LABELS_FA),
+    byCategory: toBreakdown(categoryCounts, isEn ? MATTER_CATEGORY_LABELS_EN : MATTER_CATEGORY_LABELS_FA),
+    byPriority: toBreakdown(priorityCounts, isEn ? MATTER_PRIORITY_LABELS_EN : MATTER_PRIORITY_LABELS_FA),
   };
 }
 
@@ -262,7 +296,9 @@ export function buildLawyerWorkloadReport(params: {
   currentUid: string;
   currentDisplayName?: string;
   currentRoles?: readonly SystemRole[];
+  locale?: LocaleMode;
 }): LawyerWorkloadRow[] {
+  const isEn = (params.locale ?? 'fa') === 'en';
   const staffCandidates = params.memberships.filter(
     (m) =>
       m.status === 'ACTIVE' &&
@@ -277,7 +313,7 @@ export function buildLawyerWorkloadReport(params: {
   if (memberMap.size === 0 && params.currentUid) {
     memberMap.set(params.currentUid, {
       uid: params.currentUid,
-      memberDisplayName: params.currentDisplayName ?? 'عضو فعال',
+      memberDisplayName: params.currentDisplayName ?? (isEn ? 'Active Member' : 'عضو فعال'),
       roles: [...(params.currentRoles ?? ['LAWYER'])],
       status: 'ACTIVE',
     });
@@ -325,7 +361,9 @@ export function buildLawyerWorkloadReport(params: {
       return {
         uid,
         displayName: member.memberDisplayName,
-        roleSummary: member.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، '),
+        roleSummary: member.roles
+          .map((r) => (isEn ? ROLE_LABELS_EN[r] : ROLE_LABELS_FA[r]) ?? r)
+          .join(isEn ? ', ' : '، '),
         activeMattersCount,
         closedMattersCount,
         openTasksCount,
@@ -436,7 +474,9 @@ export function buildFinanceAnalyticsReport(params: {
   installments: ReadonlyArray<{ status: InstallmentStatus }>;
   timeframe?: ReportTimeframe;
   nowMs?: number;
+  locale?: LocaleMode;
 }): FinanceAnalyticsReport {
+  const isEn = (params.locale ?? 'fa') === 'en';
   const cutoff = getTimeframeCutoffMs(params.timeframe ?? 'ALL', params.nowMs ?? Date.now());
   const invoices = params.invoices.filter((inv) => isWithinTimeframe(inv.createdAtMs, cutoff));
   const expenses = params.expenses.filter((exp) => isWithinTimeframe(exp.createdAtMs, cutoff));
@@ -481,14 +521,14 @@ export function buildFinanceAnalyticsReport(params: {
     byInvoiceType: Array.from(typeMap.entries())
       .map(([type, stats]) => ({
         type,
-        label: INVOICE_TYPE_LABELS_FA[type] ?? type,
+        label: (isEn ? INVOICE_TYPE_LABELS_EN[type] : INVOICE_TYPE_LABELS_FA[type]) ?? type,
         ...stats,
       }))
       .sort((a, b) => b.totalAmount - a.totalAmount),
     byExpenseCategory: Array.from(expenseMap.entries())
       .map(([category, stats]) => ({
         category,
-        label: EXPENSE_CATEGORY_LABELS_FA[category] ?? category,
+        label: (isEn ? EXPENSE_CATEGORY_LABELS_EN[category] : EXPENSE_CATEGORY_LABELS_FA[category]) ?? category,
         ...stats,
       }))
       .sort((a, b) => b.totalAmount - a.totalAmount),

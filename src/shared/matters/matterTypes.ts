@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { toLatinDigits } from '../localization/jalali.ts';
+import type { LocaleMode } from '../localization/locale.ts';
 import {
   iranianNationalIdSchema,
   nonEmptyPersianTextSchema,
@@ -33,6 +34,23 @@ export const MATTER_CATEGORY_LABELS_FA: Record<MatterCategory, string> = {
   OTHER: 'سایر موضوعات حقوقی',
 };
 
+export const MATTER_CATEGORY_LABELS_EN: Record<MatterCategory, string> = {
+  CIVIL: 'Civil & Contractual',
+  CRIMINAL: 'Criminal Law',
+  FAMILY: 'Family Law',
+  COMMERCIAL: 'Commercial & Corporate',
+  ADMINISTRATIVE: 'Administrative & Regulatory',
+  EMPLOYMENT: 'Labor & Employment',
+  PROPERTY: 'Real Estate & Registry',
+  ENFORCEMENT: 'Judgment Enforcement',
+  APPEAL: 'Appellate & Supreme Review',
+  OTHER: 'Other Legal Matters',
+};
+
+export function getMatterCategoryLabel(category: MatterCategory, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? MATTER_CATEGORY_LABELS_EN : MATTER_CATEGORY_LABELS_FA)[category] ?? category;
+}
+
 export const MATTER_STATUSES = [
   'DRAFT',
   'INTAKE',
@@ -61,6 +79,23 @@ export const MATTER_STATUS_LABELS_FA: Record<MatterStatus, string> = {
   ARCHIVED: 'بایگانی‌شده',
 };
 
+export const MATTER_STATUS_LABELS_EN: Record<MatterStatus, string> = {
+  DRAFT: 'Draft',
+  INTAKE: 'Initial Intake',
+  UNDER_REVIEW: 'Legal Review',
+  ACTIVE: 'Active',
+  PENDING_CLIENT: 'Awaiting Client',
+  PENDING_COURT: 'Pending Court Action',
+  SUSPENDED: 'Suspended / Stayed',
+  APPEAL: 'Appeal / Cassation',
+  CLOSED: 'Closed',
+  ARCHIVED: 'Archived',
+};
+
+export function getMatterStatusLabel(status: MatterStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? MATTER_STATUS_LABELS_EN : MATTER_STATUS_LABELS_FA)[status] ?? status;
+}
+
 export const MATTER_PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
 export type MatterPriority = (typeof MATTER_PRIORITIES)[number];
 
@@ -70,6 +105,17 @@ export const MATTER_PRIORITY_LABELS_FA: Record<MatterPriority, string> = {
   HIGH: 'بالا',
   URGENT: 'فوری',
 };
+
+export const MATTER_PRIORITY_LABELS_EN: Record<MatterPriority, string> = {
+  LOW: 'Low',
+  NORMAL: 'Normal',
+  HIGH: 'High',
+  URGENT: 'Urgent',
+};
+
+export function getMatterPriorityLabel(priority: MatterPriority, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? MATTER_PRIORITY_LABELS_EN : MATTER_PRIORITY_LABELS_FA)[priority] ?? priority;
+}
 
 export const PROCEEDING_STAGES = [
   'PRE_LITIGATION',
@@ -95,6 +141,21 @@ export const PROCEEDING_STAGE_LABELS_FA: Record<ProceedingStage, string> = {
   ADMINISTRATIVE_REVIEW: 'کمیسیون‌ها و دیوان عدالت اداری',
 };
 
+export const PROCEEDING_STAGE_LABELS_EN: Record<ProceedingStage, string> = {
+  PRE_LITIGATION: 'Pre-Litigation & Formal Notice',
+  PROSECUTION: 'Prosecution & Investigation',
+  FIRST_INSTANCE: 'Court of First Instance',
+  APPEAL_STAGE: 'Appellate Court',
+  SUPREME_COURT: 'Supreme Court / Retrial',
+  ENFORCEMENT_STAGE: 'Enforcement Office',
+  ARBITRATION: 'Arbitration',
+  ADMINISTRATIVE_REVIEW: 'Administrative Tribunals',
+};
+
+export function getProceedingStageLabel(stage: ProceedingStage, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? PROCEEDING_STAGE_LABELS_EN : PROCEEDING_STAGE_LABELS_FA)[stage] ?? stage;
+}
+
 export const PROCEEDING_STATUSES = ['OPEN', 'STAYED', 'DECIDED', 'CLOSED'] as const;
 export type ProceedingStatus = (typeof PROCEEDING_STATUSES)[number];
 
@@ -104,6 +165,17 @@ export const PROCEEDING_STATUS_LABELS_FA: Record<ProceedingStatus, string> = {
   DECIDED: 'صدور رای / قرار',
   CLOSED: 'بسته‌شده',
 };
+
+export const PROCEEDING_STATUS_LABELS_EN: Record<ProceedingStatus, string> = {
+  OPEN: 'Open',
+  STAYED: 'Stayed',
+  DECIDED: 'Ruling Issued',
+  CLOSED: 'Closed',
+};
+
+export function getProceedingStatusLabel(status: ProceedingStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? PROCEEDING_STATUS_LABELS_EN : PROCEEDING_STATUS_LABELS_FA)[status] ?? status;
+}
 
 export const MATTER_PARTY_ROLES = [
   'CLIENT_PLAINTIFF',
@@ -124,6 +196,19 @@ export const MATTER_PARTY_ROLE_LABELS_FA: Record<MatterPartyRole, string> = {
   WITNESS: 'گواه / مطلع',
   RELATED_ORGANIZATION: 'نهاد یا سازمان مرتبط',
 };
+
+export const MATTER_PARTY_ROLE_LABELS_EN: Record<MatterPartyRole, string> = {
+  CLIENT_PLAINTIFF: 'Client (Plaintiff / Complainant)',
+  CLIENT_DEFENDANT: 'Client (Defendant / Accused)',
+  OPPOSING_PARTY: 'Opposing Party',
+  THIRD_PARTY: 'Third Party / Intervenor',
+  WITNESS: 'Witness',
+  RELATED_ORGANIZATION: 'Related Organization / Authority',
+};
+
+export function getMatterPartyRoleLabel(role: MatterPartyRole, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? MATTER_PARTY_ROLE_LABELS_EN : MATTER_PARTY_ROLE_LABELS_FA)[role] ?? role;
+}
 
 export const MATTER_EVENT_TYPES = [
   'STATUS_CHANGE',
@@ -150,6 +235,22 @@ export const MATTER_EVENT_TYPE_LABELS_FA: Record<MatterEventType, string> = {
   LAWYER_ASSIGNED: 'تغییر یا انتصاب وکیل',
   CLIENT_UPDATE: 'اعلام پیشرفت به موکل',
 };
+
+export const MATTER_EVENT_TYPE_LABELS_EN: Record<MatterEventType, string> = {
+  STATUS_CHANGE: 'Status Transition',
+  MATTER_CREATED: 'Matter Opened',
+  MATTER_PROMOTED_FORMAL: 'Promoted to Formal Court Matter',
+  PROCEEDING_ADDED: 'Proceeding Added',
+  CASE_REFERENCE_ADDED: 'Official Case Reference Added',
+  FILING_SUBMITTED: 'Brief / Filing Submitted',
+  HEARING_RESULT: 'Hearing Outcome Recorded',
+  LAWYER_ASSIGNED: 'Counsel Assigned',
+  CLIENT_UPDATE: 'Client Progress Update',
+};
+
+export function getMatterEventTypeLabel(eventType: MatterEventType, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? MATTER_EVENT_TYPE_LABELS_EN : MATTER_EVENT_TYPE_LABELS_FA)[eventType] ?? eventType;
+}
 
 export const createMatterSchema = z.object({
   title: nonEmptyPersianTextSchema(3, 180),

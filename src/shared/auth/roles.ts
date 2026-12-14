@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LocaleMode } from '../localization/locale.ts';
 import { toLatinDigits } from '../localization/jalali.ts';
 import {
   iranianMobileSchema,
@@ -50,6 +51,25 @@ export const ROLE_LABELS_FA: Record<SystemRole, string> = {
   FINANCE_OFFICER: 'مسئول مالی',
   CLIENT: 'موکل',
 };
+
+export const ROLE_LABELS_EN: Record<SystemRole, string> = {
+  PLATFORM_SUPER_ADMIN: 'Platform Super Admin',
+  FIRM_OWNER: 'Firm Owner',
+  FIRM_ADMIN: 'Firm Administrator',
+  SENIOR_LAWYER: 'Senior Counsel',
+  LAWYER: 'Attorney at Law',
+  JUNIOR_LAWYER: 'Associate / Junior Counsel',
+  LEGAL_ASSISTANT: 'Legal Assistant',
+  INTERN: 'Legal Intern',
+  SECRETARY: 'Intake & Secretary',
+  FINANCE_OFFICER: 'Finance Officer',
+  CLIENT: 'Client',
+};
+
+export function getRoleLabel(role: string, locale: LocaleMode = 'fa'): string {
+  const dict = locale === 'en' ? ROLE_LABELS_EN : ROLE_LABELS_FA;
+  return dict[role as SystemRole] ?? role;
+}
 
 export type PermissionCode =
   | 'firm.settings.manage'

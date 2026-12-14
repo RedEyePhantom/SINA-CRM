@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LocaleMode } from '../localization/locale.ts';
 import { nonEmptyPersianTextSchema } from '../validation/primitives.ts';
 
 export const AI_TASK_MODES = [
@@ -17,6 +18,17 @@ export const AI_TASK_MODE_LABELS_FA: Record<AiTaskMode, string> = {
   DRAFT_OUTLINE: 'پیش‌نویس ساختار لایحه / نامه',
 };
 
+export const AI_TASK_MODE_LABELS_EN: Record<AiTaskMode, string> = {
+  LEGAL_QNA: 'Grounded Legal Q&A',
+  MATTER_SUMMARY: 'Matter Summary & Analysis',
+  DOCUMENT_ANALYSIS: 'Document Review & Risk Audit',
+  DRAFT_OUTLINE: 'Brief / Notice Structural Outline',
+};
+
+export function getAiTaskModeLabel(mode: AiTaskMode, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? AI_TASK_MODE_LABELS_EN : AI_TASK_MODE_LABELS_FA)[mode] ?? mode;
+}
+
 export const AI_SOURCE_CATEGORIES = [
   'PRIVATE_FIRM',
   'OFFICIAL_LEGAL',
@@ -30,6 +42,16 @@ export const AI_SOURCE_CATEGORY_LABELS_FA: Record<AiSourceCategory, string> = {
   OFFICIAL_LEGAL: 'قوانین، آرای وحدت رویه و منابع رسمی',
   INTERNET_RESEARCH: 'پژوهش عمومی اینترنتی (نیازمند راستی‌آزمایی)',
 };
+
+export const AI_SOURCE_CATEGORY_LABELS_EN: Record<AiSourceCategory, string> = {
+  PRIVATE_FIRM: 'Private Firm Matters & Vault Documents',
+  OFFICIAL_LEGAL: 'Statutes, Precedents & Official Sources',
+  INTERNET_RESEARCH: 'Public Legal Research (Requires Verification)',
+};
+
+export function getAiSourceCategoryLabel(category: AiSourceCategory, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? AI_SOURCE_CATEGORY_LABELS_EN : AI_SOURCE_CATEGORY_LABELS_FA)[category] ?? category;
+}
 
 export const AI_REVIEW_STATUSES = [
   'PENDING_LAWYER_REVIEW',
@@ -46,6 +68,17 @@ export const AI_REVIEW_STATUS_LABELS_FA: Record<AiReviewStatus, string> = {
   NEEDS_REVISION: 'نیازمند اصلاح و بازنگری',
   REJECTED: 'رد شده',
 };
+
+export const AI_REVIEW_STATUS_LABELS_EN: Record<AiReviewStatus, string> = {
+  PENDING_LAWYER_REVIEW: 'Pending Attorney Review',
+  APPROVED: 'Approved by Counsel',
+  NEEDS_REVISION: 'Needs Revision',
+  REJECTED: 'Rejected',
+};
+
+export function getAiReviewStatusLabel(status: AiReviewStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? AI_REVIEW_STATUS_LABELS_EN : AI_REVIEW_STATUS_LABELS_FA)[status] ?? status;
+}
 
 export const AI_CITATION_VERIFICATION_STATUSES = [
   'GROUNDED_FIRM',
@@ -68,8 +101,25 @@ export const AI_RETENTION_POLICY_LABELS_FA: Record<AiRetentionPolicy, string> = 
   STANDARD_90_DAYS: 'نگهداری استاندارد نشست‌ها تا ۹۰ روز',
 };
 
+export const AI_RETENTION_POLICY_LABELS_EN: Record<AiRetentionPolicy, string> = {
+  ZERO_DATA_RETENTION: 'Zero Data Retention (No Model Training)',
+  FIRM_AUDIT_ONLY: 'Firm Audit Log Only',
+  STANDARD_90_DAYS: 'Standard 90-Day Session Retention',
+};
+
+export function getAiRetentionPolicyLabel(policy: AiRetentionPolicy, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? AI_RETENTION_POLICY_LABELS_EN : AI_RETENTION_POLICY_LABELS_FA)[policy] ?? policy;
+}
+
 export const DEFAULT_CONSENT_NOTICE_FA =
   'استفاده از دستیار هوشمند صرفاً کمکی است و پیش‌نویس یا تحلیل ارائه‌شده جایگزین قضاوت، استناد به متن مصوب قانون و تایید نهایی وکیل مسئول نیست.';
+
+export const DEFAULT_CONSENT_NOTICE_EN =
+  'The AI assistant provides advisory support only; no draft or analysis replaces independent legal judgment, statutory verification, or final approval by responsible counsel.';
+
+export function getDefaultAiConsentNotice(locale: LocaleMode = 'fa'): string {
+  return locale === 'en' ? DEFAULT_CONSENT_NOTICE_EN : DEFAULT_CONSENT_NOTICE_FA;
+}
 
 export interface AiGovernancePolicy {
   policyId: 'default';

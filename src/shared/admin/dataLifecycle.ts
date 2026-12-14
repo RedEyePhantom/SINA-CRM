@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LocaleMode } from '../localization/locale.ts';
 
 export const TEST_DATA_ID_PREFIX = 'td_' as const;
 export const FACTORY_RESET_KEYWORD = 'RESET' as const;
@@ -65,6 +66,37 @@ export const TRASH_RESOURCE_LABELS_FA: Record<TrashResourceType, string> = {
   AI_DRAFT: 'پیش‌نویس هوشمند',
   INVITATION: 'دعوت‌نامه همکاری',
 };
+
+export const TRASH_RESOURCE_LABELS_EN: Record<TrashResourceType, string> = {
+  DEPARTMENT: 'Practice Department',
+  HOLIDAY: 'Firm Holiday',
+  CLIENT: 'Client Record',
+  INQUIRY: 'Intake Inquiry',
+  OPPOSING_PARTY: 'Opposing Party',
+  CONFLICT_CHECK: 'Conflict Check',
+  CONSULTATION: 'Consultation Appointment',
+  MATTER: 'Legal Matter',
+  MATTER_PROCEEDING: 'Court Proceeding',
+  CASE_REFERENCE: 'Official Case Reference',
+  MATTER_PARTY: 'Matter Party',
+  MATTER_NOTE: 'Internal Matter Note',
+  TASK: 'Task',
+  DEADLINE: 'Statutory Deadline',
+  CALENDAR_EVENT: 'Calendar Event',
+  DOCUMENT: 'Vault Document',
+  THREAD: 'Message Thread',
+  NOTIFICATION: 'Notification',
+  INVOICE: 'Invoice',
+  EXPENSE: 'Case Expense',
+  KNOWLEDGE_SOURCE: 'Knowledge Source',
+  AI_SESSION: 'AI Assistant Session',
+  AI_DRAFT: 'AI Legal Draft',
+  INVITATION: 'Team Invitation',
+};
+
+export function getTrashResourceLabel(type: TrashResourceType, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? TRASH_RESOURCE_LABELS_EN : TRASH_RESOURCE_LABELS_FA)[type] ?? type;
+}
 
 export interface TrashEntryRecord {
   trashId: string;
@@ -166,7 +198,9 @@ export function checkDeletionDependencies(
   resourceType: TrashResourceType,
   record: Record<string, unknown>,
   ctx: DependencyContext,
+  locale: LocaleMode = 'fa',
 ): DependencyCheckResult {
+  const isEn = locale === 'en';
   const blockingReasons: string[] = [];
   const warningNotes: string[] = [];
 
@@ -177,7 +211,9 @@ export function checkDeletionDependencies(
     );
     if (linkedMatters.length > 0) {
       blockingReasons.push(
-        `این دپارتمان در ${linkedMatters.length} پرونده فعال/باز استفاده شده است؛ ابتدا دپارتمان پرونده‌ها را تغییر دهید.`,
+        isEn
+          ? `This department is assigned to ${linkedMatters.length} active/open matter(s); reassign those matters first.`
+          : `این دپارتمان در ${linkedMatters.length} پرونده فعال/باز استفاده شده است؛ ابتدا دپارتمان پرونده‌ها را تغییر دهید.`,
       );
     }
   } else if (resourceType === 'CLIENT') {
@@ -186,13 +222,25 @@ export function checkDeletionDependencies(
     const linkedInvoices = (ctx.invoices ?? []).filter((i) => i.clientId === clientId && i.status !== 'VOID');
     const linkedConsultations = (ctx.consultations ?? []).filter((c) => c.clientId === clientId);
     if (linkedMatters.length > 0) {
-      blockingReasons.push(`${linkedMatters.length} پرونده حقوقی به این موکل متصل است.`);
+      blockingReasons.push(
+        isEn
+          ? `${linkedMatters.length} legal matter(s) are linked to this client.`
+          : `${linkedMatters.length} پرونده حقوقی به این موکل متصل است.`,
+      );
     }
     if (linkedInvoices.length > 0) {
-      blockingReasons.push(`${linkedInvoices.length} صورت‌حساب مالی (غیرابطال‌شده) به این موکل متصل است.`);
+      blockingReasons.push(
+        isEn
+          ? `${linkedInvoices.length} non-void invoice(s) are linked to this client.`
+          : `${linkedInvoices.length} صورت‌حساب مالی (غیرابطال‌شده) به این موکل متصل است.`,
+      );
     }
     if (linkedConsultations.length > 0) {
-      warningNotes.push(`${linkedConsultations.length} نوبت مشاوره با نام این موکل ثبت شده است.`);
+      warningNotes.push(
+        isEn
+          ? `${linkedConsultations.length} consultation record(s) exist for this client.`
+          : `${linkedConsultations.length} نوبت مشاوره با نام این موکل ثبت شده است.`,
+      );
     }
   } else if (resourceType === 'MATTER') {
     const matterId = String(record.matterId ?? '');
@@ -207,22 +255,42 @@ export function checkDeletionDependencies(
     );
     const linkedDocs = (ctx.documents ?? []).filter((d) => d.matterId === matterId);
     if (activeInvoices.length > 0) {
-      blockingReasons.push(`${activeInvoices.length} صورت‌حساب مالی فعال به این پرونده متصل است.`);
+      blockingReasons.push(
+        isEn
+          ? `${activeInvoices.length} active invoice(s) are linked to this matter.`
+          : `${activeInvoices.length} صورت‌حساب مالی فعال به این پرونده متصل است.`,
+      );
     }
     if (openTasks.length > 0) {
-      blockingReasons.push(`${openTasks.length} وظیفه باز به این پرونده متصل است.`);
+      blockingReasons.push(
+        isEn
+          ? `${openTasks.length} open task(s) are linked to this matter.`
+          : `${openTasks.length} وظیفه باز به این پرونده متصل است.`,
+      );
     }
     if (openDeadlines.length > 0) {
-      blockingReasons.push(`${openDeadlines.length} مهلت قانونی باز در این پرونده ثبت شده است.`);
+      blockingReasons.push(
+        isEn
+          ? `${openDeadlines.length} open statutory deadline(s) are linked to this matter.`
+          : `${openDeadlines.length} مهلت قانونی باز در این پرونده ثبت شده است.`,
+      );
     }
     if (linkedDocs.length > 0) {
-      blockingReasons.push(`${linkedDocs.length} سند در خزانه به این پرونده متصل است؛ ابتدا اسناد وابسته را حذف یا منتقل کنید.`);
+      blockingReasons.push(
+        isEn
+          ? `${linkedDocs.length} vault document(s) are linked to this matter; remove or reassign them first.`
+          : `${linkedDocs.length} سند در خزانه به این پرونده متصل است؛ ابتدا اسناد وابسته را حذف یا منتقل کنید.`,
+      );
     }
   } else if (resourceType === 'MATTER_PROCEEDING') {
     const proceedingId = String(record.proceedingId ?? '');
     const refs = (ctx.caseReferences ?? []).filter((r) => r.proceedingId === proceedingId);
     if (refs.length > 0) {
-      blockingReasons.push(`${refs.length} شماره پرونده دادگستری به این مرحله رسیدگی متصل است.`);
+      blockingReasons.push(
+        isEn
+          ? `${refs.length} official case reference(s) are linked to this proceeding.`
+          : `${refs.length} شماره پرونده دادگستری به این مرحله رسیدگی متصل است.`,
+      );
     }
   } else if (resourceType === 'INVOICE') {
     const invoiceId = String(record.invoiceId ?? '');
@@ -230,18 +298,28 @@ export function checkDeletionDependencies(
     const linkedPayments = (ctx.payments ?? []).filter((p) => p.invoiceId === invoiceId);
     if (paidAmount > 0 || linkedPayments.length > 0) {
       blockingReasons.push(
-        'برای حفظ یکپارچگی دفتر کل مالی، صورت‌حساب دارای پرداخت ثبت‌شده قابل حذف مستقیم نیست (می‌توانید باطل/مسترد کنید).',
+        isEn
+          ? 'To preserve financial ledger integrity, invoices with recorded payments cannot be deleted directly (void or refund instead).'
+          : 'برای حفظ یکپارچگی دفتر کل مالی، صورت‌حساب دارای پرداخت ثبت‌شده قابل حذف مستقیم نیست (می‌توانید باطل/مسترد کنید).',
       );
     }
   } else if (resourceType === 'EXPENSE') {
     const status = String(record.status ?? '');
     if (status === 'BILLED' || status === 'REIMBURSED') {
-      blockingReasons.push('هزینه فاکتور‌شده یا تسویه‌شده قابل حذف نیست.');
+      blockingReasons.push(
+        isEn
+          ? 'Billed or reimbursed expenses cannot be deleted.'
+          : 'هزینه فاکتور‌شده یا تسویه‌شده قابل حذف نیست.',
+      );
     }
   } else if (resourceType === 'AI_DRAFT') {
     const status = String(record.status ?? '');
     if (status === 'FINALIZED') {
-      blockingReasons.push('پیش‌نویس نهایی‌شده (FINALIZED) قفل حقوقی دارد و نباید حذف شود.');
+      blockingReasons.push(
+        isEn
+          ? 'Finalized AI drafts (FINALIZED) are legally locked and cannot be deleted.'
+          : 'پیش‌نویس نهایی‌شده (FINALIZED) قفل حقوقی دارد و نباید حذف شود.',
+      );
     }
   }
 
@@ -425,17 +503,27 @@ export async function buildVerifiedBackupEnvelope(
 
 export async function parseAndVerifyBackupEnvelope(
   rawJson: string,
+  locale: LocaleMode = 'fa',
 ): Promise<{ valid: true; bundle: FirmBackupBundle } | { valid: false; error: string }> {
+  const isEn = locale === 'en';
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
   } catch {
-    return { valid: false, error: 'فایل پشتیبان ساختار JSON معتبری ندارد.' };
+    return {
+      valid: false,
+      error: isEn ? 'Backup file does not contain valid JSON.' : 'فایل پشتیبان ساختار JSON معتبری ندارد.',
+    };
   }
 
   const schemaCheck = firmBackupBundleSchema.safeParse(parsed);
   if (!schemaCheck.success) {
-    return { valid: false, error: 'ساختار نسخه پشتیبان با فرمت استاندارد نرم‌افزار مطابقت ندارد.' };
+    return {
+      valid: false,
+      error: isEn
+        ? 'Backup structure does not match the platform archive specification.'
+        : 'ساختار نسخه پشتیبان با فرمت استاندارد نرم‌افزار مطابقت ندارد.',
+    };
   }
 
   const bundle = schemaCheck.data;
@@ -448,7 +536,9 @@ export async function parseAndVerifyBackupEnvelope(
     if (expected !== bundle.checksumSha256) {
       return {
         valid: false,
-        error: 'کنترل یکپارچگی (SHA-256) نسخه پشتیبان ناموفق بود؛ فایل ممکن است ناقص یا دستکاری شده باشد.',
+        error: isEn
+          ? 'Backup integrity check (SHA-256) failed; the archive may be corrupted or modified.'
+          : 'کنترل یکپارچگی (SHA-256) نسخه پشتیبان ناموفق بود؛ فایل ممکن است ناقص یا دستکاری شده باشد.',
       };
     }
   }

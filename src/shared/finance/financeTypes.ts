@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { CurrencyUnit } from '../localization/currency.ts';
 import { toLatinDigits } from '../localization/jalali.ts';
+import type { LocaleMode } from '../localization/locale.ts';
 import { addJalaliMonths, getJalaliPartsFromGregorian } from '../schedule/deadlineCalculator.ts';
 import { nonEmptyPersianTextSchema } from '../validation/primitives.ts';
 
@@ -28,6 +29,18 @@ export const INVOICE_TYPE_LABELS_FA: Record<InvoiceType, string> = {
   CASE_EXPENSE: 'بازپرداخت هزینه پرونده',
 };
 
+export const INVOICE_TYPE_LABELS_EN: Record<InvoiceType, string> = {
+  CONSULTATION_FEE: 'Consultation Fee',
+  RETAINER: 'Retainer / Advance',
+  LEGAL_FEES: 'Legal Representation Fee',
+  INSTALLMENT_PLAN: 'Installment Fee Plan',
+  CASE_EXPENSE: 'Case Expense Reimbursement',
+};
+
+export function getInvoiceTypeLabel(type: InvoiceType, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? INVOICE_TYPE_LABELS_EN : INVOICE_TYPE_LABELS_FA)[type] ?? type;
+}
+
 export const INVOICE_STATUSES = [
   'DRAFT',
   'ISSUED',
@@ -50,6 +63,20 @@ export const INVOICE_STATUS_LABELS_FA: Record<InvoiceStatus, string> = {
   REFUNDED: 'مستردشده',
 };
 
+export const INVOICE_STATUS_LABELS_EN: Record<InvoiceStatus, string> = {
+  DRAFT: 'Draft',
+  ISSUED: 'Issued',
+  PARTIALLY_PAID: 'Partially Paid',
+  PAID: 'Paid in Full',
+  OVERDUE: 'Overdue',
+  VOID: 'Voided',
+  REFUNDED: 'Refunded',
+};
+
+export function getInvoiceStatusLabel(status: InvoiceStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? INVOICE_STATUS_LABELS_EN : INVOICE_STATUS_LABELS_FA)[status] ?? status;
+}
+
 export const INSTALLMENT_STATUSES = ['PENDING', 'PAID', 'OVERDUE', 'WAIVED'] as const;
 
 export type InstallmentStatus = (typeof INSTALLMENT_STATUSES)[number];
@@ -60,6 +87,17 @@ export const INSTALLMENT_STATUS_LABELS_FA: Record<InstallmentStatus, string> = {
   OVERDUE: 'معوق',
   WAIVED: 'بخشیده‌شده',
 };
+
+export const INSTALLMENT_STATUS_LABELS_EN: Record<InstallmentStatus, string> = {
+  PENDING: 'Pending Due Date',
+  PAID: 'Paid',
+  OVERDUE: 'Overdue',
+  WAIVED: 'Waived',
+};
+
+export function getInstallmentStatusLabel(status: InstallmentStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? INSTALLMENT_STATUS_LABELS_EN : INSTALLMENT_STATUS_LABELS_FA)[status] ?? status;
+}
 
 export const PAYMENT_METHODS = [
   'SANDBOX_GATEWAY',
@@ -77,6 +115,17 @@ export const PAYMENT_METHOD_LABELS_FA: Record<PaymentMethod, string> = {
   CASH: 'نقدی با رسید رسمی',
 };
 
+export const PAYMENT_METHOD_LABELS_EN: Record<PaymentMethod, string> = {
+  SANDBOX_GATEWAY: 'Online Sandbox Gateway',
+  BANK_TRANSFER: 'Bank Transfer / IBAN',
+  CARD_POS: 'Office Card Terminal',
+  CASH: 'Cash (Official Receipt)',
+};
+
+export function getPaymentMethodLabel(method: PaymentMethod, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? PAYMENT_METHOD_LABELS_EN : PAYMENT_METHOD_LABELS_FA)[method] ?? method;
+}
+
 export const PAYMENT_ENTRY_KINDS = ['PAYMENT', 'REFUND'] as const;
 
 export type PaymentEntryKind = (typeof PAYMENT_ENTRY_KINDS)[number];
@@ -85,6 +134,15 @@ export const PAYMENT_ENTRY_KIND_LABELS_FA: Record<PaymentEntryKind, string> = {
   PAYMENT: 'دریافت وجه',
   REFUND: 'استرداد وجه',
 };
+
+export const PAYMENT_ENTRY_KIND_LABELS_EN: Record<PaymentEntryKind, string> = {
+  PAYMENT: 'Payment Received',
+  REFUND: 'Refund Issued',
+};
+
+export function getPaymentEntryKindLabel(kind: PaymentEntryKind, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? PAYMENT_ENTRY_KIND_LABELS_EN : PAYMENT_ENTRY_KIND_LABELS_FA)[kind] ?? kind;
+}
 
 export const PAYMENT_STATUSES = ['VERIFIED', 'REFUNDED', 'FAILED'] as const;
 
@@ -110,6 +168,19 @@ export const EXPENSE_CATEGORY_LABELS_FA: Record<ExpenseCategory, string> = {
   OTHER: 'سایر هزینه‌های پرونده',
 };
 
+export const EXPENSE_CATEGORY_LABELS_EN: Record<ExpenseCategory, string> = {
+  COURT_FEE: 'Court Filing & Stamp Fee',
+  EXPERT_FEE: 'Court-Appointed Expert Fee',
+  TRANSLATION: 'Certified Translation',
+  TRAVEL: 'Travel & Dispatch',
+  ADMINISTRATIVE: 'Administrative & Registry Fee',
+  OTHER: 'Other Case Expense',
+};
+
+export function getExpenseCategoryLabel(category: ExpenseCategory, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? EXPENSE_CATEGORY_LABELS_EN : EXPENSE_CATEGORY_LABELS_FA)[category] ?? category;
+}
+
 export const EXPENSE_STATUSES = ['RECORDED', 'BILLED', 'REIMBURSED', 'VOID'] as const;
 
 export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
@@ -120,6 +191,17 @@ export const EXPENSE_STATUS_LABELS_FA: Record<ExpenseStatus, string> = {
   REIMBURSED: 'تسویه‌شده',
   VOID: 'لغوشده',
 };
+
+export const EXPENSE_STATUS_LABELS_EN: Record<ExpenseStatus, string> = {
+  RECORDED: 'Recorded',
+  BILLED: 'Billed on Invoice',
+  REIMBURSED: 'Reimbursed',
+  VOID: 'Voided',
+};
+
+export function getExpenseStatusLabel(status: ExpenseStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? EXPENSE_STATUS_LABELS_EN : EXPENSE_STATUS_LABELS_FA)[status] ?? status;
+}
 
 export const LEDGER_ENTRY_TYPES = [
   'INVOICE_ISSUED',
@@ -138,6 +220,18 @@ export const LEDGER_ENTRY_TYPE_LABELS_FA: Record<LedgerEntryType, string> = {
   EXPENSE_RECORDED: 'ثبت هزینه',
   INVOICE_VOIDED: 'ابطال صورتحساب',
 };
+
+export const LEDGER_ENTRY_TYPE_LABELS_EN: Record<LedgerEntryType, string> = {
+  INVOICE_ISSUED: 'Invoice Issued',
+  PAYMENT_RECEIVED: 'Payment Collected',
+  REFUND_ISSUED: 'Refund Recorded',
+  EXPENSE_RECORDED: 'Expense Recorded',
+  INVOICE_VOIDED: 'Invoice Voided',
+};
+
+export function getLedgerEntryTypeLabel(entryType: LedgerEntryType, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? LEDGER_ENTRY_TYPE_LABELS_EN : LEDGER_ENTRY_TYPE_LABELS_FA)[entryType] ?? entryType;
+}
 
 export type LedgerDirection = 'DEBIT' | 'CREDIT';
 
@@ -158,17 +252,31 @@ export interface ComputedInvoiceTotals {
 
 export const MAX_FINANCE_AMOUNT = 1_000_000_000_000;
 
-export function assertSafeIntegerAmount(value: number, fieldLabel = 'مبلغ'): number {
+export function assertSafeIntegerAmount(
+  value: number,
+  fieldLabel = 'مبلغ',
+  locale: LocaleMode = 'fa',
+): number {
   if (!Number.isSafeInteger(value) || value < 0 || value > MAX_FINANCE_AMOUNT) {
-    throw new RangeError(`${fieldLabel} باید عدد صحیح نامنفی در محدوده مجاز باشد.`);
+    throw new RangeError(
+      locale === 'en'
+        ? `${fieldLabel} must be a non-negative integer within the permitted range.`
+        : `${fieldLabel} باید عدد صحیح نامنفی در محدوده مجاز باشد.`,
+    );
   }
   return value;
 }
 
-export function assertSameCurrencyUnit(firmUnit: CurrencyUnit, recordUnit: CurrencyUnit): void {
+export function assertSameCurrencyUnit(
+  firmUnit: CurrencyUnit,
+  recordUnit: CurrencyUnit,
+  locale: LocaleMode = 'fa',
+): void {
   if (firmUnit !== recordUnit) {
     throw new Error(
-      `عدم تطابق واحد پولی: دفترکل این موسسه صرفاً با واحد «${firmUnit}» کار می‌کند و ترکیب ریال و تومان مجاز نیست.`,
+      locale === 'en'
+        ? `Currency mismatch: this firm's ledger operates exclusively in "${firmUnit}" and cannot mix IRR and IRT.`
+        : `عدم تطابق واحد پولی: دفترکل این موسسه صرفاً با واحد «${firmUnit}» کار می‌کند و ترکیب ریال و تومان مجاز نیست.`,
     );
   }
 }
@@ -177,27 +285,53 @@ export function computeInvoiceTotals(
   rawItems: ReadonlyArray<{ title: string; quantity: number; unitPrice: number }>,
   discountAmount: number,
   taxPercent: number,
+  locale: LocaleMode = 'fa',
 ): ComputedInvoiceTotals {
+  const isEn = locale === 'en';
   if (rawItems.length === 0 || rawItems.length > 20) {
-    throw new Error('صورتحساب باید بین ۱ تا ۲۰ ردیف داشته باشد.');
+    throw new Error(
+      isEn
+        ? 'An invoice must contain between 1 and 20 line items.'
+        : 'صورتحساب باید بین ۱ تا ۲۰ ردیف داشته باشد.',
+    );
   }
-  const cleanDiscount = assertSafeIntegerAmount(discountAmount, 'تخفیف');
+  const cleanDiscount = assertSafeIntegerAmount(
+    discountAmount,
+    isEn ? 'Discount' : 'تخفیف',
+    locale,
+  );
   if (!Number.isInteger(taxPercent) || taxPercent < 0 || taxPercent > 25) {
-    throw new RangeError('درصد مالیات باید عدد صحیح بین ۰ تا ۲۵ باشد.');
+    throw new RangeError(
+      isEn
+        ? 'Tax percentage must be an integer between 0 and 25.'
+        : 'درصد مالیات باید عدد صحیح بین ۰ تا ۲۵ باشد.',
+    );
   }
 
   let subtotalAmount = 0;
   const lineItems: InvoiceLineItem[] = rawItems.map((item) => {
     const qty = Math.trunc(item.quantity);
-    const unitPrice = assertSafeIntegerAmount(Math.trunc(item.unitPrice), 'مبلغ واحد');
+    const unitPrice = assertSafeIntegerAmount(
+      Math.trunc(item.unitPrice),
+      isEn ? 'Unit price' : 'مبلغ واحد',
+      locale,
+    );
     if (!Number.isInteger(qty) || qty < 1 || qty > 1000) {
-      throw new RangeError('تعداد ردیف صورتحساب باید بین ۱ تا ۱۰۰۰ باشد.');
+      throw new RangeError(
+        isEn
+          ? 'Line item quantity must be between 1 and 1000.'
+          : 'تعداد ردیف صورتحساب باید بین ۱ تا ۱۰۰۰ باشد.',
+      );
     }
     if (unitPrice < 1) {
-      throw new RangeError('مبلغ واحد ردیف صورتحساب باید بزرگتر از صفر باشد.');
+      throw new RangeError(
+        isEn
+          ? 'Line item unit price must be greater than zero.'
+          : 'مبلغ واحد ردیف صورتحساب باید بزرگتر از صفر باشد.',
+      );
     }
     const lineTotal = qty * unitPrice;
-    assertSafeIntegerAmount(lineTotal, 'جمع ردیف');
+    assertSafeIntegerAmount(lineTotal, isEn ? 'Line total' : 'جمع ردیف', locale);
     subtotalAmount += lineTotal;
     return {
       title: item.title.trim(),
@@ -208,13 +342,17 @@ export function computeInvoiceTotals(
   });
 
   if (cleanDiscount >= subtotalAmount) {
-    throw new Error('مبلغ تخفیف نمی‌تواند برابر یا بیشتر از جمع کل ردیف‌ها باشد.');
+    throw new Error(
+      isEn
+        ? 'Discount cannot equal or exceed the line-item subtotal.'
+        : 'مبلغ تخفیف نمی‌تواند برابر یا بیشتر از جمع کل ردیف‌ها باشد.',
+    );
   }
 
   const taxableBase = subtotalAmount - cleanDiscount;
   const taxAmount = Math.trunc((taxableBase * taxPercent) / 100);
   const totalAmount = taxableBase + taxAmount;
-  assertSafeIntegerAmount(totalAmount, 'مبلغ نهایی صورتحساب');
+  assertSafeIntegerAmount(totalAmount, isEn ? 'Invoice total' : 'مبلغ نهایی صورتحساب', locale);
 
   return {
     lineItems,
@@ -229,20 +367,30 @@ export function generateInstallmentSchedule(
   totalAmount: number,
   count: number,
   firstDueGregorian: string,
+  locale: LocaleMode = 'fa',
 ): Array<{
   installmentNumber: number;
   amount: number;
   dueDateJalali: string;
   dueDateGregorian: string;
 }> {
-  const safeTotal = assertSafeIntegerAmount(totalAmount, 'مبلغ کل');
+  const isEn = locale === 'en';
+  const safeTotal = assertSafeIntegerAmount(totalAmount, isEn ? 'Total amount' : 'مبلغ کل', locale);
   if (safeTotal < count || count < 1 || count > 24) {
-    throw new RangeError('تعداد اقساط باید بین ۱ تا ۲۴ و متناسب با مبلغ کل باشد.');
+    throw new RangeError(
+      isEn
+        ? 'Installment count must be between 1 and 24 and fit within the total amount.'
+        : 'تعداد اقساط باید بین ۱ تا ۲۴ و متناسب با مبلغ کل باشد.',
+    );
   }
 
   const parsedDue = gregorianYmdSchema.safeParse(firstDueGregorian);
   if (!parsedDue.success) {
-    throw new Error('تاریخ اولین سررسید معتبر نیست (YYYY-MM-DD).');
+    throw new Error(
+      isEn
+        ? 'First installment due date is invalid (YYYY-MM-DD).'
+        : 'تاریخ اولین سررسید معتبر نیست (YYYY-MM-DD).',
+    );
   }
 
   const baseShare = Math.trunc(safeTotal / count);

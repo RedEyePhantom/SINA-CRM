@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { toLatinDigits } from '../localization/jalali.ts';
+import type { LocaleMode } from '../localization/locale.ts';
 import {
   iranianMobileSchema,
   isValidIranianNationalId,
@@ -37,6 +38,24 @@ export const CLIENT_LIFECYCLE_LABELS_FA: Record<ClientLifecycleStage, string> = 
   ARCHIVED: 'بایگانی شده',
 };
 
+export const CLIENT_LIFECYCLE_LABELS_EN: Record<ClientLifecycleStage, string> = {
+  LEAD: 'Initial Lead',
+  INQUIRY_RECEIVED: 'Inquiry Received',
+  INITIAL_REVIEW: 'Initial Review',
+  CONFLICT_CHECK: 'Conflict Screening',
+  CONSULTATION_PENDING: 'Consultation Pending',
+  CONSULTATION_COMPLETED: 'Consultation Completed',
+  ENGAGEMENT_PENDING: 'Retainer Pending',
+  ACTIVE_CLIENT: 'Active Client',
+  INACTIVE_CLIENT: 'Inactive Client',
+  DECLINED: 'Declined',
+  ARCHIVED: 'Archived',
+};
+
+export function getClientLifecycleLabel(stage: ClientLifecycleStage, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? CLIENT_LIFECYCLE_LABELS_EN : CLIENT_LIFECYCLE_LABELS_FA)[stage] ?? stage;
+}
+
 export const WEEKDAY_CODES = ['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI'] as const;
 export type WeekdayCode = (typeof WEEKDAY_CODES)[number];
 
@@ -49,6 +68,20 @@ export const WEEKDAY_LABELS_FA: Record<WeekdayCode, string> = {
   THU: 'پنج‌شنبه',
   FRI: 'جمعه',
 };
+
+export const WEEKDAY_LABELS_EN: Record<WeekdayCode, string> = {
+  SAT: 'Saturday',
+  SUN: 'Sunday',
+  MON: 'Monday',
+  TUE: 'Tuesday',
+  WED: 'Wednesday',
+  THU: 'Thursday',
+  FRI: 'Friday',
+};
+
+export function getWeekdayLabel(code: WeekdayCode, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? WEEKDAY_LABELS_EN : WEEKDAY_LABELS_FA)[code] ?? code;
+}
 
 export const INQUIRY_STATUSES = [
   'NEW',
@@ -67,6 +100,18 @@ export const INQUIRY_STATUS_LABELS_FA: Record<InquiryStatus, string> = {
   DECLINED: 'رد شده',
 };
 
+export const INQUIRY_STATUS_LABELS_EN: Record<InquiryStatus, string> = {
+  NEW: 'New Inquiry',
+  CONFLICT_REVIEW: 'Conflict Review',
+  CONSULTATION_SCHEDULED: 'Consultation Scheduled',
+  CONVERTED: 'Converted to Client / Matter',
+  DECLINED: 'Declined',
+};
+
+export function getInquiryStatusLabel(status: InquiryStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? INQUIRY_STATUS_LABELS_EN : INQUIRY_STATUS_LABELS_FA)[status] ?? status;
+}
+
 export const CONSULTATION_TYPES = ['IN_PERSON', 'TELEPHONE', 'ONLINE'] as const;
 export type ConsultationType = (typeof CONSULTATION_TYPES)[number];
 
@@ -76,6 +121,16 @@ export const CONSULTATION_TYPE_LABELS_FA: Record<ConsultationType, string> = {
   ONLINE: 'آنلاین',
 };
 
+export const CONSULTATION_TYPE_LABELS_EN: Record<ConsultationType, string> = {
+  IN_PERSON: 'In-Person',
+  TELEPHONE: 'Telephone',
+  ONLINE: 'Online Video',
+};
+
+export function getConsultationTypeLabel(type: ConsultationType, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? CONSULTATION_TYPE_LABELS_EN : CONSULTATION_TYPE_LABELS_FA)[type] ?? type;
+}
+
 export const CONSULTATION_STAGES = ['INITIAL', 'FOLLOW_UP'] as const;
 export type ConsultationStage = (typeof CONSULTATION_STAGES)[number];
 
@@ -83,6 +138,15 @@ export const CONSULTATION_STAGE_LABELS_FA: Record<ConsultationStage, string> = {
   INITIAL: 'مشاوره اولیه',
   FOLLOW_UP: 'مشاوره پیگیری',
 };
+
+export const CONSULTATION_STAGE_LABELS_EN: Record<ConsultationStage, string> = {
+  INITIAL: 'Initial Consultation',
+  FOLLOW_UP: 'Follow-Up Consultation',
+};
+
+export function getConsultationStageLabel(stage: ConsultationStage, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? CONSULTATION_STAGE_LABELS_EN : CONSULTATION_STAGE_LABELS_FA)[stage] ?? stage;
+}
 
 export const CONSULTATION_STATUSES = ['SCHEDULED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] as const;
 export type ConsultationStatus = (typeof CONSULTATION_STATUSES)[number];
@@ -93,6 +157,17 @@ export const CONSULTATION_STATUS_LABELS_FA: Record<ConsultationStatus, string> =
   CANCELLED: 'لغوشده',
   NO_SHOW: 'عدم حضور',
 };
+
+export const CONSULTATION_STATUS_LABELS_EN: Record<ConsultationStatus, string> = {
+  SCHEDULED: 'Scheduled',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+  NO_SHOW: 'No-Show',
+};
+
+export function getConsultationStatusLabel(status: ConsultationStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? CONSULTATION_STATUS_LABELS_EN : CONSULTATION_STATUS_LABELS_FA)[status] ?? status;
+}
 
 export const CONFLICT_REVIEW_STATUSES = [
   'PENDING_HUMAN_REVIEW',
@@ -107,6 +182,16 @@ export const CONFLICT_REVIEW_LABELS_FA: Record<ConflictReviewStatus, string> = {
   CONFIRMED_CONFLICT: 'تعارض قطعی تاییدشده (منع قبول)',
 };
 
+export const CONFLICT_REVIEW_LABELS_EN: Record<ConflictReviewStatus, string> = {
+  PENDING_HUMAN_REVIEW: 'Pending Attorney Review',
+  CLEARED: 'Conflict Cleared (Eligible)',
+  CONFIRMED_CONFLICT: 'Conflict Confirmed (Decline Representation)',
+};
+
+export function getConflictReviewLabel(status: ConflictReviewStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? CONFLICT_REVIEW_LABELS_EN : CONFLICT_REVIEW_LABELS_FA)[status] ?? status;
+}
+
 export const DEFAULT_FIRM_SPECIALTIES = [
   'دعاوی حقوقی و قراردادها',
   'امور کیفری',
@@ -115,6 +200,19 @@ export const DEFAULT_FIRM_SPECIALTIES = [
   'امور ملکی و ثبتی',
   'دیوان عدالت اداری و مالیاتی',
 ] as const;
+
+export const DEFAULT_FIRM_SPECIALTIES_EN = [
+  'Civil Litigation & Contracts',
+  'Criminal Defense & Prosecution',
+  'Family Law',
+  'Corporate & Commercial Law',
+  'Real Estate & Registry Disputes',
+  'Administrative Court & Tax Appeals',
+] as const;
+
+export function getDefaultFirmSpecialties(locale: LocaleMode = 'fa'): readonly string[] {
+  return locale === 'en' ? DEFAULT_FIRM_SPECIALTIES_EN : DEFAULT_FIRM_SPECIALTIES;
+}
 
 export const practiceConfigSchema = z.object({
   specialties: z

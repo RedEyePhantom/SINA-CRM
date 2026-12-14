@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LocaleMode } from '../localization/locale.ts';
 import { nonEmptyPersianTextSchema } from '../validation/primitives.ts';
 
 export const DOCUMENT_CATEGORIES = [
@@ -26,6 +27,22 @@ export const DOCUMENT_CATEGORY_LABELS_FA: Record<DocumentCategory, string> = {
   OTHER: 'سایر اسناد',
 };
 
+export const DOCUMENT_CATEGORY_LABELS_EN: Record<DocumentCategory, string> = {
+  PLEADING: 'Petition / Complaint / Brief',
+  COURT_ORDER: 'Court Judgment / Order / Notice',
+  CONTRACT: 'Contract & Agreement',
+  EVIDENCE: 'Evidence & Official Inquiries',
+  IDENTITY_KYC: 'Identity & KYC Records',
+  POWER_OF_ATTORNEY: 'Power of Attorney & Retainer',
+  INVOICE_RECEIPT: 'Payment Slip / Court Fee Receipt',
+  CLIENT_UPLOAD: 'Client-Uploaded Document',
+  OTHER: 'Other Documents',
+};
+
+export function getDocumentCategoryLabel(category: DocumentCategory, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? DOCUMENT_CATEGORY_LABELS_EN : DOCUMENT_CATEGORY_LABELS_FA)[category] ?? category;
+}
+
 export const DOCUMENT_CONFIDENTIALITY_LEVELS = [
   'INTERNAL_ONLY',
   'LAWYER_ONLY',
@@ -38,6 +55,19 @@ export const DOCUMENT_CONFIDENTIALITY_LABELS_FA: Record<DocumentConfidentiality,
   LAWYER_ONLY: 'محدود به وکلای پرونده',
   CLIENT_PORTAL: 'قابل مشاهده در پورتال موکل',
 };
+
+export const DOCUMENT_CONFIDENTIALITY_LABELS_EN: Record<DocumentConfidentiality, string> = {
+  INTERNAL_ONLY: 'Internal Firm Confidential',
+  LAWYER_ONLY: 'Assigned Counsel Only',
+  CLIENT_PORTAL: 'Visible in Client Portal',
+};
+
+export function getDocumentConfidentialityLabel(
+  level: DocumentConfidentiality,
+  locale: LocaleMode = 'fa',
+): string {
+  return (locale === 'en' ? DOCUMENT_CONFIDENTIALITY_LABELS_EN : DOCUMENT_CONFIDENTIALITY_LABELS_FA)[level] ?? level;
+}
 
 export const OCR_STATUSES = [
   'NOT_STARTED',
@@ -54,6 +84,17 @@ export const OCR_STATUS_LABELS_FA: Record<DocumentOcrStatus, string> = {
   FAILED: 'خطا در استخراج متن',
 };
 
+export const OCR_STATUS_LABELS_EN: Record<DocumentOcrStatus, string> = {
+  NOT_STARTED: 'Text Extraction Not Started',
+  PROCESSING: 'Running OCR Extraction',
+  COMPLETED: 'Extracted Text Ready',
+  FAILED: 'OCR Extraction Failed',
+};
+
+export function getOcrStatusLabel(status: DocumentOcrStatus, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? OCR_STATUS_LABELS_EN : OCR_STATUS_LABELS_FA)[status] ?? status;
+}
+
 export const PORTAL_REQUEST_STATUSES = [
   'NONE',
   'REQUESTED',
@@ -68,6 +109,20 @@ export const PORTAL_REQUEST_STATUS_LABELS_FA: Record<PortalRequestStatus, string
   UPLOADED: 'ارسال‌شده توسط موکل',
   REVIEWED: 'بررسی و تاییدشده',
 };
+
+export const PORTAL_REQUEST_STATUS_LABELS_EN: Record<PortalRequestStatus, string> = {
+  NONE: 'Internal Upload',
+  REQUESTED: 'Awaiting Client Upload',
+  UPLOADED: 'Uploaded by Client',
+  REVIEWED: 'Reviewed & Verified',
+};
+
+export function getPortalRequestStatusLabel(
+  status: PortalRequestStatus,
+  locale: LocaleMode = 'fa',
+): string {
+  return (locale === 'en' ? PORTAL_REQUEST_STATUS_LABELS_EN : PORTAL_REQUEST_STATUS_LABELS_FA)[status] ?? status;
+}
 
 export const ALLOWED_DOCUMENT_MIME_TYPES = [
   'application/pdf',
@@ -105,7 +160,12 @@ export function splitBase64IntoChunks(
   return chunks;
 }
 
-export function formatFileSizeFa(bytes: number): string {
+export function formatFileSizeFa(bytes: number, locale: LocaleMode = 'fa'): string {
+  if (locale === 'en') {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
   if (bytes < 1024) return `${bytes} بایت`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} کیلوبایت`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} مگابایت`;

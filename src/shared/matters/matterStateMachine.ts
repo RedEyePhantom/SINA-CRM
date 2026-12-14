@@ -1,5 +1,6 @@
 import { hasPermission } from '../auth/roles.ts';
-import { MATTER_STATUS_LABELS_FA, type MatterStatus } from './matterTypes.ts';
+import type { LocaleMode } from '../localization/locale.ts';
+import { getMatterStatusLabel, type MatterStatus } from './matterTypes.ts';
 
 export const ALLOWED_MATTER_TRANSITIONS: Record<MatterStatus, readonly MatterStatus[]> = {
   DRAFT: ['INTAKE', 'UNDER_REVIEW', 'ACTIVE', 'ARCHIVED'],
@@ -56,20 +57,26 @@ export function validateMatterTransition(params: {
   nextStatus: MatterStatus;
   reason?: string;
   actorRoles: readonly string[];
+  locale?: LocaleMode;
 }): MatterTransitionValidationResult {
-  const { currentStatus, nextStatus, reason, actorRoles } = params;
+  const { currentStatus, nextStatus, reason, actorRoles, locale = 'fa' } = params;
+  const isEn = locale === 'en';
 
   if (!hasPermission(actorRoles, 'matter.transition')) {
     return {
       valid: false,
-      error: 'نقش کاربری شما مجاز به تغییر وضعیت حقوقی پرونده نیست.',
+      error: isEn
+        ? 'Your role is not permitted to transition matter status.'
+        : 'نقش کاربری شما مجاز به تغییر وضعیت حقوقی پرونده نیست.',
     };
   }
 
   if (currentStatus === nextStatus) {
     return {
       valid: false,
-      error: `پرونده هم‌اکنون در وضعیت «${MATTER_STATUS_LABELS_FA[currentStatus]}» قرار دارد.`,
+      error: isEn
+        ? `Matter is already in "${getMatterStatusLabel(currentStatus, 'en')}" status.`
+        : `پرونده هم‌اکنون در وضعیت «${getMatterStatusLabel(currentStatus, 'fa')}» قرار دارد.`,
     };
   }
 
@@ -77,7 +84,9 @@ export function validateMatterTransition(params: {
   if (!allowedTargets.includes(nextStatus)) {
     return {
       valid: false,
-      error: `انتقال مستقیم از «${MATTER_STATUS_LABELS_FA[currentStatus]}» به «${MATTER_STATUS_LABELS_FA[nextStatus]}» در ماشین وضعیت مجاز نیست.`,
+      error: isEn
+        ? `Direct transition from "${getMatterStatusLabel(currentStatus, 'en')}" to "${getMatterStatusLabel(nextStatus, 'en')}" is not allowed.`
+        : `انتقال مستقیم از «${getMatterStatusLabel(currentStatus, 'fa')}» به «${getMatterStatusLabel(nextStatus, 'fa')}» در ماشین وضعیت مجاز نیست.`,
     };
   }
 
@@ -87,8 +96,12 @@ export function validateMatterTransition(params: {
       return {
         valid: false,
         error: isReopenTransition(currentStatus, nextStatus)
-          ? 'برای بازگشایی مجدد پرونده مختومه یا بایگانی‌شده، ثبت دلیل مستند (حداقل ۵ کاراکتر) الزامی است.'
-          : 'برای تعلیق، مختومه‌کردن یا بایگانی پرونده، ثبت دلیل مستند (حداقل ۵ کاراکتر) الزامی است.',
+          ? isEn
+            ? 'A documented reason (at least 5 characters) is required to reopen a closed or archived matter.'
+            : 'برای بازگشایی مجدد پرونده مختومه یا بایگانی‌شده، ثبت دلیل مستند (حداقل ۵ کاراکتر) الزامی است.'
+          : isEn
+            ? 'A documented reason (at least 5 characters) is required to suspend, close, or archive a matter.'
+            : 'برای تعلیق، مختومه‌کردن یا بایگانی پرونده، ثبت دلیل مستند (حداقل ۵ کاراکتر) الزامی است.',
       };
     }
   }
