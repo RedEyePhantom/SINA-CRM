@@ -762,6 +762,7 @@ export interface InspectedSandboxSession {
 }
 
 export interface PaymentGatewayAdapter {
+  readonly sessionStore: PaymentSessionStore;
   readonly isPersistentStore: boolean;
   readonly isFirestoreBacked: boolean;
   getCapabilities: (
@@ -898,6 +899,9 @@ export function createPaymentGateway(
         'درگاه پرداخت بانکی واقعی در این نسخه پیاده‌سازی نشده است و فعال‌سازی LIVE_PSP_ENABLED مجاز نیست.',
       );
     }
+    if (!caps.persistentSessionStoreAvailable) {
+      throw new PaymentSessionStoreUnavailableError();
+    }
     getSandboxSigningKey();
     if (caps.issues.includes('INVALID_PAYMENT_CONFIG')) {
       throw new SandboxConfigError(
@@ -909,6 +913,7 @@ export function createPaymentGateway(
   }
 
   return {
+    sessionStore,
     isPersistentStore: sessionStore.isPersistent,
     isFirestoreBacked: Boolean(sessionStore.isFirestoreBacked),
 
@@ -1144,3 +1149,80 @@ export function createPaymentGateway(
 }
 
 export const defaultPaymentGateway: PaymentGatewayAdapter = createPaymentGateway();
+
+export interface ResolveRuntimePaymentCapabilitiesOptions {
+  paymentGateway?: PaymentGatewayAdapter;
+  paymentSessionStore?: PaymentSessionStore;
+  isProduction?: boolean;
+  firestoreReachable?: boolean;
+  checkFirestoreReachable?: () => Promise<boolean> | boolean;
+  checkPaymentSessionStore?: () => Promise<boolean> | boolean;
+  livePspAdapterImplemented?: boolean;
+  livePspOperational?: boolean;
+  env?: NodeJS.ProcessEnv;
+}
+
+export function assertConsistentGatewayAndStore(
+  paymentGateway?: PaymentGatewayAdapter,
+  paymentSessionStore?: PaymentSessionStore,
+): PaymentGatewayAdapter {
+  if (
+    paymentGateway &&
+    paymentSessionStore &&
+    paymentGateway.sessionStore !== paymentSessionStore
+  ) {
+    throw new Error(
+      'PAYMENT_GATEWAY_STORE_MISMATCH: paymentSessionStore must match paymentGateway.sessionStore.',
+    );
+  }
+  if (paymentGateway) {
+    return paymentGateway;
+  }
+  if (paymentSessionStore) {
+    return createPaymentGateway({ sessionStore: paymentSessionStore });
+  }
+  return defaultPaymentGateway;
+}
+
+export async function resolveRuntimePaymentCapabilities(
+  options: ResolveRuntimePaymentCapabilitiesOptions = {},
+): Promise<PaymentCapabilitySnapshot> {
+  const activeGateway = assertConsistentGatewayAndStore(
+    options.paymentGateway,
+    options.paymentSessionStore,
+  );
+  const store = activeGateway.sessionStore;
+  const isProduction =
+    options.isProduction ?? (options.env ?? process.env).NODE_ENV?.trim() === 'production';
+
+  let sessionStoreAvailable: boolean;
+  if (options.checkPaymentSessionStore) {
+    sessionStoreAvailable =
+      store.isPersistent &&
+      store.unavailable !== true &&
+      Boolean(await options.checkPaymentSessionStore());
+  } else if (store.isFirestoreBacked) {
+    const firestoreOk =
+      options.firestoreReachable !== undefined
+        ? options.firestoreReachable
+        : options.checkFirestoreReachable
+          ? Boolean(await options.checkFirestoreReachable())
+          : true;
+    sessionStoreAvailable =
+      store.isPersistent && store.unavailable !== true && firestoreOk;
+  } else {
+    sessionStoreAvailable = store.isPersistent && store.unavailable !== true;
+  }
+
+  return activeGateway.getCapabilities({
+    isProduction,
+    sessionStore: {
+      isPersistent: store.isPersistent,
+      unavailable: !sessionStoreAvailable,
+    },
+    sessionStoreAvailable,
+    livePspAdapterImplemented: options.livePspAdapterImplemented,
+    livePspOperational: options.livePspOperational,
+    env: options.env,
+  });
+}

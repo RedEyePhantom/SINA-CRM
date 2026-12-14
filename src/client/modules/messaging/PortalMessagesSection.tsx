@@ -258,31 +258,39 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#FAF9F6] dark:bg-[#0D131F] border border-[#E6E4DD] dark:border-[#1F293D]">
+      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="بخش‌های مکاتبات پورتال"
+          className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42]"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'messages'}
             onClick={() => setTab('messages')}
             className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
               tab === 'messages'
-                ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F5F2EB] border border-[#E6E4DD] dark:border-[#1F293D]'
-                : 'text-[#6B7280] dark:text-[#94A3B8]'
+                ? 'bg-[#FDFCF9] dark:bg-[#101723] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#222E42]'
+                : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             مکاتبات با تیم حقوقی ({toPersianDigits(threads.length)})
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'notifications'}
             onClick={() => setTab('notifications')}
             className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               tab === 'notifications'
-                ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F5F2EB] border border-[#E6E4DD] dark:border-[#1F293D]'
-                : 'text-[#6B7280] dark:text-[#94A3B8]'
+                ? 'bg-[#FDFCF9] dark:bg-[#101723] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#222E42]'
+                : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             <span>اعلان‌های من</span>
             {unreadCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-[#B42318] text-white text-[10px] font-mono">
+              <span className="px-1.5 py-0.5 rounded-sm bg-[#991B1B] text-[#FDFCF9] text-[10px] font-mono">
                 {toPersianDigits(unreadCount)}
               </span>
             )}
@@ -302,8 +310,8 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
 
       {tab === 'messages' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <section className="lg:col-span-5 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-3 min-w-0">
-            <h2 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <section className="lg:col-span-5 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-3 min-w-0">
+            <h2 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               گفتگوهای پرونده‌های من
             </h2>
             {loadingThreads ? (
@@ -315,31 +323,31 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                 description="برای پرسش درباره روند پرونده یا پاسخ به تیم حقوقی، یک پیام جدید ارسال کنید."
               />
             ) : (
-              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {threads.map((t) => (
                   <button
                     key={t.threadId}
                     type="button"
                     onClick={() => setSelectedThreadId(t.threadId)}
-                    className={`text-start px-3 py-3 transition-colors cursor-pointer ${
+                    className={`text-start px-3 py-3 transition-colors cursor-pointer rounded-md ${
                       t.threadId === selectedThreadId
-                        ? 'border-s-2 border-[#A87B2D] dark:border-[#CFA55B] bg-[#FAF7F0] dark:bg-[#161F30]'
-                        : 'hover:bg-[#FAF9F6] dark:hover:bg-[#0D131F]'
+                        ? 'bg-[#FAF3E4] dark:bg-[#1A2333]'
+                        : 'hover:bg-[#F7F4EC] dark:hover:bg-[#162032]/60'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] truncate">
+                        <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] truncate">
                           {t.subject}
                         </span>
                         <TestDataBadge id={t.threadId} />
                       </div>
                       <StatusBadge tone={threadTone(t.status)} label={THREAD_STATUS_LABELS_FA[t.status]} />
                     </div>
-                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] line-clamp-2">
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] line-clamp-2">
                       {t.lastSenderName}: {t.lastMessagePreview}
                     </p>
-                    <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
                       {t.matterInternalRef} — {t.matterTitle}
                     </p>
                   </button>
@@ -348,7 +356,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
             )}
           </section>
 
-          <section className="lg:col-span-7 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6 flex flex-col gap-4 min-w-0">
+          <section className="lg:col-span-7 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6 flex flex-col gap-4 min-w-0">
             {!activeThread ? (
               <EmptyState
                 icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
@@ -357,12 +365,12 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
               />
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
                   <div className="min-w-0">
-                    <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                    <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {activeThread.subject}
                     </h3>
-                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                       پرونده {activeThread.matterInternalRef} — {activeThread.matterTitle}
                     </p>
                   </div>
@@ -374,28 +382,28 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
 
                 <div className="flex flex-col gap-3 max-h-[400px] overflow-y-auto pe-1">
                   {loadingMessages && messages.length === 0 ? (
-                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">در حال دریافت پیام‌ها...</p>
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال دریافت پیام‌ها...</p>
                   ) : (
                     messages.map((msg) => {
                       const staffReadCount = msg.readByUids.filter((u) => u !== user.uid).length;
                       return (
                         <div
                           key={msg.messageId}
-                          className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
+                          className={`rounded-md border p-3.5 flex flex-col gap-1.5 ${
                             msg.senderRoleType === 'CLIENT'
-                              ? 'border-[#D9C7A3] dark:border-[#4A3B1F] bg-[#FAF7F0] dark:bg-[#17150F]'
-                              : 'border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]'
+                              ? 'border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D]'
+                              : 'border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                            <span className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                               {msg.senderName} ({msg.senderRoleType === 'CLIENT' ? 'شما' : 'تیم حقوقی'})
                             </span>
-                            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                               {msg.createdAt ? formatJalaliDateTime(msg.createdAt.toDate()) : ''}
                             </span>
                           </div>
-                          <p className="text-sm text-[#111827] dark:text-[#E5E9F0] whitespace-pre-wrap leading-relaxed">
+                          <p className="text-sm text-[#0F172A] dark:text-[#F4EFE6] whitespace-pre-wrap leading-relaxed">
                             {msg.body}
                           </p>
                           {msg.attachedDocId && (
@@ -411,10 +419,10 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                             </div>
                           )}
                           {msg.senderRoleType === 'CLIENT' && (
-                            <div className="flex items-center justify-end gap-1 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                            <div className="flex items-center justify-end gap-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                               <CheckCheck
                                 className={`h-3.5 w-3.5 ${
-                                  staffReadCount > 0 ? 'text-[#0F766E] dark:text-[#5EEAD4]' : ''
+                                  staffReadCount > 0 ? 'text-[#14533C] dark:text-[#6EE7B7]' : ''
                                 }`}
                                 aria-hidden="true"
                               />
@@ -434,7 +442,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                 {activeThread.status !== 'CLOSED' && (
                   <form
                     onSubmit={handleReply}
-                    className="pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-col gap-3"
+                    className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                   >
                     <Textarea
                       label="پاسخ به تیم حقوقی"
@@ -473,11 +481,11 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <section className="lg:col-span-7 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <section className="lg:col-span-7 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <div className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-                <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <Bell className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   اعلان‌های پورتال من ({toPersianDigits(notifications.length)})
                 </h2>
               </div>
@@ -501,7 +509,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                 description="پیام‌های جدید وکیل، جلسات دادگاه و درخواست‌های ارسال مدرک اینجا نمایش داده می‌شوند."
               />
             ) : (
-              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {notifications.map((n) => (
                   <button
                     key={n.notificationId}
@@ -515,13 +523,13 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                         setSelectedThreadId(n.threadId);
                       }
                     }}
-                    className={`py-3 text-start flex flex-col gap-1 cursor-pointer ${
-                      n.isRead ? 'opacity-75' : 'bg-[#FAF7F0] dark:bg-[#161F30] px-3 rounded-lg'
+                    className={`py-3 text-start flex flex-col gap-1 cursor-pointer transition-colors ${
+                      n.isRead ? 'opacity-75' : 'bg-[#FAF3E4] dark:bg-[#1A2333] px-3 rounded-md'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                        <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                           {n.title}
                         </span>
                         <TestDataBadge id={n.notificationId} />
@@ -531,42 +539,42 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                         label={n.isRead ? 'خوانده‌شده' : NOTIFICATION_CATEGORY_LABELS_FA[n.category]}
                       />
                     </div>
-                    <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1]">{n.body}</p>
+                    <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">{n.body}</p>
                   </button>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="lg:col-span-5 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6 h-fit min-w-0">
-            <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB] mb-3">
+          <section className="lg:col-span-5 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6 h-fit min-w-0">
+            <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-3">
               تنظیمات دریافت اعلان
             </h3>
             <form onSubmit={handleSavePrefs} className="flex flex-col gap-3 text-xs">
-              <label className="inline-flex items-center gap-2 cursor-pointer text-[#4B5563] dark:text-[#CBD5E1]">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                 <input
                   type="checkbox"
                   checked={inAppEnabled}
                   onChange={(e) => setInAppEnabled(e.target.checked)}
-                  className="rounded border-[#D5D1C8]"
+                  className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
                 <span>نمایش اعلان در پورتال موکل</span>
               </label>
-              <label className="inline-flex items-center gap-2 cursor-pointer text-[#4B5563] dark:text-[#CBD5E1]">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                 <input
                   type="checkbox"
                   checked={emailDigestEnabled}
                   onChange={(e) => setEmailDigestEnabled(e.target.checked)}
-                  className="rounded border-[#D5D1C8]"
+                  className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
                 <span>دریافت اعلان ایمیلی برای پیام‌های جدید وکیل</span>
               </label>
-              <label className="inline-flex items-center gap-2 cursor-pointer text-[#4B5563] dark:text-[#CBD5E1]">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                 <input
                   type="checkbox"
                   checked={smsCriticalAlertsEnabled}
                   onChange={(e) => setSmsCriticalAlertsEnabled(e.target.checked)}
-                  className="rounded border-[#D5D1C8]"
+                  className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
                 <span>دریافت پیامک یادآور جلسات دادگاه</span>
               </label>

@@ -27,7 +27,12 @@ import {
   X,
 } from 'lucide-react';
 import { sendEmailVerification } from 'firebase/auth';
-import { isStaffRoleList, ROLE_LABELS_FA } from '../../shared/auth/roles.ts';
+import {
+  hasPermission,
+  isStaffRoleList,
+  ROLE_LABELS_FA,
+  type PermissionCode,
+} from '../../shared/auth/roles.ts';
 import { formatMoney, type CurrencyUnit } from '../../shared/localization/currency.ts';
 import { formatJalaliDate, toPersianDigits } from '../../shared/localization/jalali.ts';
 import {
@@ -132,24 +137,50 @@ interface NavSectionItem {
   labelEn: string;
   icon: React.ReactNode;
   description: string;
+  requiredAnyPermissions?: PermissionCode[];
 }
 
-const LAWYER_NAV: NavSectionItem[] = [
+export const WORKSPACE_NAV_CONFIG: NavSectionItem[] = [
   { id: 'overview', label: 'نمای کلی', labelEn: 'Overview', icon: <LayoutDashboard className="h-4 w-4" />, description: 'اولویت‌های روز، جلسات دادگاه و مهلت‌های فوری.' },
-  { id: 'matters', label: 'پرونده‌ها', labelEn: 'Matters', icon: <Briefcase className="h-4 w-4" />, description: 'ایجاد پرونده موقت و رسمی، دادرسی‌ها، اصحاب دعوا و ماشین وضعیت حقوقی.' },
-  { id: 'clients', label: 'موکلین', labelEn: 'Clients', icon: <Users className="h-4 w-4" />, description: 'پرونده ارتباطی موکل، مخاطبین، سوابق و مدیریت چرخه ۱۱ مرحله‌ای حیات موکل.' },
-  { id: 'intake', label: 'پذیرش و مشاوره‌ها', labelEn: 'Intake & Conflicts', icon: <UserPlus className="h-4 w-4" />, description: 'تقاضاهای مشاوره، پایش تعارض منافع با بررسی انسانی و تبدیل به موکل رسمی.' },
-  { id: 'calendar', label: 'تقویم', labelEn: 'Calendar', icon: <Calendar className="h-4 w-4" />, description: 'تقویم جلالی وکیل و موسسه، جلسات دادگاه و تشخیص تداخل زمانی.' },
-  { id: 'tasks', label: 'وظایف و مهلت‌ها', labelEn: 'Tasks & Deadlines', icon: <CheckSquare className="h-4 w-4" />, description: 'وظایف ارجاعی، مهلت‌های قانونی تفکیک‌شده بر اساس منبع و تایید وکیل.' },
-  { id: 'documents', label: 'اسناد', labelEn: 'Documents Vault', icon: <FileText className="h-4 w-4" />, description: 'نگهداری خصوصی اسناد، نسخه‌بندی، سطح دسترسی موکل و استخراج متن.' },
-  { id: 'communication', label: 'ارتباطات', labelEn: 'Communications', icon: <MessageSquare className="h-4 w-4" />, description: 'گفتگوهای پرونده‌محور با تفکیک کامل یادداشت‌های داخلی از پیام‌های موکل.' },
-  { id: 'finance', label: 'امور مالی', labelEn: 'Finance & Ledger', icon: <CreditCard className="h-4 w-4" />, description: 'صورتحساب، حق‌المشاوره، اقساط، هزینه‌ها و دفترکل ریال/تومان.' },
-  { id: 'ai-assistant', label: 'دستیار هوش مصنوعی', labelEn: 'AI Legal Assistant', icon: <Bot className="h-4 w-4" />, description: 'دستیار حقوقی، تحلیل عمیق اسناد، پیش‌نویس‌سازی با تاریخچه نسخه و RAG با تایید وکیل.' },
-  { id: 'reports', label: 'گزارش‌ها', labelEn: 'Reports & Audit', icon: <Activity className="h-4 w-4" />, description: 'گزارش بار کاری وکلا، وضعیت چرخه پرونده‌ها، خلاصه مالی، پایش هوش مصنوعی و ممیزی موسسه.' },
-  { id: 'team', label: 'تیم و مجوزها', labelEn: 'Team & RBAC', icon: <Scale className="h-4 w-4" />, description: 'مدیریت همکاران، دعوت‌نامه‌ها، نقش‌ها و ماتریس مجوزهای موسسه.' },
-  { id: 'settings', label: 'تنظیمات موسسه', labelEn: 'Firm Settings', icon: <Settings className="h-4 w-4" />, description: 'پیکربندی موسسه، واحد پولی، پشتیبان‌گیری و مدیریت داده‌های آزمایشی.' },
+  { id: 'matters', label: 'پرونده‌ها', labelEn: 'Matters', icon: <Briefcase className="h-4 w-4" />, description: 'ایجاد پرونده موقت و رسمی، دادرسی‌ها، اصحاب دعوا و ماشین وضعیت حقوقی.', requiredAnyPermissions: ['matter.read'] },
+  { id: 'clients', label: 'موکلین', labelEn: 'Clients', icon: <Users className="h-4 w-4" />, description: 'پرونده ارتباطی موکل، مخاطبین، سوابق و مدیریت چرخه ۱۱ مرحله‌ای حیات موکل.', requiredAnyPermissions: ['crm.clients.read'] },
+  { id: 'intake', label: 'پذیرش و مشاوره‌ها', labelEn: 'Intake & Conflicts', icon: <UserPlus className="h-4 w-4" />, description: 'تقاضاهای مشاوره، پایش تعارض منافع با بررسی انسانی و تبدیل به موکل رسمی.', requiredAnyPermissions: ['crm.inquiries.read', 'crm.conflicts.run', 'crm.consultations.read'] },
+  { id: 'calendar', label: 'تقویم', labelEn: 'Calendar', icon: <Calendar className="h-4 w-4" />, description: 'تقویم جلالی وکیل و موسسه، جلسات دادگاه و تشخیص تداخل زمانی.', requiredAnyPermissions: ['calendar.read'] },
+  { id: 'tasks', label: 'وظایف و مهلت‌ها', labelEn: 'Tasks & Deadlines', icon: <CheckSquare className="h-4 w-4" />, description: 'وظایف ارجاعی، مهلت‌های قانونی تفکیک‌شده بر اساس منبع و تایید وکیل.', requiredAnyPermissions: ['tasks.read', 'deadlines.verify'] },
+  { id: 'documents', label: 'اسناد', labelEn: 'Documents Vault', icon: <FileText className="h-4 w-4" />, description: 'نگهداری خصوصی اسناد، نسخه‌بندی، سطح دسترسی موکل و استخراج متن.', requiredAnyPermissions: ['documents.read'] },
+  { id: 'communication', label: 'ارتباطات', labelEn: 'Communications', icon: <MessageSquare className="h-4 w-4" />, description: 'گفتگوهای پرونده‌محور با تفکیک کامل یادداشت‌های داخلی از پیام‌های موکل.', requiredAnyPermissions: ['messages.internal.read', 'messages.client.read', 'notifications.read'] },
+  { id: 'finance', label: 'امور مالی', labelEn: 'Finance & Ledger', icon: <CreditCard className="h-4 w-4" />, description: 'صورتحساب، حق‌المشاوره، اقساط، هزینه‌ها و دفترکل ریال/تومان.', requiredAnyPermissions: ['finance.read', 'finance.manage'] },
+  { id: 'ai-assistant', label: 'دستیار هوش مصنوعی', labelEn: 'AI Legal Assistant', icon: <Bot className="h-4 w-4" />, description: 'دستیار حقوقی، تحلیل عمیق اسناد، پیش‌نویس‌سازی با تاریخچه نسخه و RAG با تایید وکیل.', requiredAnyPermissions: ['ai.assistant.use', 'ai.config.manage'] },
+  { id: 'reports', label: 'گزارش‌ها', labelEn: 'Reports & Audit', icon: <Activity className="h-4 w-4" />, description: 'گزارش بار کاری وکلا، وضعیت چرخه پرونده‌ها، خلاصه مالی، پایش هوش مصنوعی و ممیزی موسسه.', requiredAnyPermissions: ['reports.firm.read', 'reports.team.read', 'reports.own.read', 'reports.finance.read', 'reports.schedule.read', 'firm.audit.read'] },
+  { id: 'team', label: 'تیم و مجوزها', labelEn: 'Team & RBAC', icon: <Scale className="h-4 w-4" />, description: 'مدیریت همکاران، دعوت‌نامه‌ها، نقش‌ها و ماتریس مجوزهای موسسه.', requiredAnyPermissions: ['firm.members.manage', 'firm.invitations.manage'] },
+  { id: 'settings', label: 'تنظیمات موسسه', labelEn: 'Firm Settings', icon: <Settings className="h-4 w-4" />, description: 'پیکربندی موسسه، واحد پولی، پشتیبان‌گیری و مدیریت داده‌های آزمایشی.', requiredAnyPermissions: ['firm.settings.manage', 'firm.data.manage'] },
   { id: 'profile', label: 'حساب و نشست‌ها', labelEn: 'Profile & Sessions', icon: <UserCog className="h-4 w-4" />, description: 'مشخصات پروفایل، اطلاعات هویتی خصوصی و مدیریت نشست‌های فعال.' },
 ];
+
+export function canAccessWorkspaceSection(sectionId: string, roles: readonly string[]): boolean {
+  if (sectionId === 'design-kit' || sectionId === 'overview' || sectionId === 'profile') {
+    return true;
+  }
+  const item = WORKSPACE_NAV_CONFIG.find((n) => n.id === sectionId);
+  if (!item) {
+    return false;
+  }
+  if (!item.requiredAnyPermissions || item.requiredAnyPermissions.length === 0) {
+    return true;
+  }
+  return item.requiredAnyPermissions.some((perm) => hasPermission(roles, perm));
+}
+
+export function getVisibleWorkspaceNavIds(roles: readonly string[] | null | undefined): string[] {
+  if (!roles || roles.length === 0) {
+    return WORKSPACE_NAV_CONFIG.map((item) => item.id);
+  }
+  return WORKSPACE_NAV_CONFIG.filter((item) => canAccessWorkspaceSection(item.id, roles)).map(
+    (item) => item.id,
+  );
+}
+
+const LAWYER_NAV = WORKSPACE_NAV_CONFIG;
 
 const PORTAL_NAV: NavSectionItem[] = [
   { id: 'portal-overview', label: 'نمای کلی', labelEn: 'Overview', icon: <LayoutDashboard className="h-4 w-4" />, description: 'وضعیت کلی و اقدام بعدی مورد نیاز موکل بر اساس پرونده‌های مجاز.' },
@@ -221,20 +252,6 @@ export function WorkspaceShellPage({
   initialSectionId,
   onNavigate,
 }: WorkspaceShellPageProps) {
-  const navItems = mode === 'workspace' ? LAWYER_NAV : PORTAL_NAV;
-  const defaultSection = initialSectionId ?? navItems[0].id;
-  const [activeSection, setActiveSection] = useState<string>(defaultSection);
-  const [intakeTab, setIntakeTab] = useState<'inquiries' | 'conflicts' | 'consultations'>('inquiries');
-  const [commTab, setCommTab] = useState<'threads' | 'notifications'>('threads');
-  const [portalMsgTab, setPortalMsgTab] = useState<'messages' | 'notifications'>('messages');
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [createSignals, setCreateSignals] = useState({
-    client: 0,
-    matter: 0,
-    event: 0,
-    task: 0,
-  });
   const { theme, toggleTheme, locale, toggleLocale } = useTheme();
   const isEn = locale === 'en';
   const { notify } = useToast();
@@ -250,6 +267,42 @@ export function WorkspaceShellPage({
     activeMembership,
     signOutUser,
   } = useAuth();
+
+  const navItems =
+    mode === 'workspace'
+      ? activeMembership
+        ? LAWYER_NAV.filter((item) => canAccessWorkspaceSection(item.id, activeMembership.roles))
+        : LAWYER_NAV
+      : PORTAL_NAV;
+  const defaultSection = initialSectionId ?? navItems[0]?.id ?? (mode === 'workspace' ? 'overview' : 'portal-overview');
+  const [activeSection, setActiveSection] = useState<string>(defaultSection);
+  const [intakeTab, setIntakeTab] = useState<'inquiries' | 'conflicts' | 'consultations'>('inquiries');
+  const [commTab, setCommTab] = useState<'threads' | 'notifications'>('threads');
+  const [portalMsgTab, setPortalMsgTab] = useState<'messages' | 'notifications'>('messages');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [createSignals, setCreateSignals] = useState({
+    client: 0,
+    matter: 0,
+    event: 0,
+    task: 0,
+  });
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDrawerOpen(false);
+      }
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [drawerOpen]);
 
   const handleQuickAction = (action: 'client' | 'matter' | 'event' | 'task') => {
     setCreateSignals((prev) => ({ ...prev, [action]: prev[action] + 1 }));
@@ -400,13 +453,13 @@ export function WorkspaceShellPage({
     if (activeSection === 'design-kit') {
       return (
         <div className="flex flex-col gap-6">
-          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
+          <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
             <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
               <div>
-                <h2 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC]">
+                <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   اتصال زنده سرویس پایه (`/api/v1/health`)
                 </h2>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                   بررسی پاسخ سرور Express و شناسه ردیابی درخواست‌ها
                 </p>
               </div>
@@ -424,9 +477,9 @@ export function WorkspaceShellPage({
             ) : healthError ? (
               <ErrorState description={healthError} onRetry={() => void checkHealthEndpoint()} />
             ) : healthInfo ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] text-sm">
                 <div className="py-1">
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">وضعیت سرویس</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">وضعیت سرویس</p>
                   <div className="mt-1.5">
                     {healthInfo.checks?.ready === false || healthInfo.status === 'degraded' ? (
                       <StatusBadge tone="warning" label="در دسترس با محدودیت زیرساخت" />
@@ -436,24 +489,24 @@ export function WorkspaceShellPage({
                   </div>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">منطقه زمانی سرور</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">منطقه زمانی سرور</p>
                   <p className="mt-1.5 font-mono text-xs tabular-nums">{healthInfo.timezone}</p>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">وضعیت درگاه و هوش مصنوعی</p>
-                  <p className="mt-1.5 text-xs text-[#111827] dark:text-[#F8FAFC]">
-                    {healthInfo.capabilities?.aiConfigured ? 'هوش مصنوعی متصل' : 'نیازمند GEMINI_API_KEY'} ·{' '}
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">وضعیت درگاه و هوش مصنوعی</p>
+                  <p className="mt-1.5 text-xs text-[#0F172A] dark:text-[#F4EFE6]">
+                    {healthInfo.capabilities?.aiConfigured ? 'هوش مصنوعی متصل' : 'سرویس هوش مصنوعی غیرفعال'} ·{' '}
                     {healthInfo.capabilities?.payment?.livePspAvailable
                       ? 'درگاه واقعی فعال'
                       : healthInfo.capabilities?.payment?.sandboxAvailable ||
                           (healthInfo.capabilities?.paymentGatewayMode === 'SANDBOX' &&
                             healthInfo.checks?.paymentSandboxReady !== false)
-                        ? 'درگاه Sandbox فعال (درگاه واقعی پیاده‌سازی نشده)'
+                        ? 'درگاه آزمایشی Sandbox فعال (درگاه واقعی پیاده‌سازی نشده)'
                         : 'درگاه پرداخت غیرفعال / نیازمند پیکربندی'}
                   </p>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">شناسه پیگیری</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">شناسه پیگیری</p>
                   <p className="mt-1.5 font-mono text-xs tabular-nums truncate">
                     {healthInfo.traceId ?? '—'}
                   </p>
@@ -462,11 +515,11 @@ export function WorkspaceShellPage({
             ) : null}
           </section>
 
-          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC] mb-4">
+          <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-4">
               دکمه‌ها، نشانگرهای وضعیت، پنجره گفتگو و اعلان‌ها
             </h2>
-            <div className="flex flex-wrap items-center gap-3 pb-6 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+            <div className="flex flex-wrap items-center gap-3 pb-6 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <Button
                 onClick={() => {
                   setButtonLoading(true);
@@ -503,8 +556,8 @@ export function WorkspaceShellPage({
             </div>
           </section>
 
-          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC] mb-4">
+          <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-4">
               فرم نمونه با اعتبارسنجی Zod و کنترل شناسه ملی
             </h2>
             <form onSubmit={handleValidateForm} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -574,10 +627,10 @@ export function WorkspaceShellPage({
 
           <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <h2 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC]">
+              <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 جدول داده‌ها و وضعیت‌های نمایش
               </h2>
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F4F3EE] dark:bg-[#172030]">
+              <div className="flex items-center gap-1 p-1 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
                 {(
                   [
                     ['ready', 'داده'],
@@ -590,10 +643,10 @@ export function WorkspaceShellPage({
                     key={key}
                     type="button"
                     onClick={() => setTableState(key)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
                       tableState === key
-                        ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F8FAFC] shadow-2xs'
-                        : 'text-[#6B7280] dark:text-[#94A3B8]'
+                        ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
+                        : 'text-[#64748B] dark:text-[#94A3B8]'
                     }`}
                   >
                     {label}
@@ -626,7 +679,7 @@ export function WorkspaceShellPage({
 
     if (!user) {
       return (
-        <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+        <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
           <EmptyState
             icon={<Lock className="h-5 w-5" aria-hidden="true" />}
             title={isEn ? 'Sign in required to access workspace' : 'برای دسترسی به فضای کاری باید وارد شوید'}
@@ -647,7 +700,7 @@ export function WorkspaceShellPage({
 
     if (!user.emailVerified) {
       return (
-        <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+        <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
           <EmptyState
             icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
             title="نشانی ایمیل شما هنوز تایید نشده است"
@@ -689,7 +742,7 @@ export function WorkspaceShellPage({
     // Enforce separation between Staff Workspace and Client-only role
     if (mode === 'workspace' && isClientOnlyInFirm) {
       return (
-        <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+        <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
           <EmptyState
             icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
             title="دسترسی محدود به پورتال موکل"
@@ -697,6 +750,27 @@ export function WorkspaceShellPage({
             action={
               <Button onClick={() => onNavigate('portal', 'portal-overview')}>
                 انتقال به پورتال موکل
+              </Button>
+            }
+          />
+        </div>
+      );
+    }
+
+    if (mode === 'workspace' && !canAccessWorkspaceSection(activeSection, activeMembership.roles)) {
+      return (
+        <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
+          <EmptyState
+            icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
+            title={isEn ? 'Section outside your role permissions' : 'دسترسی به این بخش خارج از مجوز نقش شماست'}
+            description={
+              isEn
+                ? 'Your current firm role does not grant permission to access this module.'
+                : 'نقش فعلی شما در این موسسه مجوز مشاهده یا مدیریت این بخش را ندارد.'
+            }
+            action={
+              <Button variant="outline" onClick={() => setActiveSection('overview')}>
+                {isEn ? 'Return to Overview' : 'بازگشت به نمای کلی'}
               </Button>
             }
           />
@@ -800,13 +874,13 @@ export function WorkspaceShellPage({
     }
 
     return (
-      <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div>
-            <h2 className="text-lg font-semibold text-[#111827] dark:text-[#F8FAFC]">
+            <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {currentItem.label}
             </h2>
-            <p className="mt-1 text-xs text-[#6B7280] dark:text-[#94A3B8]">
+            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
               موسسه فعال: {activeFirm.name}
             </p>
           </div>
@@ -833,20 +907,20 @@ export function WorkspaceShellPage({
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-[#0D1420] border-e border-[#E6E4DD] dark:border-[#1F293D]">
-      <div className="h-14 px-5 flex items-center justify-between border-b border-[#E6E4DD] dark:border-[#1F293D]">
+    <div className="flex flex-col h-full bg-[#FDFCF9] dark:bg-[#0D1420] border-e border-[#DFD9CB] dark:border-[#222E42]">
+      <div className="h-14 px-5 flex items-center justify-between border-b border-[#DFD9CB] dark:border-[#222E42]">
         <button
           type="button"
           onClick={() => onNavigate('public')}
-          className="cursor-pointer focus-visible:outline-2 focus-visible:outline-[#A87B2D] rounded-md"
+          className="cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63] rounded-md"
         >
           <BrandMark />
         </button>
         <button
           type="button"
           onClick={() => setDrawerOpen(false)}
-          aria-label="بستن نوار کناری"
-          className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[#6B7280] hover:bg-[#F4F3EE] dark:text-[#94A3B8] dark:hover:bg-[#172030] cursor-pointer"
+          aria-label={isEn ? 'Close navigation drawer' : 'بستن نوار کناری'}
+          className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-[#64748B] hover:bg-[#EFEAE0] dark:text-[#94A3B8] dark:hover:bg-[#162032] cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
@@ -854,10 +928,10 @@ export function WorkspaceShellPage({
 
       {/* Multi-Firm Tenant Switcher when authenticated */}
       {user && userFirmLinks.length > 0 && (
-        <div className="px-4 py-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+        <div className="px-4 py-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <label
             htmlFor="firm-switcher"
-            className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1.5"
+            className="block text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mb-1.5"
           >
             {isEn ? 'Active Firm' : 'موسسه فعال'}
           </label>
@@ -865,7 +939,7 @@ export function WorkspaceShellPage({
             id="firm-switcher"
             value={activeFirmId ?? ''}
             onChange={(e) => setActiveFirmId(e.target.value)}
-            className="w-full rounded-lg border border-[#E2E0D8] dark:border-[#263248] bg-[#FAF9F6] dark:bg-[#111827] px-2.5 py-2 text-xs font-medium text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:border-[#A87B2D]"
+            className="w-full rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#F7F4EC] dark:bg-[#101723] px-2.5 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] focus:outline-none focus:border-[#8C6623] dark:focus:border-[#D1AA63]"
           >
             {userFirmLinks.map((link) => (
               <option key={link.firmId} value={link.firmId}>
@@ -876,32 +950,34 @@ export function WorkspaceShellPage({
         </div>
       )}
 
-      <div className="px-4 py-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#F4F3EE] dark:bg-[#172030]">
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate('workspace', 'overview');
-              setDrawerOpen(false);
-            }}
-            className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              mode === 'workspace'
-                ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F8FAFC] shadow-2xs'
-                : 'text-[#6B7280] dark:text-[#94A3B8]'
-            }`}
-          >
-            {isEn ? 'Workspace' : 'محیط وکیل'}
-          </button>
+      <div className="px-4 py-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
+        <div className={`grid ${isClientOnlyInFirm ? 'grid-cols-1' : 'grid-cols-2'} gap-1 p-1 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#090E17]`}>
+          {!isClientOnlyInFirm && (
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate('workspace', 'overview');
+                setDrawerOpen(false);
+              }}
+              className={`py-1.5 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
+                mode === 'workspace'
+                  ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
+                  : 'text-[#64748B] dark:text-[#94A3B8] border border-transparent'
+              }`}
+            >
+              {isEn ? 'Workspace' : 'محیط وکیل'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
               onNavigate('portal', 'portal-overview');
               setDrawerOpen(false);
             }}
-            className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+            className={`py-1.5 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'portal'
-                ? 'bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F8FAFC] shadow-2xs'
-                : 'text-[#6B7280] dark:text-[#94A3B8]'
+                ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
+                : 'text-[#64748B] dark:text-[#94A3B8] border border-transparent'
             }`}
           >
             {isEn ? 'Client Portal' : 'پورتال موکل'}
@@ -923,21 +999,22 @@ export function WorkspaceShellPage({
                 setActiveSection(item.id);
                 setDrawerOpen(false);
               }}
-              className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] transition-colors cursor-pointer ${
+              aria-current={active ? 'page' : undefined}
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-[13px] transition-colors cursor-pointer border ${
                 active
-                  ? 'bg-[#F4F3EE] dark:bg-[#172030] text-[#111827] dark:text-[#F8FAFC] font-semibold border-s-2 border-[#A87B2D] dark:border-[#CFA55B]'
-                  : 'text-[#4B5563] dark:text-[#CBD5E1] hover:bg-[#FAF9F6] dark:hover:bg-[#151F30]'
+                  ? 'bg-[#EFEAE0] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] font-semibold border-[#D4C7AE] dark:border-[#2C3A52]'
+                  : 'border-transparent text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#141D2C]'
               }`}
             >
               <span className="inline-flex items-center gap-2.5 truncate">
-                <span className={active ? 'text-[#A87B2D] dark:text-[#CFA55B]' : 'opacity-70'}>
+                <span className={active ? 'text-[#8C6623] dark:text-[#D1AA63]' : 'opacity-70'}>
                   {item.icon}
                 </span>
                 <span className="truncate">{isEn ? item.labelEn : item.label}</span>
               </span>
               {showUnread && (
                 <span
-                  className="px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums shrink-0 bg-[#111827] text-white dark:bg-[#CFA55B] dark:text-[#0A0F18]"
+                  className="px-1.5 py-0.5 rounded-sm text-[10px] font-mono tabular-nums shrink-0 bg-[#0F172A] text-[#FDFCF9] dark:bg-[#D1AA63] dark:text-[#090E17]"
                 >
                   {isEn ? unreadNotificationCount : toPersianDigits(unreadNotificationCount)}
                 </span>
@@ -946,7 +1023,7 @@ export function WorkspaceShellPage({
           );
         })}
 
-        <div className="my-3 border-t border-[#E6E4DD] dark:border-[#1F293D]" />
+        <div className="my-3 border-t border-[#DFD9CB] dark:border-[#222E42]" />
 
         <button
           type="button"
@@ -954,30 +1031,31 @@ export function WorkspaceShellPage({
             setActiveSection('design-kit');
             setDrawerOpen(false);
           }}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] transition-colors cursor-pointer ${
+          aria-current={activeSection === 'design-kit' ? 'page' : undefined}
+          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-[13px] transition-colors cursor-pointer border ${
             activeSection === 'design-kit'
-              ? 'bg-[#F4F3EE] dark:bg-[#172030] text-[#111827] dark:text-[#F8FAFC] font-semibold border-s-2 border-[#A87B2D] dark:border-[#CFA55B]'
-              : 'text-[#4B5563] dark:text-[#CBD5E1] hover:bg-[#FAF9F6] dark:hover:bg-[#151F30]'
+              ? 'bg-[#EFEAE0] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] font-semibold border-[#D4C7AE] dark:border-[#2C3A52]'
+              : 'border-transparent text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#141D2C]'
           }`}
         >
           <span className="inline-flex items-center gap-2.5 truncate">
-            <Palette className="h-4 w-4 shrink-0 opacity-75" />
+            <Palette className={`h-4 w-4 shrink-0 ${activeSection === 'design-kit' ? 'text-[#8C6623] dark:text-[#D1AA63]' : 'opacity-75'}`} />
             <span className="truncate">{isEn ? 'Design System Kit' : 'کیت نظام طراحی'}</span>
           </span>
         </button>
       </nav>
 
-      <div className="p-4 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-col gap-2">
+      <div className="p-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-2">
         {user ? (
           <div className="flex items-center justify-between gap-2 px-1 pb-1">
-            <span className="text-xs font-medium text-[#111827] dark:text-[#F8FAFC] truncate">
+            <span className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
               {profile?.displayName ?? user.email}
             </span>
             <button
               type="button"
               onClick={() => void signOutUser()}
               aria-label={isEn ? 'Sign out' : 'خروج از حساب کاربری'}
-              className="text-xs text-[#B91C1C] dark:text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="text-xs text-[#991B1B] dark:text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{isEn ? 'Sign out' : 'خروج'}</span>
@@ -1002,14 +1080,17 @@ export function WorkspaceShellPage({
   );
 
   return (
-    <div className="min-h-screen flex bg-[#FAF9F6] dark:bg-[#0A0F18]">
+    <div className="min-h-screen flex bg-[#F7F4EC] dark:bg-[#090E17]">
       <aside className="hidden lg:block w-[264px] shrink-0 sticky top-0 h-screen">
         {sidebarContent}
       </aside>
 
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden flex bg-[#0A0F18]/55 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEn ? 'Navigation drawer' : 'منوی ناوبری'}
+          className="fixed inset-0 z-50 lg:hidden flex bg-[#090E17]/60 backdrop-blur-[2px]"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setDrawerOpen(false);
@@ -1021,18 +1102,19 @@ export function WorkspaceShellPage({
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 border-b border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6]/90 dark:bg-[#0A0F18]/90 backdrop-blur-md flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC]/94 dark:bg-[#090E17]/94 backdrop-blur-md flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={isEn ? 'Open navigation menu' : 'باز کردن منوی ناوبری'}
-              className="lg:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F4F3EE] dark:text-[#CBD5E1] dark:hover:bg-[#172030] cursor-pointer"
+              aria-expanded={drawerOpen}
+              className="lg:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-md text-[#475569] hover:bg-[#EFEAE0] dark:text-[#CBD5E1] dark:hover:bg-[#162032] cursor-pointer"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-[#6B7280] dark:text-[#94A3B8] hidden sm:inline whitespace-nowrap">
+              <span className="text-[#64748B] dark:text-[#94A3B8] hidden sm:inline whitespace-nowrap">
                 {activeFirm
                   ? activeFirm.name
                   : mode === 'workspace'
@@ -1043,17 +1125,17 @@ export function WorkspaceShellPage({
                       ? 'Client Portal'
                       : 'پورتال موکل'}
               </span>
-              <span className="text-[#9CA3AF] hidden sm:inline" aria-hidden="true">
+              <span className="text-[#94A3B8] hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <h1 className="font-semibold text-[#111827] dark:text-[#F8FAFC] truncate">
+              <h1 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] truncate">
                 {isEn ? currentItem.labelEn : currentItem.label}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="hidden md:inline text-xs text-[#6B7280] dark:text-[#94A3B8] whitespace-nowrap">
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden md:inline text-xs text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap">
               {isEn
                 ? new Intl.DateTimeFormat('en-US', {
                     timeZone: 'Asia/Tehran',
@@ -1105,9 +1187,9 @@ export function WorkspaceShellPage({
               aria-label={isEn ? 'Toggle light or dark theme' : 'تغییر پوسته روشن یا تیره'}
               icon={
                 theme === 'dark' ? (
-                  <Sun className="h-4 w-4" aria-hidden="true" />
+                  <Sun className="h-4 w-4 text-[#D1AA63]" aria-hidden="true" />
                 ) : (
-                  <Moon className="h-4 w-4" aria-hidden="true" />
+                  <Moon className="h-4 w-4 text-[#8C6623]" aria-hidden="true" />
                 )
               }
             >
@@ -1118,7 +1200,7 @@ export function WorkspaceShellPage({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           <Suspense fallback={<LoadingState label={isEn ? 'Loading section...' : 'در حال بارگذاری بخش...'} />}>
             {renderMainBody()}
           </Suspense>
@@ -1152,7 +1234,7 @@ export function WorkspaceShellPage({
           </>
         }
       >
-        <p className="text-sm text-[#475467] dark:text-[#C7D0E0] leading-relaxed">
+        <p className="text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
           این پنجره گفتگو به‌عنوان الگوی استاندارد تایید اقدامات حساس و فرم‌های کوتاه استفاده می‌شود.
         </p>
       </Dialog>

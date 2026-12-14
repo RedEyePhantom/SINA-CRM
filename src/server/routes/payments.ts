@@ -3,10 +3,12 @@ import { sandboxCheckoutSchema, sandboxVerifySchema } from '../../shared/finance
 import {
   defaultPaymentGateway,
   PaymentSessionStoreUnavailableError,
+  resolveRuntimePaymentCapabilities,
   SandboxConfigError,
   SandboxTokenError,
   type PaymentGatewayAdapter,
 } from '../lib/paymentGateway.ts';
+import type { FirestoreHealthChecker } from './health.ts';
 import {
   createFirestoreRestAuthorizationStore,
   verifyFirmPaymentAuthorization,
@@ -79,11 +81,19 @@ function assertSandboxGatewayModeRequested(req: FirmAuthorizedRequest): void {
   );
 }
 
+export interface PaymentsRouterOptions {
+  checkPaymentSessionStore?: () => Promise<boolean> | boolean;
+  checkFirestoreDependency?: FirestoreHealthChecker;
+  livePspAdapterImplemented?: boolean;
+  livePspOperational?: boolean;
+}
+
 export function createPaymentsRouter(
   verifyToken?: TokenVerifier,
   gateway: PaymentGatewayAdapter = defaultPaymentGateway,
   revocationStore?: SessionRevocationStore,
   authorizationStore: TrustedAuthorizationStore = createFirestoreRestAuthorizationStore(),
+  options: PaymentsRouterOptions = {},
 ): Router {
   const router = Router();
   const requireFirebaseAuth = createRequireFirebaseAuth(
@@ -92,11 +102,28 @@ export function createPaymentsRouter(
     authorizationStore,
   );
 
+  async function assertRuntimeStoreAvailable(): Promise<void> {
+    if (options.checkPaymentSessionStore) {
+      const ok = Boolean(await options.checkPaymentSessionStore());
+      if (!ok) {
+        throw new PaymentSessionStoreUnavailableError();
+      }
+    }
+  }
+
   router.get(
     '/payments/capabilities',
     requireFirebaseAuth,
     asyncRouteHandler<TracedRequest>(async (req, res) => {
-      const capabilities = gateway.getCapabilities();
+      const capabilities = await resolveRuntimePaymentCapabilities({
+        paymentGateway: gateway,
+        checkPaymentSessionStore: options.checkPaymentSessionStore,
+        checkFirestoreReachable: options.checkFirestoreDependency
+          ? async () => (await options.checkFirestoreDependency!()).reachable
+          : undefined,
+        livePspAdapterImplemented: options.livePspAdapterImplemented,
+        livePspOperational: options.livePspOperational,
+      });
       res.status(200).json({
         capabilities,
         traceId: req.traceId ?? null,
@@ -164,6 +191,7 @@ export function createPaymentsRouter(
       });
 
       try {
+        await assertRuntimeStoreAvailable();
         const session = await gateway.createCheckout(
           authCtx.uid,
           {
@@ -216,6 +244,7 @@ export function createPaymentsRouter(
       }
 
       try {
+        await assertRuntimeStoreAvailable();
         const inspectedSession = await gateway.inspectCheckoutSession(
           req.authUser.uid,
           parsed.data.sessionToken,

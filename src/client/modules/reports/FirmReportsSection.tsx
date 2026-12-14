@@ -57,13 +57,13 @@ function MetricTile({
   sublabel?: string;
 }) {
   return (
-    <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 min-w-0">
-      <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tabular-nums text-[#111827] dark:text-[#F5F2EB]">
+    <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 min-w-0">
+      <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{label}</p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
         {value}
       </p>
       {sublabel && (
-        <p className="mt-1.5 text-xs text-[#4B5563] dark:text-[#CBD5E1] tabular-nums">{sublabel}</p>
+        <p className="mt-1.5 text-xs text-[#475569] dark:text-[#CBD5E1] tabular-nums">{sublabel}</p>
       )}
     </div>
   );
@@ -287,7 +287,7 @@ export function FirmReportsSection() {
 
   if (allowedTabs.length === 0) {
     return (
-      <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
         <EmptyState
           icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
           title="دسترسی گزارش‌های تحلیلی برای نقش فعلی تعریف نشده است"
@@ -405,8 +405,8 @@ export function FirmReportsSection() {
       sortValue: (r) => r.displayName,
       render: (r) => (
         <div>
-          <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">{r.displayName}</p>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">{r.roleSummary}</p>
+          <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{r.displayName}</p>
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{r.roleSummary}</p>
         </div>
       ),
     },
@@ -436,7 +436,7 @@ export function FirmReportsSection() {
         <span>
           {toPersianDigits(r.openTasksCount)}
           {r.overdueTasksCount > 0 && (
-            <span className="text-[#B42318] dark:text-[#FDA29B]">
+            <span className="text-[#991B1B] dark:text-[#FCA5A5]">
               {' '}
               ({toPersianDigits(r.overdueTasksCount)})
             </span>
@@ -526,13 +526,13 @@ export function FirmReportsSection() {
   return (
     <div className="flex flex-col gap-6">
       {/* Header Toolbar */}
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 pb-0">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 pb-0">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               گزارش‌های تحلیلی و ممیزی موسسه «{activeFirm.name}»
             </h2>
-            <p className="mt-1 text-xs text-[#6B7280] dark:text-[#94A3B8]">
+            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
               شاخص‌های عملیاتی پرونده‌ها، ظرفیت وکلا، مهلت‌های قانونی، مالی و ممیزی امنیتی متناسب با سطح دسترسی شما
             </p>
           </div>
@@ -541,7 +541,7 @@ export function FirmReportsSection() {
               aria-label="بازه زمانی گزارش"
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value as ReportTimeframe)}
-              className="min-h-[38px] rounded-lg border border-[#E2E0D8] dark:border-[#263248] bg-[#FAF9F6] dark:bg-[#0D131F] px-3 py-1.5 text-xs font-medium text-[#111827] dark:text-[#F5F2EB] focus:outline-none focus:ring-2 focus:ring-[#A87B2D]/35"
+              className="min-h-[38px] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] px-3 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#8C6623]/35 dark:focus:ring-[#D1AA63]/35"
             >
               {REPORT_TIMEFRAMES.map((tf) => (
                 <option key={tf} value={tf}>
@@ -568,16 +568,22 @@ export function FirmReportsSection() {
           </div>
         </div>
 
-        <div className="mt-5 flex items-center gap-6 overflow-x-auto border-t border-[#E6E4DD] dark:border-[#1F293D] pt-4 print:hidden">
+        <div
+          role="tablist"
+          aria-label="تب‌های گزارش‌های موسسه"
+          className="mt-5 flex items-center gap-6 overflow-x-auto border-t border-[#DFD9CB] dark:border-[#222E42] pt-4 print:hidden"
+        >
           {allowedTabs.map((tab) => (
             <button
               key={tab}
               type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
               onClick={() => setSelectedTab(tab)}
               className={`inline-flex items-center gap-1.5 pb-3 border-b-2 -mb-px text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === tab
-                  ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                  : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                  ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                  : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               {tabIcons[tab]}
@@ -622,8 +628,8 @@ export function FirmReportsSection() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] pb-3 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
                 توزیع وضعیت چرخه پرونده‌ها
               </h3>
               {matterReport.byStatus.length === 0 ? (
@@ -636,16 +642,16 @@ export function FirmReportsSection() {
                   {matterReport.byStatus.map((item) => (
                     <div key={item.key} className="flex flex-col gap-1">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-[#111827] dark:text-[#F5F2EB]">
+                        <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                           {item.label}
                         </span>
-                        <span className="font-mono tabular-nums text-[#4B5563] dark:text-[#CBD5E1]">
+                        <span className="font-mono tabular-nums text-[#475569] dark:text-[#CBD5E1]">
                           {toPersianDigits(item.count)} ({toPersianDigits(item.percent)}٪)
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-[#ECEAE4] dark:bg-[#1B2435] overflow-hidden">
+                      <div className="h-1.5 rounded-full bg-[#EFEAE0] dark:bg-[#1A2333] overflow-hidden">
                         <div
-                          className="h-full bg-[#111827] dark:bg-[#CFA55B]"
+                          className="h-full bg-[#0F172A] dark:bg-[#D1AA63]"
                           style={{ width: `${Math.max(4, item.percent)}%` }}
                         />
                       </div>
@@ -655,36 +661,36 @@ export function FirmReportsSection() {
               )}
             </section>
 
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] pb-3 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
                 قیف پذیرش موکل و بررسی تعارض منافع
               </h3>
-              <div className="grid grid-cols-2 divide-x divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] text-sm">
+              <div className="grid grid-cols-2 divide-x divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-sm">
                 <div className="p-3.5">
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">کل تقاضاهای پذیرش</p>
-                  <p className="mt-1 text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F5F2EB]">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">کل تقاضاهای پذیرش</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
                     {toPersianDigits(inquiries.length)}
                   </p>
                 </div>
                 <div className="p-3.5">
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">تعارض در انتظار بررسی انسانی</p>
-                  <p className="mt-1 text-lg font-semibold tabular-nums text-[#9B2219] dark:text-[#F87171]">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">تعارض در انتظار بررسی انسانی</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums text-[#991B1B] dark:text-[#FCA5A5]">
                     {toPersianDigits(
                       conflictChecks.filter((c) => c.reviewStatus === 'PENDING_HUMAN_REVIEW').length,
                     )}
                   </p>
                 </div>
                 <div className="p-3.5">
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">تعارض تاییدشده (مسدود)</p>
-                  <p className="mt-1 text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F5F2EB]">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">تعارض تاییدشده (مسدود)</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
                     {toPersianDigits(
                       conflictChecks.filter((c) => c.reviewStatus === 'CONFIRMED_CONFLICT').length,
                     )}
                   </p>
                 </div>
                 <div className="p-3.5">
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">مشاوره‌های زمان‌بندی‌شده</p>
-                  <p className="mt-1 text-lg font-semibold tabular-nums text-[#111827] dark:text-[#F5F2EB]">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">مشاوره‌های زمان‌بندی‌شده</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
                     {toPersianDigits(consultations.filter((c) => c.status === 'SCHEDULED').length)}
                   </p>
                 </div>
@@ -716,8 +722,8 @@ export function FirmReportsSection() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] pb-3 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
                 فراوانی بر اساس موضوع حقوقی
               </h3>
               <DataTable
@@ -745,8 +751,8 @@ export function FirmReportsSection() {
               />
             </section>
 
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] pb-3 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
                 فراوانی بر اساس اولویت پرونده
               </h3>
               <DataTable
@@ -780,7 +786,7 @@ export function FirmReportsSection() {
       {/* Lawyer Workload */}
       {activeTab === 'workload' && (
         <section className="flex flex-col gap-4">
-          <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-4 text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+          <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 text-xs text-[#475569] dark:text-[#CBD5E1]">
             این گزارش صرفاً شاخص‌های عینی حجم کار، وظایف، مهلت‌ها و جلسات دادگاه را نشان می‌دهد و هیچ‌گونه رتبه‌بندی عمومی یا امتیاز «نرخ موفقیت» محاسبه نمی‌کند.
           </div>
           <DataTable
@@ -819,7 +825,7 @@ export function FirmReportsSection() {
           </div>
 
           <section className="flex flex-col gap-3">
-            <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               فهرست مهلت‌های قانونی باز و وضعیت تایید وکیل
             </h3>
             <DataTable
@@ -860,7 +866,7 @@ export function FirmReportsSection() {
           </section>
 
           <section className="flex flex-col gap-3">
-            <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               وظایف سررسیدگذشته نیازمند اقدام فوری
             </h3>
             <DataTable
@@ -911,8 +917,8 @@ export function FirmReportsSection() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] pb-3 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
                 تفکیک درآمد بر اساس نوع صورتحساب
               </h3>
               <DataTable
@@ -940,8 +946,8 @@ export function FirmReportsSection() {
               />
             </section>
 
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] pb-3 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
                 تفکیک هزینه‌های پرونده بر اساس دسته‌بندی
               </h3>
               <DataTable
@@ -1003,7 +1009,7 @@ export function FirmReportsSection() {
       {/* Admin Security Audit Console */}
       {activeTab === 'audit' && (
         <section className="flex flex-col gap-4">
-          <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
             <div className="md:col-span-2 min-w-0">
               <Input
                 label="جستجو در گزارش ممیزی (عملیات، منبع، شناسه کاربر یا شرح)"

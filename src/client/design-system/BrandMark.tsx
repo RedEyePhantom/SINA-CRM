@@ -1,4 +1,4 @@
-import { useTheme } from '../theme/ThemeProvider.tsx';
+import { useOptionalTheme } from '../theme/ThemeProvider.tsx';
 
 interface BrandMarkProps {
   compact?: boolean;
@@ -19,21 +19,30 @@ export function BrandLogoSvg({ className = 'h-8 w-8' }: { className?: string }) 
         y="2"
         width="36"
         height="36"
-        rx="8"
-        className="fill-[#111827] dark:fill-[#172030] stroke-[#A87B2D] dark:stroke-[#CFA55B]"
-        strokeWidth="1.4"
+        rx="4"
+        className="fill-[#0F172A] dark:fill-[#101723] stroke-[#8C6623] dark:stroke-[#D1AA63]"
+        strokeWidth="1.25"
+      />
+      <rect
+        x="5"
+        y="5"
+        width="30"
+        height="30"
+        rx="2"
+        className="stroke-[#8C6623]/35 dark:stroke-[#D1AA63]/35"
+        strokeWidth="0.75"
       />
       {/* Architectural pillar & balanced legal scales motif */}
       <path
-        d="M20 9V29M14 29H26M11 15H29"
-        stroke="#CFA55B"
-        strokeWidth="1.75"
+        d="M20 9.5V29M14.5 29H25.5M11.5 15H28.5"
+        stroke="#D1AA63"
+        strokeWidth="1.6"
         strokeLinecap="round"
       />
       <path
-        d="M11 15L8.5 21.5C9.4 22.8 12.6 22.8 13.5 21.5L11 15ZM29 15L26.5 21.5C27.4 22.8 30.6 22.8 31.5 21.5L29 15Z"
-        stroke="#F5F2EB"
-        strokeWidth="1.35"
+        d="M11.5 15L9.2 21.3C10.1 22.5 12.9 22.5 13.8 21.3L11.5 15ZM28.5 15L26.2 21.3C27.1 22.5 29.9 22.5 30.8 21.3L28.5 15Z"
+        stroke="#F4EFE6"
+        strokeWidth="1.25"
         strokeLinejoin="round"
       />
     </svg>
@@ -41,13 +50,18 @@ export function BrandLogoSvg({ className = 'h-8 w-8' }: { className?: string }) 
 }
 
 export function BrandMark({ compact = false, className = '' }: BrandMarkProps) {
-  const { locale } = useTheme();
+  const { locale } = useOptionalTheme();
   return (
     <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 ${className}`}>
-      <BrandLogoSvg className="h-7 w-7 sm:h-8 sm:w-8 shrink-0" />
+      <BrandLogoSvg className="h-8 w-8 shrink-0" />
       {!compact && (
-        <span className="text-[14px] sm:text-[15px] font-bold tracking-tight text-[#111827] dark:text-[#F8FAFC]">
-          {locale === 'en' ? 'Sina Legal Automation' : 'اتوماسیون حقوقی سینا'}
+        <span className="flex flex-col leading-none">
+          <span className="text-[14px] sm:text-[15px] font-bold tracking-tight text-[#0F172A] dark:text-[#F4EFE6]">
+            {locale === 'en' ? 'Sina Legal Automation' : 'اتوماسیون حقوقی سینا'}
+          </span>
+          <span className="mt-0.5 text-[9px] font-editorial tracking-[0.18em] uppercase text-[#8C6623] dark:text-[#D1AA63]">
+            Sina Legal Chambers
+          </span>
         </span>
       )}
     </span>

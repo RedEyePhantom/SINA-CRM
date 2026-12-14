@@ -12,11 +12,11 @@ interface EmptyStateProps {
 export function EmptyState({ title, description, icon, action }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center text-center py-8 px-4 max-w-md mx-auto">
-      <div className="h-11 w-11 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D1420] flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] mb-4">
+      <div className="h-11 w-11 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] flex items-center justify-center text-[#8C6623] dark:text-[#D1AA63] mb-4">
         {icon ?? <FolderOpen className="h-5 w-5" aria-hidden="true" />}
       </div>
-      <h3 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC]">{title}</h3>
-      <p className="mt-2 text-sm text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
+      <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">{title}</h3>
+      <p className="mt-2 text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
         {description}
       </p>
       {action && <div className="mt-5">{action}</div>}
@@ -28,9 +28,9 @@ export function LoadingState({ label = 'در حال بارگذاری اطلاع�
   return (
     <div
       role="status"
-      className="flex flex-col items-center justify-center gap-3 py-12 px-4 text-sm text-[#4B5563] dark:text-[#CBD5E1]"
+      className="flex flex-col items-center justify-center gap-3 py-12 px-4 text-sm text-[#475569] dark:text-[#CBD5E1]"
     >
-      <Loader2 className="h-6 w-6 animate-spin text-[#111827] dark:text-[#CFA55B]" aria-hidden="true" />
+      <Loader2 className="h-6 w-6 animate-spin text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
       <span>{label}</span>
     </div>
   );
@@ -50,13 +50,13 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="rounded-xl border border-[#FECACA] dark:border-[#632623] bg-[#FEF2F2] dark:bg-[#2B1212] p-6 text-center max-w-lg mx-auto"
+      className="rounded-lg border border-[#ECC5C2] dark:border-[#592323] bg-[#FCF2F2] dark:bg-[#271111] p-6 text-center max-w-lg mx-auto"
     >
-      <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-white/80 dark:bg-[#3A1919] text-[#B91C1C] dark:text-[#FCA5A5] mb-3">
+      <div className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#ECC5C2] dark:border-[#592323] bg-[#FDFCF9] dark:bg-[#351717] text-[#991B1B] dark:text-[#FCA5A5] mb-3">
         <AlertCircle className="h-5 w-5" aria-hidden="true" />
       </div>
-      <h3 className="text-sm font-semibold text-[#991B1B] dark:text-[#FCA5A5]">{title}</h3>
-      <p className="mt-1.5 text-xs text-[#B91C1C] dark:text-[#FECACA] leading-relaxed">
+      <h3 className="text-sm font-semibold text-[#7F1D1D] dark:text-[#FCA5A5]">{title}</h3>
+      <p className="mt-1.5 text-xs text-[#991B1B] dark:text-[#FECACA] leading-relaxed">
         {description}
       </p>
       {onRetry && (
@@ -95,7 +95,7 @@ export class AppErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-[#FAF9F6] dark:bg-[#0A0F18]">
+        <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F4EC] dark:bg-[#090E17]">
           <ErrorState
             title="خطای غیرمنتظره در رابط کاربری"
             description="بخشی از صفحه با خطا مواجه شد. می‌توانید صفحه را بازنشانی کنید."

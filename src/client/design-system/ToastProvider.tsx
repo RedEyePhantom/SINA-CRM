@@ -51,26 +51,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={item.id}
             role="status"
-            className="pointer-events-auto flex items-start gap-3 rounded-xl border border-[#E6E4DD] dark:border-[#263248] bg-white dark:bg-[#111827] p-4 shadow-md"
+            className="pointer-events-auto flex items-start gap-3 rounded-lg border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] p-4 shadow-lg"
           >
             {item.tone === 'success' && (
-              <CheckCircle2 className="h-5 w-5 text-[#155E4B] dark:text-[#6EE7B7] shrink-0 mt-0.5" />
+              <CheckCircle2 className="h-5 w-5 text-[#14533C] dark:text-[#6EE7B7] shrink-0 mt-0.5" />
             )}
             {item.tone === 'warning' && (
-              <AlertTriangle className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0 mt-0.5" />
+              <AlertTriangle className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0 mt-0.5" />
             )}
             {item.tone === 'error' && (
-              <XCircle className="h-5 w-5 text-[#9B2219] dark:text-[#F87171] shrink-0 mt-0.5" />
+              <XCircle className="h-5 w-5 text-[#991B1B] dark:text-[#FCA5A5] shrink-0 mt-0.5" />
             )}
             {item.tone === 'info' && (
-              <Info className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0 mt-0.5" />
+              <Info className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0 mt-0.5" />
             )}
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">
+              <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                 {item.title}
               </p>
               {item.description && (
-                <p className="mt-1 text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+                <p className="mt-1 text-xs text-[#475569] dark:text-[#CBD5E1]">
                   {item.description}
                 </p>
               )}
@@ -85,7 +85,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                         void act.onClick();
                       }
                     }}
-                    className="inline-flex items-center rounded-md border border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F] px-2.5 py-1 text-xs font-semibold text-[#8A611C] dark:text-[#CFA55B] hover:bg-[#F3ECE0] dark:hover:bg-[#241E14] transition-colors cursor-pointer"
+                    className="inline-flex items-center rounded-sm border border-[#DFD0AF] dark:border-[#493A1D] bg-[#FAF4E6] dark:bg-[#1E180D] px-2.5 py-1 text-xs font-semibold text-[#735118] dark:text-[#D1AA63] hover:bg-[#F3E9D2] dark:hover:bg-[#2B2212] transition-colors cursor-pointer"
                   >
                     {item.action.label}
                   </button>
@@ -96,7 +96,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => dismiss(item.id)}
               aria-label="بستن اعلان"
-              className="text-[#6B7280] hover:text-[#111827] dark:text-[#94A3B8] dark:hover:text-[#F5F2EB] cursor-pointer"
+              className="text-[#64748B] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F4EFE6] cursor-pointer"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

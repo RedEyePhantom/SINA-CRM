@@ -23,22 +23,22 @@ export function FormField({
     <div className="flex flex-col gap-1.5 min-w-0">
       <label
         htmlFor={htmlFor}
-        className="text-xs font-medium text-[#374151] dark:text-[#E2E8F0]"
+        className="text-xs font-medium text-[#334155] dark:text-[#E2E8F0]"
       >
         {label}
         {required && (
-          <span className="ms-1 text-[#B42318] dark:text-[#F87171]" aria-hidden="true">
+          <span className="ms-1 text-[#991B1B] dark:text-[#F87171]" aria-hidden="true">
             *
           </span>
         )}
       </label>
       {children}
       {error ? (
-        <p id={messageId} role="alert" className="text-xs text-[#B42318] dark:text-[#FCA5A5]">
+        <p id={messageId} role="alert" className="text-xs text-[#991B1B] dark:text-[#FCA5A5]">
           {error}
         </p>
       ) : hint ? (
-        <p id={messageId} className="text-[11px] leading-relaxed text-[#6B7280] dark:text-[#94A3B8]">
+        <p id={messageId} className="text-[11px] leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
           {hint}
         </p>
       ) : null}
@@ -53,7 +53,7 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 const CONTROL_BASE =
-  'w-full min-w-0 min-h-[42px] rounded-lg border bg-white dark:bg-[#0D1420] px-3.5 py-2 text-sm text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] dark:placeholder:text-[#64748B] hover:border-[#CFCBC0] dark:hover:border-[#364663] transition-colors focus:outline-none focus:ring-2 focus:ring-[#A87B2D]/25 focus:border-[#A87B2D] disabled:opacity-60';
+  'w-full min-w-0 min-h-[42px] rounded-md border bg-[#FDFCF9] dark:bg-[#0D1420] px-3.5 py-2 text-sm text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#94A3B8] dark:placeholder:text-[#64748B] hover:border-[#C8BFA9] dark:hover:border-[#32415C] transition-colors focus:outline-none focus:ring-2 focus:ring-[#8C6623]/25 dark:focus:ring-[#D1AA63]/25 focus:border-[#8C6623] dark:focus:border-[#D1AA63] disabled:opacity-60';
 
 export function Input({
   label,
@@ -84,8 +84,8 @@ export function Input({
         aria-describedby={error || hint ? messageId : undefined}
         className={`${CONTROL_BASE} ${
           error
-            ? 'border-[#DC2626] dark:border-[#F87171]'
-            : 'border-[#E2E0D8] dark:border-[#263248]'
+            ? 'border-[#991B1B] dark:border-[#F87171]'
+            : 'border-[#DFD9CB] dark:border-[#222E42]'
         } ${className}`}
         {...props}
       />
@@ -130,8 +130,8 @@ export function Textarea({
         aria-describedby={error || hint ? messageId : undefined}
         className={`${CONTROL_BASE} min-h-[96px] ${
           error
-            ? 'border-[#DC2626] dark:border-[#F87171]'
-            : 'border-[#E2E0D8] dark:border-[#263248]'
+            ? 'border-[#991B1B] dark:border-[#F87171]'
+            : 'border-[#DFD9CB] dark:border-[#222E42]'
         } ${className}`}
         {...props}
       />
@@ -181,8 +181,8 @@ export function Select({
         aria-describedby={error || hint ? messageId : undefined}
         className={`${CONTROL_BASE} ${
           error
-            ? 'border-[#DC2626] dark:border-[#F87171]'
-            : 'border-[#E2E0D8] dark:border-[#263248]'
+            ? 'border-[#991B1B] dark:border-[#F87171]'
+            : 'border-[#DFD9CB] dark:border-[#222E42]'
         } ${className}`}
         {...props}
       >

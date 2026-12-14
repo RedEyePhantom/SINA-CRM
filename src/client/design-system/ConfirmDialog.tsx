@@ -102,33 +102,33 @@ export function ConfirmDialog({
     >
       <div className="flex flex-col gap-4">
         <div
-          className={`flex items-start gap-3 rounded-xl border p-4 ${
+          className={`flex items-start gap-3 rounded-lg border p-4 ${
             hasBlockers || tone === 'danger'
-              ? 'border-[#E8C5C1] dark:border-[#4D2220] bg-[#FDF5F4] dark:bg-[#241313]'
-              : 'border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F]'
+              ? 'border-[#ECC5C2] dark:border-[#592323] bg-[#FCF2F2] dark:bg-[#271111]'
+              : 'border-[#DFD0AF] dark:border-[#493A1D] bg-[#FAF4E6] dark:bg-[#1E180D]'
           }`}
         >
           {hasBlockers ? (
             <ShieldAlert
-              className="h-5 w-5 text-[#9B2219] dark:text-[#F87171] shrink-0 mt-0.5"
+              className="h-5 w-5 text-[#991B1B] dark:text-[#F87171] shrink-0 mt-0.5"
               aria-hidden="true"
             />
           ) : (
             <AlertTriangle
               className={`h-5 w-5 shrink-0 mt-0.5 ${
                 tone === 'danger'
-                  ? 'text-[#9B2219] dark:text-[#F87171]'
-                  : 'text-[#A87B2D] dark:text-[#CFA55B]'
+                  ? 'text-[#991B1B] dark:text-[#F87171]'
+                  : 'text-[#8C6623] dark:text-[#D1AA63]'
               }`}
               aria-hidden="true"
             />
           )}
-          <div className="flex flex-col gap-1.5 text-xs leading-6 text-[#374151] dark:text-[#CBD5E1]">
-            <p className="font-medium text-sm text-[#111827] dark:text-[#F5F2EB]">
+          <div className="flex flex-col gap-1.5 text-xs leading-6 text-[#334155] dark:text-[#CBD5E1]">
+            <p className="font-medium text-sm text-[#0F172A] dark:text-[#F4EFE6]">
               {hasBlockers ? 'حذف به دلیل وابستگی اطلاعات متوقف شد' : description}
             </p>
             {hasBlockers && (
-              <ul className="list-disc ps-5 space-y-1 text-[#9B2219] dark:text-[#F87171]">
+              <ul className="list-disc ps-5 space-y-1 text-[#991B1B] dark:text-[#FCA5A5]">
                 {blockingReasons.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}
@@ -138,7 +138,7 @@ export function ConfirmDialog({
         </div>
 
         {!hasBlockers && warningNotes.length > 0 && (
-          <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-3 text-xs text-[#4B5563] dark:text-[#CBD5E1] space-y-1">
+          <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3 text-xs text-[#475569] dark:text-[#CBD5E1] space-y-1">
             {warningNotes.map((note) => (
               <p key={note}>• {note}</p>
             ))}

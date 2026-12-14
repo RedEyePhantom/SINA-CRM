@@ -26,17 +26,17 @@ export function PortalScheduleSection() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-3 pb-4 mb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3 pb-4 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               نوبت‌ها و جلسات دادگاه ({toPersianDigits(calendarEvents.length)})
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               تنها جلسات و زمان‌بندی‌هایی که وکیل پرونده برای مشاهده در پورتال موکل تایید کرده است نمایش داده می‌شوند.
             </p>
           </div>
-          <Calendar className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0" aria-hidden="true" />
+          <Calendar className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
         </div>
 
         {calendarEvents.length === 0 ? (
@@ -45,12 +45,12 @@ export function PortalScheduleSection() {
             description="در صورت تعیین وقت رسیدگی یا جلسه مشاوره حضوری، جزئیات ساعت و نشانی در این بخش قرار می‌گیرد."
           />
         ) : (
-          <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+          <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
             {calendarEvents.map((ev) => (
               <div key={ev.eventId} className="py-3.5 first:pt-1 last:pb-1 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-col gap-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">
+                    <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                       {ev.title}
                     </span>
                     <TestDataBadge id={ev.eventId} />
@@ -59,7 +59,7 @@ export function PortalScheduleSection() {
                       label={CALENDAR_EVENT_STATUS_LABELS_FA[ev.status]}
                     />
                   </div>
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                     {CALENDAR_EVENT_KIND_LABELS_FA[ev.eventKind]} · وکیل: {ev.assignedLawyerName}
                     {ev.location ? (
                       <span className="inline-flex items-center gap-1 ms-2">
@@ -69,7 +69,7 @@ export function PortalScheduleSection() {
                     ) : null}
                   </p>
                 </div>
-                <span className="font-mono text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <span className="font-mono text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {toPersianDigits(ev.dateJalali)} · {toPersianDigits(ev.startTime)} تا {toPersianDigits(ev.endTime)}
                 </span>
               </div>
@@ -78,17 +78,17 @@ export function PortalScheduleSection() {
         )}
       </section>
 
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-3 pb-4 mb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3 pb-4 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               موعدها و مهلت‌های اعلام‌شده ({toPersianDigits(deadlines.length)})
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               اطلاع‌رسانی سررسیدهای قانونی تاییدشده برای اقدام یا پیگیری موکل.
             </p>
           </div>
-          <Clock className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0" aria-hidden="true" />
+          <Clock className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
         </div>
 
         {deadlines.length === 0 ? (
@@ -97,20 +97,20 @@ export function PortalScheduleSection() {
             description="موعدهای داخلی و محاسبات تخصصی تیم حقوقی تا زمان تایید نمایش عمومی، محرمانه باقی می‌مانند."
           />
         ) : (
-          <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+          <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
             {deadlines.map((d) => (
               <div key={d.deadlineId} className="py-3.5 first:pt-1 last:pb-1 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">{d.title}</p>
+                    <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">{d.title}</p>
                     <TestDataBadge id={d.deadlineId} />
                   </div>
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                     پرونده {d.matterInternalRef} — {d.matterTitle}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className="font-mono text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                  <span className="font-mono text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     {toPersianDigits(d.dueDateJalali)}
                   </span>
                   <StatusBadge

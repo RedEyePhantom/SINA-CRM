@@ -98,3 +98,17 @@ export function useTheme(): ThemeContextValue {
   }
   return ctx;
 }
+
+const DEFAULT_THEME_FALLBACK: ThemeContextValue = {
+  theme: 'light',
+  setTheme: () => undefined,
+  toggleTheme: () => undefined,
+  locale: 'fa',
+  setLocale: () => undefined,
+  toggleLocale: () => undefined,
+  dir: 'rtl',
+};
+
+export function useOptionalTheme(): ThemeContextValue {
+  return useContext(ThemeContext) ?? DEFAULT_THEME_FALLBACK;
+}

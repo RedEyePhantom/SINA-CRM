@@ -3,7 +3,8 @@ import path from 'node:path';
 import { Router } from 'express';
 import firebaseConfig from '../../../firebase-applet-config.json' with { type: 'json' };
 import {
-  defaultPaymentGateway,
+  assertConsistentGatewayAndStore,
+  resolveRuntimePaymentCapabilities,
   type PaymentCapabilitySnapshot,
   type PaymentGatewayAdapter,
   type PaymentSessionStore,
@@ -156,34 +157,16 @@ async function evaluateHealthChecks(
   );
 
   const firestoreCheck = await checkFirestore();
+  const activeGateway = assertConsistentGatewayAndStore(
+    options.paymentGateway,
+    options.paymentSessionStore,
+  );
 
-  const activeGateway = options.paymentGateway ?? defaultPaymentGateway;
-  let sessionStoreAvailable: boolean;
-  let storePersistentFlag: boolean;
-
-  if (options.paymentSessionStore) {
-    storePersistentFlag = options.paymentSessionStore.isPersistent;
-    sessionStoreAvailable = options.checkPaymentSessionStore
-      ? Boolean(await options.checkPaymentSessionStore())
-      : options.paymentSessionStore.isPersistent && options.paymentSessionStore.unavailable !== true;
-  } else {
-    storePersistentFlag = activeGateway.isPersistentStore;
-    if (options.checkPaymentSessionStore) {
-      sessionStoreAvailable = Boolean(await options.checkPaymentSessionStore());
-    } else if (activeGateway.isFirestoreBacked) {
-      sessionStoreAvailable = activeGateway.isPersistentStore && firestoreCheck.reachable;
-    } else {
-      sessionStoreAvailable = activeGateway.isPersistentStore;
-    }
-  }
-
-  const payment = activeGateway.getCapabilities({
+  const payment = await resolveRuntimePaymentCapabilities({
+    paymentGateway: activeGateway,
     isProduction,
-    sessionStore: {
-      isPersistent: storePersistentFlag,
-      unavailable: !sessionStoreAvailable,
-    },
-    sessionStoreAvailable,
+    firestoreReachable: firestoreCheck.reachable,
+    checkPaymentSessionStore: options.checkPaymentSessionStore,
     livePspAdapterImplemented: options.livePspAdapterImplemented,
     livePspOperational: options.livePspOperational,
   });
@@ -230,6 +213,7 @@ async function evaluateHealthChecks(
 }
 
 export function createHealthRouter(options: HealthRouterOptions = {}): Router {
+  assertConsistentGatewayAndStore(options.paymentGateway, options.paymentSessionStore);
   const router = Router();
   const checkFirestore =
     options.checkFirestoreDependency ??

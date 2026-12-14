@@ -726,7 +726,7 @@ export function MattersSection({
       sortValue: (row) => row.internalRef,
       render: (row) => (
         <div className="flex flex-col gap-1">
-          <span className="font-mono text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <span className="font-mono text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
             {row.internalRef}
           </span>
           <StatusBadge
@@ -743,10 +743,10 @@ export function MattersSection({
       render: (row) => (
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">{row.title}</p>
+            <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.title}</p>
             <TestDataBadge id={row.matterId} />
           </div>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
             موکل: {row.primaryClientName} · {MATTER_CATEGORY_LABELS_FA[row.category]}
           </p>
         </div>
@@ -772,8 +772,8 @@ export function MattersSection({
       sortValue: (row) => row.leadLawyerName,
       render: (row) => (
         <div className="text-xs">
-          <p className="text-[#111827] dark:text-[#F5F2EB]">{row.leadLawyerName}</p>
-          <p className="text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-[#0F172A] dark:text-[#F4EFE6]">{row.leadLawyerName}</p>
+          <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">
             {row.clientPortalVisible ? 'قابل مشاهده در پورتال موکل' : 'محدود به تیم داخلی'}
           </p>
         </div>
@@ -793,7 +793,8 @@ export function MattersSection({
               size="sm"
               variant="ghost"
               aria-label={`حذف پرونده ${row.title}`}
-              icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+              className="text-[#991B1B] dark:text-[#FCA5A5]"
+              icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() =>
                 requestDelete({
                   resourceType: 'MATTER',
@@ -820,7 +821,7 @@ export function MattersSection({
 
     return (
       <div className="flex flex-col gap-6">
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex flex-col gap-2 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -832,7 +833,7 @@ export function MattersSection({
                 >
                   بازگشت به فهرست پرونده‌ها
                 </Button>
-                <span className="font-mono text-xs px-2.5 py-0.5 rounded-md border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] text-[#111827] dark:text-[#F5F2EB]">
+                <span className="font-mono text-xs px-2.5 py-0.5 rounded-sm border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-[#0F172A] dark:text-[#F4EFE6]">
                   کد داخلی: {activeMatter.internalRef}
                 </span>
                 <StatusBadge
@@ -846,12 +847,12 @@ export function MattersSection({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {activeMatter.title}
                 </h2>
                 <TestDataBadge id={activeMatter.matterId} />
               </div>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                 موکل اصلی: {activeMatter.primaryClientName} · دسته‌بندی:{' '}
                 {MATTER_CATEGORY_LABELS_FA[activeMatter.category]} · وکیل مسئول:{' '}
                 {activeMatter.leadLawyerName}
@@ -902,14 +903,18 @@ export function MattersSection({
           </div>
 
           {activeMatter.isTemporary && (
-            <div className="mt-4 rounded-lg border border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F] px-4 py-3 text-xs text-[#8A611C] dark:text-[#CFA55B]">
+            <div className="mt-4 rounded-md border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] px-4 py-3 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
               این پرونده در وضعیت <strong>موقت</strong> قرار دارد و هنوز به شماره پرونده رسمی دادگستری متصل نشده است. کد{' '}
               <span className="font-mono font-semibold">{activeMatter.internalRef}</span> صرفاً شناسه ارجاع داخلی موسسه است.
             </div>
           )}
 
           {/* Hairline Tab Strip */}
-          <div className="mt-6 flex flex-wrap items-center gap-6 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <div
+            role="tablist"
+            aria-label="بخش‌های پرونده"
+            className="mt-6 flex flex-wrap items-center gap-6 border-b border-[#DFD9CB] dark:border-[#222E42]"
+          >
             {(
               [
                 ['overview', 'مشخصات و تیم وکلا', <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />],
@@ -922,11 +927,13 @@ export function MattersSection({
               <button
                 key={tabKey}
                 type="button"
+                role="tab"
+                aria-selected={detailTab === tabKey}
                 onClick={() => setDetailTab(tabKey)}
                 className={`inline-flex items-center gap-1.5 pb-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap ${
                   detailTab === tabKey
-                    ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                    : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                    ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                    : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
                 }`}
               >
                 {icon}
@@ -938,22 +945,22 @@ export function MattersSection({
 
         {/* Tab 1: Overview, Assignments & Portal Link */}
         {detailTab === 'overview' && (
-          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-            <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB] mb-1">
+          <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+            <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-1">
               ساختار مدیریتی، وکلای منتسب و تنظیمات پورتال موکل
             </h3>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mb-5">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mb-5">
               تفکیک دقیق موکل، پرونده داخلی، تیم وکلا و مجوز نمایش خلاصه پرونده برای حساب کاربری موکل.
             </p>
 
             {activeMatter.description && (
-              <div className="mb-5 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-4 text-sm text-[#374151] dark:text-[#CBD5E1] leading-relaxed">
+              <div className="mb-5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 text-sm text-[#334155] dark:text-[#CBD5E1] leading-relaxed">
                 {activeMatter.description}
               </div>
             )}
 
             {activeMatter.lastTransitionReason && (
-              <div className="mb-5 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] px-4 py-3 text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+              <div className="mb-5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] px-4 py-3 text-xs text-[#475569] dark:text-[#CBD5E1]">
                 <strong>آخرین دلیل ثبت‌شده برای تغییر وضعیت:</strong> {activeMatter.lastTransitionReason}
               </div>
             )}
@@ -995,7 +1002,7 @@ export function MattersSection({
               />
 
               <div className="md:col-span-2 flex flex-col gap-2 pt-2">
-                <span className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">
+                <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                   اعضای تیم حقوقی منتسب به این پرونده
                 </span>
                 <div className="flex flex-wrap gap-3">
@@ -1004,7 +1011,7 @@ export function MattersSection({
                     return (
                       <label
                         key={member.uid}
-                        className="inline-flex items-center gap-2 text-xs text-[#374151] dark:text-[#CBD5E1] cursor-pointer"
+                        className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer"
                       >
                         <input
                           type="checkbox"
@@ -1017,6 +1024,7 @@ export function MattersSection({
                               setEditAssignedUids((prev) => prev.filter((id) => id !== member.uid));
                             }
                           }}
+                          className="accent-[#8C6623] dark:accent-[#D1AA63]"
                         />
                         <span>{member.memberDisplayName}</span>
                       </label>
@@ -1025,13 +1033,14 @@ export function MattersSection({
                 </div>
               </div>
 
-              <div className="md:col-span-2 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-4 flex flex-col gap-3">
-                <label className="inline-flex items-center gap-2 text-sm font-medium text-[#111827] dark:text-[#F5F2EB] cursor-pointer">
+              <div className="md:col-span-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-4 flex flex-col gap-3">
+                <label className="inline-flex items-center gap-2 text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] cursor-pointer">
                   <input
                     type="checkbox"
                     disabled={!canWrite}
                     checked={editPortalVisible}
                     onChange={(e) => setEditPortalVisible(e.target.checked)}
+                    className="accent-[#8C6623] dark:accent-[#D1AA63]"
                   />
                   <span>نمایش وضعیت کلی و رویدادهای عمومی پرونده در پورتال موکل</span>
                 </label>
@@ -1048,7 +1057,7 @@ export function MattersSection({
                     })),
                   ]}
                 />
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                   یادداشت‌های محرمانه داخلی و فهرست اصحاب دعوای داخلی هرگز در پورتال موکل نمایش داده نمی‌شوند.
                 </p>
               </div>
@@ -1067,12 +1076,12 @@ export function MattersSection({
         {/* Tab 2: Proceedings & CaseReferences */}
         {detailTab === 'proceedings' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-5">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
               <div>
-                <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   مراحل دادرسی و مراجع رسیدگی (Proceeding)
                 </h3>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                   هر پرونده حقوقی می‌تواند هم‌زمان یا متوالی دارای چند مرحله دادرسی (دادسرا، بدوی، تجدیدنظر، اجرای احکام) باشد.
                 </p>
               </div>
@@ -1084,12 +1093,12 @@ export function MattersSection({
                   description="برای ثبت شماره پرونده رسمی دادگاه، ابتدا حداقل یک مرحله دادرسی ایجاد کنید."
                 />
               ) : (
-                <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                   {proceedings.map((proc) => (
                     <div key={proc.proceedingId} className="py-3 flex flex-col gap-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-medium text-sm text-[#111827] dark:text-[#F5F2EB]">
+                          <span className="font-medium text-sm text-[#0F172A] dark:text-[#F4EFE6]">
                             {proc.title}
                           </span>
                           <TestDataBadge id={proc.proceedingId} />
@@ -1104,7 +1113,8 @@ export function MattersSection({
                               size="sm"
                               variant="ghost"
                               aria-label={`حذف مرحله دادرسی ${proc.title}`}
-                              icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+                              className="text-[#991B1B] dark:text-[#FCA5A5]"
+                              icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                               onClick={() =>
                                 requestDelete({
                                   resourceType: 'MATTER_PROCEEDING',
@@ -1121,7 +1131,7 @@ export function MattersSection({
                           )}
                         </div>
                       </div>
-                      <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                         مرحله: {PROCEEDING_STAGE_LABELS_FA[proc.stage]} · مرجع: {proc.courtName}
                         {proc.branchName ? ` — شعبه ${proc.branchName}` : ''}
                         {proc.city ? ` (${proc.city})` : ''}
@@ -1134,9 +1144,9 @@ export function MattersSection({
               {canWrite && (
                 <form
                   onSubmit={handleAddProceeding}
-                  className="pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-col gap-3"
+                  className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                 >
-                  <p className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">
+                  <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                     افزودن مرحله دادرسی جدید
                   </p>
                   <Select
@@ -1187,11 +1197,12 @@ export function MattersSection({
                       }))}
                     />
                   </div>
-                  <label className="inline-flex items-center gap-2 text-xs text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={procClientVisible}
                       onChange={(e) => setProcClientVisible(e.target.checked)}
+                      className="accent-[#8C6623] dark:accent-[#D1AA63]"
                     />
                     <span>قابل مشاهده برای موکل در پورتال</span>
                   </label>
@@ -1204,12 +1215,12 @@ export function MattersSection({
               )}
             </section>
 
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-5">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
               <div>
-                <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   شماره‌های رسمی پرونده دادگستری (CaseReference)
                 </h3>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                   متمایز از کد ارجاع داخلی موسسه ({activeMatter.internalRef})؛ شامل شماره پرونده ۱۶ رقمی، شماره بایگانی و کد رهگیری ثنا.
                 </p>
               </div>
@@ -1221,12 +1232,12 @@ export function MattersSection({
                   description="پس از تشکیل پرونده در مرجع قضایی، شماره کلاسه و بایگانی را به دادرسی مربوط متصل کنید."
                 />
               ) : (
-                <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                   {caseReferences.map((refItem) => (
                     <div key={refItem.referenceId} className="py-3 flex flex-col gap-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                          <span className="font-mono text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                             {refItem.officialCaseNumber}
                           </span>
                           <TestDataBadge id={refItem.referenceId} />
@@ -1238,7 +1249,8 @@ export function MattersSection({
                               size="sm"
                               variant="ghost"
                               aria-label={`حذف شماره پرونده ${refItem.officialCaseNumber}`}
-                              icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+                              className="text-[#991B1B] dark:text-[#FCA5A5]"
+                              icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                               onClick={() =>
                                 requestDelete({
                                   resourceType: 'CASE_REFERENCE',
@@ -1254,7 +1266,7 @@ export function MattersSection({
                           )}
                         </div>
                       </div>
-                      <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                         {refItem.courtName}
                         {refItem.branchName ? ` — ${refItem.branchName}` : ''}
                         {refItem.courtArchiveNumber ? ` · بایگانی: ${refItem.courtArchiveNumber}` : ''}
@@ -1268,9 +1280,9 @@ export function MattersSection({
               {canWrite && (
                 <form
                   onSubmit={handleAddCaseReference}
-                  className="pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-col gap-3"
+                  className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                 >
-                  <p className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">
+                  <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                     ثبت شماره رسمی جدید
                   </p>
                   <Select
@@ -1328,12 +1340,13 @@ export function MattersSection({
                       placeholder="شعبه ۱۲"
                     />
                   </div>
-                  <div className="flex flex-wrap gap-4 text-xs text-[#374151] dark:text-[#CBD5E1]">
+                  <div className="flex flex-wrap gap-4 text-xs text-[#334155] dark:text-[#CBD5E1]">
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={refIsPrimary}
                         onChange={(e) => setRefIsPrimary(e.target.checked)}
+                        className="accent-[#8C6623] dark:accent-[#D1AA63]"
                       />
                       <span>شماره ارجاع اصلی</span>
                     </label>
@@ -1342,6 +1355,7 @@ export function MattersSection({
                         type="checkbox"
                         checked={refClientVisible}
                         onChange={(e) => setRefClientVisible(e.target.checked)}
+                        className="accent-[#8C6623] dark:accent-[#D1AA63]"
                       />
                       <span>نمایش برای موکل در پورتال</span>
                     </label>
@@ -1364,12 +1378,12 @@ export function MattersSection({
 
         {/* Tab 3: Matter Parties (Staff Only) */}
         {detailTab === 'parties' && (
-          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-5">
+          <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
             <div>
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 اصحاب دعوا، طرف‌های مقابل و اشخاص مرتبط (محدود به تیم موسسه)
               </h3>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                 شناسه‌های ملی و یادداشت‌های طرفین دعوا صرفاً برای کارکنان مجاز موسسه نمایش داده می‌شود.
               </p>
             </div>
@@ -1377,17 +1391,17 @@ export function MattersSection({
             {parties.length === 0 ? (
               <EmptyState title="شخصی ثبت نشده است" description="طرفین دعوا و گواهان پرونده را در فرم زیر ثبت کنید." />
             ) : (
-              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {parties.map((p) => (
                   <div key={p.partyId} className="py-3 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="font-medium text-sm text-[#111827] dark:text-[#F5F2EB]">
+                        <p className="font-medium text-sm text-[#0F172A] dark:text-[#F4EFE6]">
                           {p.fullName}
                         </p>
                         <TestDataBadge id={p.partyId} />
                       </div>
-                      <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                         {p.nationalId ? `شناسه ملی: ${toPersianDigits(p.nationalId)}` : 'بدون شناسه ملی'}
                         {p.notes ? ` · ${p.notes}` : ''}
                       </p>
@@ -1402,7 +1416,8 @@ export function MattersSection({
                           size="sm"
                           variant="ghost"
                           aria-label={`حذف ${p.fullName}`}
-                          icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+                          className="text-[#991B1B] dark:text-[#FCA5A5]"
+                          icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                           onClick={() =>
                             requestDelete({
                               resourceType: 'MATTER_PARTY',
@@ -1425,7 +1440,7 @@ export function MattersSection({
             {canWrite && (
               <form
                 onSubmit={handleAddParty}
-                className="pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] grid grid-cols-1 md:grid-cols-2 gap-4"
+                className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] grid grid-cols-1 md:grid-cols-2 gap-4"
               >
                 <Input
                   label="نام شخص یا نهاد"
@@ -1469,27 +1484,27 @@ export function MattersSection({
 
         {/* Tab 4: Timeline & Status History */}
         {detailTab === 'timeline' && (
-          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-5">
+          <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
             <div>
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 خط زمانی وقایع و تاریخچه تغییر وضعیت (تغییرناپذیر)
               </h3>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                 تمام تغییرات وضعیت پرونده به همراه دلیل مستند و رویدادهای قضایی به‌صورت ثبت‌قطعی و زمان‌بندی جلالی نگهداری می‌شوند.
               </p>
             </div>
 
             {loadingDetails && events.length === 0 ? (
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">در حال بارگذاری رویدادها...</p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال بارگذاری رویدادها...</p>
             ) : events.length === 0 ? (
               <EmptyState title="رویدادی ثبت نشده است" description="اولین اقدام حقوقی یا لایحه پرونده را در فرم زیر ثبت کنید." />
             ) : (
-              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {events.map((evt) => (
                   <div key={evt.eventId} className="py-3.5 flex flex-col gap-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-sm text-[#111827] dark:text-[#F5F2EB]">
+                        <span className="font-medium text-sm text-[#0F172A] dark:text-[#F4EFE6]">
                           {evt.title}
                         </span>
                         <StatusBadge
@@ -1497,14 +1512,14 @@ export function MattersSection({
                           label={evt.clientVisible ? 'قابل رویت برای موکل' : 'داخلی'}
                         />
                       </div>
-                      <span className="font-mono text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                      <span className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8]">
                         {toPersianDigits(evt.occurredDateJalali)}
                       </span>
                     </div>
-                    <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
+                    <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
                       {evt.description}
                     </p>
-                    <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                       نوع رویداد: {MATTER_EVENT_TYPE_LABELS_FA[evt.eventType]} · ثبت‌کننده: {evt.actorName}
                       {evt.createdAt ? ` · ${formatJalaliDateTime(evt.createdAt.toDate())}` : ''}
                     </p>
@@ -1516,7 +1531,7 @@ export function MattersSection({
             {canWrite && (
               <form
                 onSubmit={handleAddEvent}
-                className="pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] grid grid-cols-1 md:grid-cols-2 gap-4"
+                className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] grid grid-cols-1 md:grid-cols-2 gap-4"
               >
                 <Select
                   label="نوع رویداد خط زمانی"
@@ -1543,11 +1558,12 @@ export function MattersSection({
                   placeholder="مثلاً: تقدیم لایحه دفاعیه مرحله بدوی"
                 />
                 <div className="flex items-end pb-2">
-                  <label className="inline-flex items-center gap-2 text-xs text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={evtClientVisible}
                       onChange={(e) => setEvtClientVisible(e.target.checked)}
+                      className="accent-[#8C6623] dark:accent-[#D1AA63]"
                     />
                     <span>نمایش این رویداد در پورتال موکل</span>
                   </label>
@@ -1573,8 +1589,8 @@ export function MattersSection({
 
         {/* Tab 5: Strictly Staff-Only Internal Notes */}
         {detailTab === 'notes' && (
-          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-5">
-            <div className="rounded-lg border border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F] px-4 py-3 flex items-start gap-2.5 text-xs text-[#8A611C] dark:text-[#CFA55B]">
+          <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
+            <div className="rounded-md border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] px-4 py-3 flex items-start gap-2.5 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
               <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 <strong>منطقه محرمانه داخلی (`INTERNAL_STAFF_ONLY`):</strong> تمام یادداشت‌های استراتژیک و داخلی این بخش با قواعد سخت‌گیرانه پایگاه داده از دسترس نقش موکل (Client Portal) ایزوله شده‌اند.
@@ -1595,12 +1611,12 @@ export function MattersSection({
                     description="تحلیل حقوقی، نقاط ضعف و قوت یا ریسک‌های استراتژیک پرونده را برای همکاران تیم ثبت کنید."
                   />
                 ) : (
-                  <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                  <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                     {notes.map((note) => (
                       <div key={note.noteId} className="py-3.5 flex flex-col gap-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-sm text-[#111827] dark:text-[#F5F2EB]">
+                            <span className="font-semibold text-sm text-[#0F172A] dark:text-[#F4EFE6]">
                               {note.title}
                             </span>
                             <TestDataBadge id={note.noteId} />
@@ -1628,7 +1644,8 @@ export function MattersSection({
                                 size="sm"
                                 variant="ghost"
                                 aria-label={`حذف یادداشت ${note.title}`}
-                                icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+                                className="text-[#991B1B] dark:text-[#FCA5A5]"
+                                icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                                 onClick={() =>
                                   requestDelete({
                                     resourceType: 'MATTER_NOTE',
@@ -1644,10 +1661,10 @@ export function MattersSection({
                             )}
                           </div>
                         </div>
-                        <p className="text-sm text-[#374151] dark:text-[#CBD5E1] leading-relaxed whitespace-pre-line">
+                        <p className="text-sm text-[#334155] dark:text-[#CBD5E1] leading-relaxed whitespace-pre-line">
                           {note.content}
                         </p>
-                        <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                        <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                           نویسنده: {note.authorName}
                           {note.createdAt ? ` · ${formatJalaliDateTime(note.createdAt.toDate())}` : ''}
                         </p>
@@ -1659,9 +1676,9 @@ export function MattersSection({
                 {canWriteNotes && (
                   <form
                     onSubmit={handleAddInternalNote}
-                    className="pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-col gap-3"
+                    className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                   >
-                    <p className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">
+                    <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                       ثبت یادداشت محرمانه داخلی جدید
                     </p>
                     <Input
@@ -1678,11 +1695,12 @@ export function MattersSection({
                       onChange={(e) => setNoteContent(e.target.value)}
                       placeholder="یادداشت استراتژیک تیم وکلا..."
                     />
-                    <label className="inline-flex items-center gap-2 text-xs text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={notePinned}
                         onChange={(e) => setNotePinned(e.target.checked)}
+                        className="accent-[#8C6623] dark:accent-[#D1AA63]"
                       />
                       <span>سنجاق در بالای یادداشت‌های پرونده</span>
                     </label>
@@ -1732,11 +1750,12 @@ export function MattersSection({
               onChange={(e) => setTransitionReason(e.target.value)}
               placeholder="علت حقوقی تعلیق، مختومه‌شدن، بایگانی یا بازگشایی مجدد را بنویسید..."
             />
-            <label className="inline-flex items-center gap-2 text-xs text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
               <input
                 type="checkbox"
                 checked={transitionClientVisible}
                 onChange={(e) => setTransitionClientVisible(e.target.checked)}
+                className="accent-[#8C6623] dark:accent-[#D1AA63]"
               />
               <span>نمایش این تغییر وضعیت در پورتال موکل</span>
             </label>
@@ -1750,13 +1769,13 @@ export function MattersSection({
   // --- List View ---
   return (
     <div className="flex flex-col gap-6">
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div>
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               مدیریت پرونده‌های حقوقی ({toPersianDigits(matters.length)})
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               تفکیک ساختاریافته موکل، پرونده موقت یا رسمی، مراحل دادرسی، شماره‌های دادگستری و یادداشت‌های محرمانه داخلی.
             </p>
           </div>
@@ -1774,15 +1793,16 @@ export function MattersSection({
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-5 mb-5">
           <div className="relative">
             <Search
-              className="h-4 w-4 text-[#98A2B3] absolute top-3 start-3 pointer-events-none"
+              className="h-4 w-4 text-[#64748B] dark:text-[#94A3B8] absolute top-3 start-3 pointer-events-none"
               aria-hidden="true"
             />
             <input
               type="search"
+              aria-label="جستجو در پرونده‌ها"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="جستجو در عنوان، کد داخلی یا موکل..."
-              className="w-full min-h-[42px] ps-9 pe-3 rounded-lg border border-[#E2E0D8] dark:border-[#263248] bg-[#FAF9F6] dark:bg-[#0D131F] text-sm text-[#111827] dark:text-[#F5F2EB] focus:outline-none focus:ring-2 focus:ring-[#A87B2D]/30"
+              className="w-full min-h-[42px] ps-9 pe-3 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-sm text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#64748B]/70 focus:outline-none focus:border-[#8C6623] focus:ring-2 focus:ring-[#8C6623]/20"
             />
           </div>
           <Select
@@ -1972,11 +1992,12 @@ export function MattersSection({
             />
           </div>
           <div className="md:col-span-2 flex flex-col gap-2 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
               <input
                 type="checkbox"
                 checked={newPortalVisible}
                 onChange={(e) => setNewPortalVisible(e.target.checked)}
+                className="accent-[#8C6623] dark:accent-[#D1AA63]"
               />
               <span>مجوز نمایش خلاصه پرونده در پورتال موکل</span>
             </label>

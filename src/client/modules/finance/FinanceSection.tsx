@@ -279,7 +279,7 @@ export function FinanceSection() {
 
   if (!canReadFinance) {
     return (
-      <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
         <EmptyState
           icon={<Lock className="h-5 w-5" aria-hidden="true" />}
           title="دسترسی به ماژول امور مالی برای نقش شما محدود شده است"
@@ -507,17 +507,17 @@ export function FinanceSection() {
   return (
     <div className="flex flex-col gap-6">
       {/* Header & Single-Currency + Sandbox Banner */}
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-lg font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 امور مالی، صورتحساب‌ها و دفترکل موسسه
               </h2>
               <StatusBadge tone="info" label={`واحد پولی قفل‌شده: ${currencyLabel} (${currencyUnit})`} />
               <StatusBadge tone="warning" label="درگاه آنلاین در حالت آزمایشی (Sandbox)" />
             </div>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1.5 leading-relaxed">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1.5 leading-relaxed">
               تمامی مبالغ به‌صورت عدد صحیح ({currencyLabel}) نگهداری می‌شوند. پرداخت‌های آنلاین تا زمان اتصال رسمی درگاه شاپرک در حالت Sandbox با امضای HMAC سمت سرور شبیه‌سازی می‌شوند.
             </p>
           </div>
@@ -548,28 +548,28 @@ export function FinanceSection() {
         </div>
 
         {/* Hairline Summary KPI Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
           <div className="p-3.5">
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">جمع صورتحساب‌های صادره</p>
-            <p className="mt-1 text-base font-semibold text-[#111827] dark:text-[#F5F2EB] tabular-nums">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">جمع صورتحساب‌های صادره</p>
+            <p className="mt-1 text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] tabular-nums">
               {formatMoney(summary.totalInvoiced, currencyUnit)}
             </p>
           </div>
           <div className="p-3.5">
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">کل مبالغ وصول‌شده</p>
-            <p className="mt-1 text-base font-semibold text-[#155E4B] dark:text-[#6EE7B7] tabular-nums">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">کل مبالغ وصول‌شده</p>
+            <p className="mt-1 text-base font-semibold text-[#14533C] dark:text-[#6EE7B7] tabular-nums">
               {formatMoney(summary.totalCollected, currencyUnit)}
             </p>
           </div>
           <div className="p-3.5">
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">مانده مطالبات در جریان</p>
-            <p className="mt-1 text-base font-semibold text-[#A87B2D] dark:text-[#CFA55B] tabular-nums">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">مانده مطالبات در جریان</p>
+            <p className="mt-1 text-base font-semibold text-[#8C6623] dark:text-[#D1AA63] tabular-nums">
               {formatMoney(summary.totalOutstanding, currencyUnit)}
             </p>
           </div>
           <div className="p-3.5">
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">جمع هزینه‌های ثبت‌شده</p>
-            <p className="mt-1 text-base font-semibold text-[#111827] dark:text-[#F5F2EB] tabular-nums">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">جمع هزینه‌های ثبت‌شده</p>
+            <p className="mt-1 text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] tabular-nums">
               {formatMoney(summary.totalExpenses, currencyUnit)}
             </p>
           </div>
@@ -577,7 +577,11 @@ export function FinanceSection() {
       </section>
 
       {/* Underline Navigation Tabs */}
-      <div className="flex items-center gap-6 overflow-x-auto border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <div
+        role="tablist"
+        aria-label="بخش‌های امور مالی"
+        className="flex items-center gap-6 overflow-x-auto border-b border-[#DFD9CB] dark:border-[#222E42]"
+      >
         {(
           [
             ['invoices', `صورتحساب‌ها (${toPersianDigits(invoices.length)})`],
@@ -589,11 +593,13 @@ export function FinanceSection() {
           <button
             key={id}
             type="button"
+            role="tab"
+            aria-selected={activeTab === id}
             onClick={() => setActiveTab(id)}
             className={`pb-3 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === id
-                ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             {label}
@@ -604,7 +610,7 @@ export function FinanceSection() {
       {/* Tab 1: Invoices & Installments */}
       {activeTab === 'invoices' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-5 min-w-0 flex flex-col gap-3 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-4">
+          <div className="lg:col-span-5 min-w-0 flex flex-col gap-3 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Input
                 label="جستجو در صورتحساب‌ها"
@@ -633,7 +639,7 @@ export function FinanceSection() {
                 description="برای شروع، نخستین صورتحساب حق‌المشاوره، پیش‌پرداخت یا قرارداد حق‌الوکاله را صادر کنید."
               />
             ) : (
-              <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] overflow-hidden max-h-[560px] overflow-y-auto">
+              <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] overflow-hidden max-h-[560px] overflow-y-auto">
                 {filteredInvoices.map((inv) => {
                   const isSelected = selectedInvoice?.invoiceId === inv.invoiceId;
                   const remaining = Math.max(0, inv.totalAmount - inv.paidAmount);
@@ -642,15 +648,15 @@ export function FinanceSection() {
                       key={inv.invoiceId}
                       type="button"
                       onClick={() => setSelectedInvoiceId(inv.invoiceId)}
-                      className={`w-full text-start p-3.5 transition-colors cursor-pointer border-s-2 ${
+                      className={`w-full text-start p-3.5 transition-colors cursor-pointer ${
                         isSelected
-                          ? 'border-s-[#A87B2D] dark:border-s-[#CFA55B] bg-[#FAF7F0] dark:bg-[#161F30]'
-                          : 'border-s-transparent hover:bg-[#FAF9F6] dark:hover:bg-[#161F30]/60'
+                          ? 'bg-[#FAF3E4] dark:bg-[#1A2333]'
+                          : 'hover:bg-[#F7F4EC] dark:hover:bg-[#162032]/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-semibold text-[#A87B2D] dark:text-[#CFA55B]">
+                          <span className="font-mono text-xs font-semibold text-[#8C6623] dark:text-[#D1AA63]">
                             {inv.invoiceNumber}
                           </span>
                           <TestDataBadge id={inv.invoiceId} />
@@ -660,17 +666,17 @@ export function FinanceSection() {
                           label={INVOICE_STATUS_LABELS_FA[inv.status]}
                         />
                       </div>
-                      <p className="mt-1.5 text-sm font-medium text-[#111827] dark:text-[#F5F2EB] truncate">
+                      <p className="mt-1.5 text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                         {inv.title}
                       </p>
-                      <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                      <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
                         <span className="truncate">{inv.clientName}</span>
-                        <span className="font-semibold text-[#111827] dark:text-[#F5F2EB] tabular-nums shrink-0">
+                        <span className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] tabular-nums shrink-0">
                           {formatMoney(inv.totalAmount, inv.currencyUnit)}
                         </span>
                       </div>
                       {remaining > 0 && inv.status !== 'VOID' && inv.status !== 'DRAFT' && (
-                        <p className="mt-1 text-[11px] text-[#A87B2D] dark:text-[#CFA55B] tabular-nums">
+                        <p className="mt-1 text-[11px] text-[#8C6623] dark:text-[#D1AA63] tabular-nums">
                           مانده: {formatMoney(remaining, inv.currencyUnit)} · سررسید {toPersianDigits(inv.dueDateJalali)}
                         </p>
                       )}
@@ -681,7 +687,7 @@ export function FinanceSection() {
             )}
           </div>
 
-          <div className="lg:col-span-7 min-w-0 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5">
+          <div className="lg:col-span-7 min-w-0 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5">
             {!selectedInvoice ? (
               <EmptyState
                 icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
@@ -690,10 +696,10 @@ export function FinanceSection() {
               />
             ) : (
               <div className="flex flex-col gap-5">
-                <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-[#FAF9F6] dark:bg-[#0D131F] border border-[#E6E4DD] dark:border-[#1F293D] text-[#111827] dark:text-[#F5F2EB]">
+                      <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-sm bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42] text-[#0F172A] dark:text-[#F4EFE6]">
                         {selectedInvoice.invoiceNumber}
                       </span>
                       <TestDataBadge id={selectedInvoice.invoiceId} />
@@ -708,14 +714,14 @@ export function FinanceSection() {
                         }
                       />
                     </div>
-                    <h3 className="mt-2 text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                    <h3 className="mt-2 text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {selectedInvoice.title}
                     </h3>
-                    <p className="mt-1 text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                    <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
                       موکل: {selectedInvoice.clientName} · نوع: {INVOICE_TYPE_LABELS_FA[selectedInvoice.invoiceType]} · صدور: {toPersianDigits(selectedInvoice.issuedDateJalali)} · سررسید: {toPersianDigits(selectedInvoice.dueDateJalali)}
                     </p>
                     {selectedInvoice.matterInternalRef && (
-                      <p className="mt-1 text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+                      <p className="mt-1 text-xs text-[#334155] dark:text-[#CBD5E1]">
                         پرونده متصل: {selectedInvoice.matterInternalRef} — {selectedInvoice.matterTitle}
                       </p>
                     )}
@@ -892,7 +898,7 @@ export function FinanceSection() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="text-[#B42318] dark:text-[#FDA29B]"
+                          className="text-[#991B1B] dark:text-[#FCA5A5]"
                           icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
                           onClick={() =>
                             requestDelete({
@@ -914,22 +920,22 @@ export function FinanceSection() {
                 </div>
 
                 {/* Hairline Amounts Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs">
                   <div className="p-3">
-                    <p className="text-[#6B7280] dark:text-[#94A3B8]">جمع کل نهایی</p>
-                    <p className="mt-1 font-semibold text-sm text-[#111827] dark:text-[#F5F2EB] tabular-nums">
+                    <p className="text-[#64748B] dark:text-[#94A3B8]">جمع کل نهایی</p>
+                    <p className="mt-1 font-semibold text-sm text-[#0F172A] dark:text-[#F4EFE6] tabular-nums">
                       {formatMoney(selectedInvoice.totalAmount, selectedInvoice.currencyUnit)}
                     </p>
                   </div>
                   <div className="p-3">
-                    <p className="text-[#6B7280] dark:text-[#94A3B8]">پرداخت‌شده</p>
-                    <p className="mt-1 font-semibold text-sm text-[#155E4B] dark:text-[#6EE7B7] tabular-nums">
+                    <p className="text-[#64748B] dark:text-[#94A3B8]">پرداخت‌شده</p>
+                    <p className="mt-1 font-semibold text-sm text-[#14533C] dark:text-[#6EE7B7] tabular-nums">
                       {formatMoney(selectedInvoice.paidAmount, selectedInvoice.currencyUnit)}
                     </p>
                   </div>
                   <div className="p-3">
-                    <p className="text-[#6B7280] dark:text-[#94A3B8]">مانده قابل پرداخت</p>
-                    <p className="mt-1 font-semibold text-sm text-[#A87B2D] dark:text-[#CFA55B] tabular-nums">
+                    <p className="text-[#64748B] dark:text-[#94A3B8]">مانده قابل پرداخت</p>
+                    <p className="mt-1 font-semibold text-sm text-[#8C6623] dark:text-[#D1AA63] tabular-nums">
                       {formatMoney(
                         Math.max(0, selectedInvoice.totalAmount - selectedInvoice.paidAmount),
                         selectedInvoice.currencyUnit,
@@ -937,8 +943,8 @@ export function FinanceSection() {
                     </p>
                   </div>
                   <div className="p-3">
-                    <p className="text-[#6B7280] dark:text-[#94A3B8]">مبلغ مستردشده</p>
-                    <p className="mt-1 font-semibold text-sm text-[#9B2219] dark:text-[#F87171] tabular-nums">
+                    <p className="text-[#64748B] dark:text-[#94A3B8]">مبلغ مستردشده</p>
+                    <p className="mt-1 font-semibold text-sm text-[#991B1B] dark:text-[#FCA5A5] tabular-nums">
                       {formatMoney(selectedInvoice.refundedAmount, selectedInvoice.currencyUnit)}
                     </p>
                   </div>
@@ -946,12 +952,12 @@ export function FinanceSection() {
 
                 {/* Line Items */}
                 <div>
-                  <h4 className="text-xs font-semibold text-[#374151] dark:text-[#CBD5E1] mb-2">
+                  <h4 className="text-xs font-semibold text-[#334155] dark:text-[#CBD5E1] mb-2">
                     ریز ردیف‌های صورتحساب
                   </h4>
-                  <div className="overflow-x-auto rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+                  <div className="overflow-x-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
                     <table className="w-full text-xs">
-                      <thead className="bg-[#FAF9F6] dark:bg-[#0D131F] text-[#6B7280] dark:text-[#94A3B8]">
+                      <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#64748B] dark:text-[#94A3B8]">
                         <tr>
                           <th className="px-3 py-2 text-start font-medium">شرح ردیف</th>
                           <th className="px-3 py-2 text-center font-medium">تعداد</th>
@@ -959,10 +965,10 @@ export function FinanceSection() {
                           <th className="px-3 py-2 text-end font-medium">جمع ردیف</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                      <tbody className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                         {selectedInvoice.lineItems.map((item, idx) => (
                           <tr key={`${item.title}_${idx}`}>
-                            <td className="px-3 py-2 text-[#111827] dark:text-[#F5F2EB]">
+                            <td className="px-3 py-2 text-[#0F172A] dark:text-[#F4EFE6]">
                               {item.title}
                             </td>
                             <td className="px-3 py-2 text-center tabular-nums">
@@ -979,7 +985,7 @@ export function FinanceSection() {
                       </tbody>
                     </table>
                   </div>
-                  <div className="mt-2 flex flex-wrap justify-end gap-4 text-xs text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
+                  <div className="mt-2 flex flex-wrap justify-end gap-4 text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                     <span>جمع ردیف‌ها: {formatMoney(selectedInvoice.subtotalAmount, selectedInvoice.currencyUnit)}</span>
                     {selectedInvoice.discountAmount > 0 && (
                       <span>تخفیف: {formatMoney(selectedInvoice.discountAmount, selectedInvoice.currencyUnit)}</span>
@@ -993,20 +999,20 @@ export function FinanceSection() {
                 {/* Installment Schedule */}
                 {selectedInvoiceInstallments.length > 0 && (
                   <div>
-                    <h4 className="text-xs font-semibold text-[#374151] dark:text-[#CBD5E1] mb-2">
+                    <h4 className="text-xs font-semibold text-[#334155] dark:text-[#CBD5E1] mb-2">
                       جدول اقساط ({toPersianDigits(selectedInvoiceInstallments.length)} قسط)
                     </h4>
-                    <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+                    <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
                       {selectedInvoiceInstallments.map((inst) => (
                         <div
                           key={inst.installmentId}
                           className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
                         >
                           <div className="flex items-center gap-2">
-                            <span className="font-medium text-[#111827] dark:text-[#F5F2EB]">
+                            <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                               {inst.title}
                             </span>
-                            <span className="text-[#6B7280] dark:text-[#94A3B8]">
+                            <span className="text-[#64748B] dark:text-[#94A3B8]">
                               سررسید {toPersianDigits(inst.dueDateJalali)}
                             </span>
                           </div>
@@ -1048,10 +1054,10 @@ export function FinanceSection() {
                 {/* Linked Payments */}
                 {selectedInvoicePayments.length > 0 && (
                   <div>
-                    <h4 className="text-xs font-semibold text-[#374151] dark:text-[#CBD5E1] mb-2">
+                    <h4 className="text-xs font-semibold text-[#334155] dark:text-[#CBD5E1] mb-2">
                       تراکنش‌های ثبت‌شده این صورتحساب
                     </h4>
-                    <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]">
+                    <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
                       {selectedInvoicePayments.map((pay) => (
                         <div
                           key={pay.paymentId}
@@ -1066,12 +1072,12 @@ export function FinanceSection() {
                               tone={pay.gatewayMode === 'SANDBOX' ? 'info' : 'neutral'}
                               label={pay.gatewayMode === 'SANDBOX' ? 'درگاه Sandbox' : 'ثبت دستی'}
                             />
-                            <span className="font-mono text-[#4B5563] dark:text-[#CBD5E1]">
+                            <span className="font-mono text-[#334155] dark:text-[#CBD5E1]">
                               {pay.trackingRef}
                             </span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="text-[#6B7280] dark:text-[#94A3B8]">
+                            <span className="text-[#64748B] dark:text-[#94A3B8]">
                               {toPersianDigits(pay.paidDateJalali)}
                             </span>
                             <span className="font-semibold tabular-nums">
@@ -1091,13 +1097,13 @@ export function FinanceSection() {
 
       {/* Tab 2: Case Expenses */}
       {activeTab === 'expenses' && (
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 هزینه‌های پرونده و دفتر (محرمانه پرسنل مجاز)
               </h3>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                 هزینه‌های قابل مطالبه از موکل را می‌توانید مستقیماً به صورتحساب رسمی تبدیل کنید.
               </p>
             </div>
@@ -1119,9 +1125,9 @@ export function FinanceSection() {
               description="هزینه‌های دادرسی، کارشناسی، ترجمه رسمی و ماموریت پرونده‌ها در این بخش ثبت می‌شوند."
             />
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+            <div className="overflow-x-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
               <table className="w-full text-xs">
-                <thead className="bg-[#FAF9F6] dark:bg-[#0D131F] text-[#6B7280] dark:text-[#94A3B8]">
+                <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#64748B] dark:text-[#94A3B8]">
                   <tr>
                     <th className="px-3 py-2.5 text-start font-medium">شرح هزینه</th>
                     <th className="px-3 py-2.5 text-start font-medium">دسته / پرونده</th>
@@ -1131,19 +1137,19 @@ export function FinanceSection() {
                     {canManageFinance && <th className="px-3 py-2.5 text-end font-medium">اقدام</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                <tbody className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                   {expenses.map((exp) => (
                     <tr key={exp.expenseId}>
                       <td className="px-3 py-2.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">{exp.title}</p>
+                          <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{exp.title}</p>
                           <TestDataBadge id={exp.expenseId} />
                         </div>
-                        <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                        <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                           {exp.isBillableToClient ? 'قابل مطالبه از موکل' : 'هزینه داخلی دفتر'}
                         </p>
                       </td>
-                      <td className="px-3 py-2.5 text-[#4B5563] dark:text-[#CBD5E1]">
+                      <td className="px-3 py-2.5 text-[#334155] dark:text-[#CBD5E1]">
                         <p>{EXPENSE_CATEGORY_LABELS_FA[exp.category]}</p>
                         {exp.matterInternalRef && (
                           <p className="text-[11px] font-mono">{exp.matterInternalRef}</p>
@@ -1208,7 +1214,7 @@ export function FinanceSection() {
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                className="text-[#B42318] dark:text-[#FDA29B]"
+                                className="text-[#991B1B] dark:text-[#FCA5A5]"
                                 icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                                 onClick={() =>
                                   requestDelete({
@@ -1238,12 +1244,12 @@ export function FinanceSection() {
 
       {/* Tab 3: Payments & Refunds */}
       {activeTab === 'payments' && (
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4">
           <div>
-            <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               فهرست پرداخت‌ها و استردادهای ثبت‌شده
             </h3>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               رکوردهای پرداخت تغییرناپذیر هستند و نوع درگاه (درگاه آزمایشی Sandbox یا ثبت دستی) به‌صورت شفاف تفکیک شده است.
             </p>
           </div>
@@ -1254,9 +1260,9 @@ export function FinanceSection() {
               description="پس از ثبت پرداخت دستی یا اجرای پرداخت آزمایشی Sandbox توسط وکیل یا موکل، رسید تراکنش در این جدول نمایش داده می‌شود."
             />
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+            <div className="overflow-x-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
               <table className="w-full text-xs">
-                <thead className="bg-[#FAF9F6] dark:bg-[#0D131F] text-[#6B7280] dark:text-[#94A3B8]">
+                <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#64748B] dark:text-[#94A3B8]">
                   <tr>
                     <th className="px-3 py-2.5 text-start font-medium">صورتحساب / موکل</th>
                     <th className="px-3 py-2.5 text-start font-medium">نوع و روش</th>
@@ -1266,14 +1272,14 @@ export function FinanceSection() {
                     <th className="px-3 py-2.5 text-end font-medium">مبلغ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                <tbody className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                   {payments.map((pay) => (
                     <tr key={pay.paymentId}>
                       <td className="px-3 py-2.5">
-                        <p className="font-mono font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                        <p className="font-mono font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                           {pay.invoiceNumber}
                         </p>
-                        <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                        <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                           {pay.clientName}
                         </p>
                       </td>
@@ -1283,7 +1289,7 @@ export function FinanceSection() {
                             tone={pay.entryKind === 'REFUND' ? 'warning' : 'success'}
                             label={PAYMENT_ENTRY_KIND_LABELS_FA[pay.entryKind]}
                           />
-                          <span className="text-[#4B5563] dark:text-[#CBD5E1]">
+                          <span className="text-[#334155] dark:text-[#CBD5E1]">
                             {PAYMENT_METHOD_LABELS_FA[pay.paymentMethod]}
                           </span>
                         </div>
@@ -1312,13 +1318,13 @@ export function FinanceSection() {
 
       {/* Tab 4: Immutable Ledger */}
       {activeTab === 'ledger' && (
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 دفترکل تغییرناپذیر مالی (Append-Only Ledger)
               </h3>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                 تمام رویدادهای مالی به‌صورت افزایشی ثبت می‌شوند و امکان ویرایش یا حذف آن‌ها در قوانین امنیتی مسدود است.
               </p>
             </div>
@@ -1332,9 +1338,9 @@ export function FinanceSection() {
               description="با صدور اولین صورتحساب، ثبت هزینه یا تایید پرداخت، ردیف متناظر در دفترکل درج می‌شود."
             />
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+            <div className="overflow-x-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
               <table className="w-full text-xs">
-                <thead className="bg-[#FAF9F6] dark:bg-[#0D131F] text-[#6B7280] dark:text-[#94A3B8]">
+                <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#64748B] dark:text-[#94A3B8]">
                   <tr>
                     <th className="px-3 py-2.5 text-start font-medium">نوع رویداد</th>
                     <th className="px-3 py-2.5 text-start font-medium">بدهکار / بستانکار</th>
@@ -1344,23 +1350,23 @@ export function FinanceSection() {
                     <th className="px-3 py-2.5 text-end font-medium">مبلغ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                <tbody className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                   {ledgerEntries.map((entry) => (
                     <tr key={entry.entryId}>
-                      <td className="px-3 py-2.5 font-medium text-[#111827] dark:text-[#F5F2EB]">
+                      <td className="px-3 py-2.5 font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                         {LEDGER_ENTRY_TYPE_LABELS_FA[entry.entryType]}
                       </td>
                       <td className="px-3 py-2.5">
                         <span className="inline-flex items-center gap-1 font-medium">
                           {entry.direction === 'CREDIT' ? (
-                            <ArrowDownLeft className="h-3.5 w-3.5 text-[#155E4B] dark:text-[#6EE7B7]" aria-hidden="true" />
+                            <ArrowDownLeft className="h-3.5 w-3.5 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
                           ) : (
-                            <ArrowUpRight className="h-3.5 w-3.5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+                            <ArrowUpRight className="h-3.5 w-3.5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                           )}
                           {entry.direction === 'CREDIT' ? 'بستانکار (CREDIT)' : 'بدهکار (DEBIT)'}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-[#4B5563] dark:text-[#CBD5E1]">
+                      <td className="px-3 py-2.5 text-[#334155] dark:text-[#CBD5E1]">
                         {entry.summary}
                       </td>
                       <td className="px-3 py-2.5">{entry.actorName}</td>
@@ -1516,9 +1522,9 @@ export function FinanceSection() {
           </div>
 
           {/* Dynamic Line Items */}
-          <div className="flex flex-col gap-2 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-3">
+          <div className="flex flex-col gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 ردیف‌های صورتحساب ({currencyLabel})
               </span>
               {invLineItems.length < 20 && (
@@ -1596,7 +1602,7 @@ export function FinanceSection() {
                         setInvLineItems((prev) => prev.filter((_, i) => i !== idx))
                       }
                     >
-                      <Trash2 className="h-4 w-4 text-[#9B2219] dark:text-[#F87171]" aria-hidden="true" />
+                      <Trash2 className="h-4 w-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
                     </Button>
                   )}
                 </div>
@@ -1637,21 +1643,21 @@ export function FinanceSection() {
           </div>
 
           {invoiceLiveTotals && (
-            <div className="rounded-lg bg-[#FAF9F6] dark:bg-[#0D131F] border border-[#E6E4DD] dark:border-[#1F293D] p-3 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+            <div className="rounded-md bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42] p-3 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
               <span>جمع ردیف‌ها: {formatMoney(invoiceLiveTotals.subtotalAmount, currencyUnit)}</span>
               <span>مالیات: {formatMoney(invoiceLiveTotals.taxAmount, currencyUnit)}</span>
-              <span className="font-semibold text-sm text-[#A87B2D] dark:text-[#CFA55B]">
+              <span className="font-semibold text-sm text-[#8C6623] dark:text-[#D1AA63]">
                 مبلغ نهایی: {formatMoney(invoiceLiveTotals.totalAmount, currencyUnit)}
               </span>
             </div>
           )}
 
-          <label className="inline-flex items-center gap-2 text-xs text-[#344054] dark:text-[#C7D0E0] cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
             <input
               type="checkbox"
               checked={invIssueImmediately}
               onChange={(e) => setInvIssueImmediately(e.target.checked)}
-              className="rounded border-[#D0D5DD]"
+              className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
             />
             <span>صدور فوری صورتحساب (در غیر این صورت به‌صورت پیش‌نویس مخفی ذخیره می‌شود)</span>
           </label>
@@ -1897,12 +1903,12 @@ export function FinanceSection() {
               onChange={(e) => setExpDateGregorian(e.target.value)}
             />
           </div>
-          <label className="inline-flex items-center gap-2 text-xs text-[#344054] dark:text-[#C7D0E0] cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
             <input
               type="checkbox"
               checked={expBillable}
               onChange={(e) => setExpBillable(e.target.checked)}
-              className="rounded border-[#D0D5DD]"
+              className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
             />
             <span>این هزینه قابل مطالبه از موکل است (امکان تبدیل به صورتحساب)</span>
           </label>

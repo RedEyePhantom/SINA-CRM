@@ -56,7 +56,7 @@ export function PortalMattersSection() {
       header: 'کد پیگیری',
       sortValue: (row) => row.internalRef,
       render: (row) => (
-        <span className="font-mono text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+        <span className="font-mono text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
           {row.internalRef}
         </span>
       ),
@@ -68,10 +68,10 @@ export function PortalMattersSection() {
       render: (row) => (
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">{row.title}</p>
+            <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.title}</p>
             <TestDataBadge id={row.matterId} />
           </div>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
             {MATTER_CATEGORY_LABELS_FA[row.category]} · وکیل مسئول: {row.leadLawyerName}
           </p>
         </div>
@@ -99,8 +99,8 @@ export function PortalMattersSection() {
   if (activeMatter) {
     return (
       <div className="flex flex-col gap-6">
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <Button
                 size="sm"
@@ -110,7 +110,7 @@ export function PortalMattersSection() {
               >
                 بازگشت به پرونده‌های من
               </Button>
-              <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#FAF9F6] dark:bg-[#0D131F] border border-[#E6E4DD] dark:border-[#1F293D] text-[#111827] dark:text-[#F5F2EB]">
+              <span className="font-mono text-xs px-2 py-0.5 rounded-sm bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42] text-[#0F172A] dark:text-[#F4EFE6]">
                 {activeMatter.internalRef}
               </span>
               <StatusBadge
@@ -122,17 +122,17 @@ export function PortalMattersSection() {
 
           <div className="pt-4">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {activeMatter.title}
               </h2>
               <TestDataBadge id={activeMatter.matterId} />
             </div>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               موضوع: {MATTER_CATEGORY_LABELS_FA[activeMatter.category]} · وکیل مسئول:{' '}
               {activeMatter.leadLawyerName}
             </p>
             {activeMatter.description && (
-              <p className="mt-3 text-sm text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
+              <p className="mt-3 text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
                 {activeMatter.description}
               </p>
             )}
@@ -140,10 +140,10 @@ export function PortalMattersSection() {
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
-            <div className="flex items-center gap-2 pb-3 mb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
-              <Gavel className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
+            <div className="flex items-center gap-2 pb-3 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
+              <Gavel className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+              <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 مراحل دادرسی و شماره‌های رسمی
               </h3>
             </div>
@@ -154,19 +154,19 @@ export function PortalMattersSection() {
                 description="پس از ثبت رسمی در مرجع قضایی و تایید نمایش توسط وکیل، مشخصات شعبه در این بخش نمایش داده می‌شود."
               />
             ) : (
-              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {proceedings.map((p) => (
                   <div
                     key={p.proceedingId}
                     className="py-3 first:pt-1 last:pb-1"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB] min-w-0 truncate">
+                      <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] min-w-0 truncate">
                         {p.title}
                       </span>
                       <StatusBadge tone="info" label={PROCEEDING_STATUS_LABELS_FA[p.status]} />
                     </div>
-                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                       {PROCEEDING_STAGE_LABELS_FA[p.stage]} · {p.courtName}
                       {p.branchName ? ` — شعبه ${p.branchName}` : ''}
                     </p>
@@ -174,7 +174,7 @@ export function PortalMattersSection() {
                 ))}
 
                 {caseReferences.map((refItem) => (
-                  <div key={refItem.referenceId} className="pt-3 text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+                  <div key={refItem.referenceId} className="pt-3 text-xs text-[#475569] dark:text-[#CBD5E1]">
                     شماره پرونده رسمی: <span className="font-mono font-semibold">{refItem.officialCaseNumber}</span> ({refItem.courtName})
                   </div>
                 ))}
@@ -182,36 +182,36 @@ export function PortalMattersSection() {
             )}
           </section>
 
-          <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
-            <div className="flex items-center gap-2 pb-3 mb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
-              <History className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
+            <div className="flex items-center gap-2 pb-3 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
+              <History className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+              <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 گزارش پیشرفت و رویدادهای پرونده
               </h3>
             </div>
             {loadingDetails && events.length === 0 ? (
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">در حال بارگذاری...</p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال بارگذاری...</p>
             ) : events.length === 0 ? (
               <EmptyState
                 title="رویدادی برای نمایش وجود ندارد"
                 description="رویدادهای عمومی تاییدشده توسط وکیل پرونده در این بخش نمایش داده می‌شوند."
               />
             ) : (
-              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {events.map((evt) => (
                   <div key={evt.eventId} className="py-3 first:pt-1 last:pb-1 flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB] min-w-0 truncate">
+                      <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] min-w-0 truncate">
                         {evt.title}
                       </span>
-                      <span className="font-mono text-xs text-[#6B7280] dark:text-[#94A3B8] shrink-0">
+                      <span className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8] shrink-0">
                         {toPersianDigits(evt.occurredDateJalali)}
                       </span>
                     </div>
-                    <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
+                    <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
                       {evt.description}
                     </p>
-                    <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                       {MATTER_EVENT_TYPE_LABELS_FA[evt.eventType]}
                       {evt.createdAt ? ` · ${formatJalaliDateTime(evt.createdAt.toDate())}` : ''}
                     </p>
@@ -226,17 +226,17 @@ export function PortalMattersSection() {
   }
 
   return (
-    <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+    <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
             پرونده‌های من در موسسه ({toPersianDigits(matters.length)})
           </h2>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
             تنها پرونده‌ها و رویدادهایی که توسط وکیل پرونده برای نمایش در پورتال موکل مجاز شده‌اند در این فهرست قرار می‌گیرند.
           </p>
         </div>
-        <FolderKanban className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0" aria-hidden="true" />
+        <FolderKanban className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
       </div>
 
       <DataTable

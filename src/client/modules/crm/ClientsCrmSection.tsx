@@ -404,10 +404,10 @@ export function ClientsCrmSection({
       render: (c) => (
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">{c.fullName}</p>
+            <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{c.fullName}</p>
             <TestDataBadge id={c.clientId} />
           </div>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
             {c.clientType === 'LEGAL_ENTITY' ? 'شخص حقوقی' : 'شخص حقیقی'}
             {c.organizationName ? ` · ${c.organizationName}` : ''}
           </p>
@@ -418,9 +418,9 @@ export function ClientsCrmSection({
       key: 'contact',
       header: 'تماس و شناسه',
       render: (c) => (
-        <div className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[#CBD5E1]">
+        <div className="text-xs font-mono tabular-nums text-[#475569] dark:text-[#CBD5E1]">
           <p>{c.mobile ? toPersianDigits(c.mobile) : '—'}</p>
-          <p className="text-[#6B7280] dark:text-[#94A3B8]">
+          <p className="text-[#64748B] dark:text-[#94A3B8]">
             {c.nationalId ? `شناسه: ${toPersianDigits(c.nationalId)}` : 'بدون شناسه'}
           </p>
         </div>
@@ -479,7 +479,7 @@ export function ClientsCrmSection({
       key: 'lawyer',
       header: 'وکیل مسئول',
       render: (c) => (
-        <span className="text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+        <span className="text-xs text-[#475569] dark:text-[#CBD5E1]">
           {c.assignedLawyerName || 'تعیین نشده'}
         </span>
       ),
@@ -508,7 +508,7 @@ export function ClientsCrmSection({
                   dependencyContext: { matters, invoices, consultations },
                 })
               }
-              icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+              icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
               aria-label={`حذف موکل ${c.fullName}`}
             />
           )}
@@ -521,12 +521,12 @@ export function ClientsCrmSection({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Users className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+          <Users className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           <div>
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               مدیریت موکلین و چرخه ۱۱ مرحله‌ای ارتباط (CRM)
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
               مجموع پرونده‌های ارتباطی ثبت‌شده: {toPersianDigits(clients.length)} مورد
               {testClientsCount > 0 && ` (شامل ${toPersianDigits(testClientsCount)} موکل آزمایشی)`}
             </p>
@@ -564,7 +564,7 @@ export function ClientsCrmSection({
       )}
 
       {/* Filters */}
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-4 flex flex-col gap-4">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4 flex flex-col gap-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
           <div className="md:col-span-2">
             <Input
@@ -810,25 +810,29 @@ export function ClientsCrmSection({
         {editingClient && (
           <div className="flex flex-col gap-5">
             {/* Dialog Tabs */}
-            <div className="flex flex-wrap items-center gap-6 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+            <div className="flex flex-wrap items-center gap-6 border-b border-[#DFD9CB] dark:border-[#222E42]" role="tablist" aria-label="جزئیات پرونده ارتباطی موکل">
               <button
                 type="button"
+                role="tab"
+                aria-selected={detailTab === 'profile'}
                 onClick={() => setDetailTab('profile')}
                 className={`pb-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
                   detailTab === 'profile'
-                    ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                    : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                    ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                    : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
                 }`}
               >
                 مشخصات و چک‌لیست پذیرش
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={detailTab === 'relations'}
                 onClick={() => setDetailTab('relations')}
                 className={`pb-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
                   detailTab === 'relations'
-                    ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                    : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                    ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                    : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
                 }`}
               >
                 سوابق مرتبط (
@@ -943,9 +947,9 @@ export function ClientsCrmSection({
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-4">
-                  <div className="flex items-center gap-2 mb-3 text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
-                    <CheckSquare className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+                <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-4">
+                  <div className="flex items-center gap-2 mb-3 text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
+                    <CheckSquare className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                     <span>چک‌لیست پذیرش موکل</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -995,8 +999,8 @@ export function ClientsCrmSection({
                   onChange={(e) => setEditNotes(e.target.value)}
                 />
 
-                <div className="flex items-center gap-2 text-xs text-[#6B7280] dark:text-[#94A3B8]">
-                  <UserCheck className="h-4 w-4 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                <div className="flex items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <UserCheck className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
                   <span>
                     وضعیت فعلی تعارض منافع:{' '}
                     {editingClient.conflictCheckStatus === 'NOT_RUN'
@@ -1008,21 +1012,21 @@ export function ClientsCrmSection({
             ) : (
               <div className="flex flex-col gap-5 text-xs">
                 <section className="flex flex-col gap-2">
-                  <h3 className="font-semibold text-[#111827] dark:text-[#F5F2EB] inline-flex items-center gap-1.5">
-                    <Briefcase className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+                  <h3 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-1.5">
+                    <Briefcase className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                     <span>پرونده‌های حقوقی مرتبط ({toPersianDigits(selectedClientMatters.length)})</span>
                   </h3>
                   {selectedClientMatters.length === 0 ? (
-                    <p className="text-[#6B7280] dark:text-[#94A3B8] rounded-lg border border-dashed border-[#E6E4DD] dark:border-[#1F293D] p-3">
+                    <p className="text-[#64748B] dark:text-[#94A3B8] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
                       هنوز پرونده‌ای برای این موکل تشکیل نشده است.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+                    <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
                       {selectedClientMatters.map((m) => (
                         <div key={m.matterId} className="p-3 flex items-center justify-between gap-3">
                           <div>
-                            <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">{m.title}</p>
-                            <p className="text-[#6B7280] dark:text-[#94A3B8] mt-0.5 font-mono">
+                            <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{m.title}</p>
+                            <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5 font-mono">
                               {m.internalRef} · وکیل: {m.leadLawyerName}
                             </p>
                           </div>
@@ -1034,23 +1038,23 @@ export function ClientsCrmSection({
                 </section>
 
                 <section className="flex flex-col gap-2">
-                  <h3 className="font-semibold text-[#111827] dark:text-[#F5F2EB] inline-flex items-center gap-1.5">
-                    <MessageSquare className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+                  <h3 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-1.5">
+                    <MessageSquare className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                     <span>سوابق مشاوره ({toPersianDigits(selectedClientConsultations.length)})</span>
                   </h3>
                   {selectedClientConsultations.length === 0 ? (
-                    <p className="text-[#6B7280] dark:text-[#94A3B8] rounded-lg border border-dashed border-[#E6E4DD] dark:border-[#1F293D] p-3">
+                    <p className="text-[#64748B] dark:text-[#94A3B8] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
                       مشاوره‌ای برای این موکل ثبت نشده است.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+                    <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
                       {selectedClientConsultations.map((con) => (
                         <div key={con.consultationId} className="p-3 flex items-center justify-between gap-3">
                           <div>
-                            <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">
+                            <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                               {con.assignedLawyerName}
                             </p>
-                            <p className="text-[#6B7280] dark:text-[#94A3B8] font-mono mt-0.5">
+                            <p className="text-[#64748B] dark:text-[#94A3B8] font-mono mt-0.5">
                               {toPersianDigits(con.scheduledAtIso.replace('T', ' ').slice(0, 16))}
                             </p>
                           </div>
@@ -1062,21 +1066,21 @@ export function ClientsCrmSection({
                 </section>
 
                 <section className="flex flex-col gap-2">
-                  <h3 className="font-semibold text-[#111827] dark:text-[#F5F2EB] inline-flex items-center gap-1.5">
-                    <CreditCard className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+                  <h3 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-1.5">
+                    <CreditCard className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                     <span>صورتحساب‌ها ({toPersianDigits(selectedClientInvoices.length)})</span>
                   </h3>
                   {selectedClientInvoices.length === 0 ? (
-                    <p className="text-[#6B7280] dark:text-[#94A3B8] rounded-lg border border-dashed border-[#E6E4DD] dark:border-[#1F293D] p-3">
+                    <p className="text-[#64748B] dark:text-[#94A3B8] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
                       صورتحسابی برای این موکل صادر نشده است.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+                    <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
                       {selectedClientInvoices.map((inv) => (
                         <div key={inv.invoiceId} className="p-3 flex items-center justify-between gap-3">
                           <div>
-                            <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">{inv.title}</p>
-                            <p className="text-[#6B7280] dark:text-[#94A3B8] font-mono tabular-nums mt-0.5">
+                            <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{inv.title}</p>
+                            <p className="text-[#64748B] dark:text-[#94A3B8] font-mono tabular-nums mt-0.5">
                               {inv.invoiceNumber} · کل: {formatMoney(inv.totalAmount, inv.currencyUnit)}
                             </p>
                           </div>

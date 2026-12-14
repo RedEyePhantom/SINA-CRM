@@ -476,22 +476,22 @@ export function TasksSection({
               <span
                 className={`font-medium ${
                   row.status === 'DONE'
-                    ? 'line-through text-[#6B7280] dark:text-[#94A3B8]'
-                    : 'text-[#111827] dark:text-[#F5F2EB]'
+                    ? 'line-through text-[#64748B] dark:text-[#94A3B8]'
+                    : 'text-[#0F172A] dark:text-[#F4EFE6]'
                 }`}
               >
                 {row.title}
               </span>
               <TestDataBadge id={row.taskId} />
               {row.recurrence !== 'NONE' && (
-                <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] text-[#4B5563] dark:text-[#CBD5E1]">
+                <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-sm border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-[#475569] dark:text-[#CBD5E1]">
                   <Repeat className="h-3 w-3" aria-hidden="true" />
                   {TASK_RECURRENCE_LABELS_FA[row.recurrence]}
                 </span>
               )}
               {overdue && <StatusBadge tone="danger" label="سررسید گذشته" />}
             </div>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
               {row.matterInternalRef ? `${row.matterInternalRef} — ${row.matterTitle}` : 'وظیفه عمومی موسسه'}
             </p>
           </div>
@@ -504,7 +504,7 @@ export function TasksSection({
       numeric: true,
       sortValue: (row) => row.dueDateGregorian,
       render: (row) => (
-        <span className="font-mono text-xs text-[#111827] dark:text-[#F5F2EB]">
+        <span className="font-mono text-xs text-[#0F172A] dark:text-[#F4EFE6]">
           {toPersianDigits(row.dueDateJalali)}
           {row.dueTime ? ` · ${toPersianDigits(row.dueTime)}` : ''}
         </span>
@@ -564,7 +564,7 @@ export function TasksSection({
                 size="sm"
                 variant="ghost"
                 aria-label={`حذف وظیفه ${row.title}`}
-                icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+                icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
                 onClick={() =>
                   requestDelete({
                     resourceType: 'TASK',
@@ -593,18 +593,18 @@ export function TasksSection({
       render: (row) => (
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-[#111827] dark:text-[#F5F2EB]">{row.title}</span>
+            <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.title}</span>
             <TestDataBadge id={row.deadlineId} />
             <StatusBadge
               tone={deadlineSourceTone(row.sourceType)}
               label={DEADLINE_SOURCE_LABELS_FA[row.sourceType]}
             />
           </div>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
             {row.matterInternalRef} — {row.matterTitle}
           </p>
           {row.holidayAdjusted && row.adjustedHolidaysNote && (
-            <p className="text-[11px] text-[#8A611C] dark:text-[#CFA55B]">
+            <p className="text-[11px] text-[#8C6623] dark:text-[#D1AA63]">
               {row.adjustedHolidaysNote}
             </p>
           )}
@@ -618,10 +618,10 @@ export function TasksSection({
       sortValue: (row) => row.dueDateGregorian,
       render: (row) => (
         <div className="flex flex-col gap-0.5 text-xs font-mono">
-          <span className="font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <span className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
             {toPersianDigits(row.dueDateJalali)}
           </span>
-          <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+          <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
             مبدا: {toPersianDigits(row.baseDateJalali)} (+{toPersianDigits(row.statutoryDays)} روز)
           </span>
         </div>
@@ -635,7 +635,7 @@ export function TasksSection({
           <div className="flex flex-col gap-0.5">
             <StatusBadge tone="success" label="تاییدشده توسط وکیل" />
             {row.verifiedByName && (
-              <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                 {row.verifiedByName}
               </span>
             )}
@@ -684,7 +684,7 @@ export function TasksSection({
               size="sm"
               variant="ghost"
               aria-label={`حذف مهلت ${row.title}`}
-              icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+              icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
               onClick={() =>
                 requestDelete({
                   resourceType: 'DEADLINE',
@@ -707,14 +707,14 @@ export function TasksSection({
   return (
     <div className="flex flex-col gap-6">
       {overdueTasks.length > 0 && (
-        <div className="rounded-xl border border-[#E8C5C1] dark:border-[#4E2320] bg-[#FDF5F4] dark:bg-[#241313] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-lg border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <AlertTriangle className="h-5 w-5 text-[#B42318] dark:text-[#FDA29B] shrink-0" aria-hidden="true" />
+            <AlertTriangle className="h-5 w-5 text-[#991B1B] dark:text-[#FCA5A5] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#9B2219] dark:text-[#FDA29B]">
+              <p className="text-sm font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
                 هشدار سررسید: {toPersianDigits(overdueTasks.length)} وظیفه از موعد مقرر عبور کرده است
               </p>
-              <p className="text-xs text-[#7A271A] dark:text-[#FECDCA] mt-0.5">
+              <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA] mt-0.5">
                 برای جلوگیری از تاخیر در پیگیری پرونده‌ها، وضعیت این وظایف را بررسی یا اولویت آن‌ها را به حالت فوری تشدید کنید.
               </p>
             </div>
@@ -733,11 +733,11 @@ export function TasksSection({
       )}
 
       {unverifiedCalculatedCount > 0 && (
-        <div className="rounded-xl border border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-lg border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <Scale className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0" aria-hidden="true" />
+            <Scale className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#8A611C] dark:text-[#CFA55B]">
+              <p className="text-sm font-semibold text-[#7D5A1D] dark:text-[#E5C17A]">
                 {toPersianDigits(unverifiedCalculatedCount)} مهلت قانونی باز در انتظار بررسی و تایید نهایی وکیل است
               </p>
               <p className="text-xs text-[#6B5A3E] dark:text-[#C5B391] mt-0.5">
@@ -758,27 +758,31 @@ export function TasksSection({
         </div>
       )}
 
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-3 mb-5 border-b border-[#E6E4DD] dark:border-[#1F293D]">
-          <div className="flex flex-wrap items-center gap-6">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-3 mb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
+          <div className="flex flex-wrap items-center gap-6" role="tablist" aria-label="تب‌های وظایف و مهلت‌ها">
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'tasks'}
               onClick={() => setActiveTab('tasks')}
               className={`pb-2 text-xs font-medium border-b-2 -mb-[13px] transition-colors cursor-pointer ${
                 activeTab === 'tasks'
-                  ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                  : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                  ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                  : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               وظایف پرونده‌محور ({toPersianDigits(tasks.length)})
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'deadlines'}
               onClick={() => setActiveTab('deadlines')}
               className={`pb-2 text-xs font-medium border-b-2 -mb-[13px] transition-colors cursor-pointer ${
                 activeTab === 'deadlines'
-                  ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                  : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                  ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                  : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               مهلت‌های قانونی و تایید وکیل ({toPersianDigits(deadlines.length)})
@@ -1051,9 +1055,9 @@ export function TasksSection({
           )}
 
           {dlSourceType === 'CALCULATED' && liveDeadlinePreview && (
-            <div className="rounded-lg border border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F] p-3.5 flex flex-col gap-2">
+            <div className="rounded-md border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] p-3.5 flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#8A611C] dark:text-[#CFA55B] inline-flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-[#7D5A1D] dark:text-[#E5C17A] inline-flex items-center gap-1.5">
                   <Clock className="h-4 w-4" aria-hidden="true" />
                   پیش‌نمایش مهلت محاسبه‌شده (جلالی):{' '}
                   <strong className="font-mono">{toPersianDigits(liveDeadlinePreview.dueDateJalali)}</strong>
@@ -1063,10 +1067,10 @@ export function TasksSection({
                   label={liveDeadlinePreview.holidayAdjusted ? 'تعدیل‌شده از تعطیلات' : 'روز کاری'}
                 />
               </div>
-              <p className="text-xs text-[#374151] dark:text-[#CBD5E1]">
+              <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
                 {liveDeadlinePreview.adjustedHolidaysNote}
               </p>
-              <p className="text-[11px] font-medium text-[#8A611C] dark:text-[#CFA55B]">
+              <p className="text-[11px] font-medium text-[#7D5A1D] dark:text-[#E5C17A]">
                 {liveDeadlinePreview.verificationNoticeFa}
               </p>
             </div>
@@ -1086,12 +1090,12 @@ export function TasksSection({
             onChange={(e) => setDlNotes(e.target.value)}
           />
 
-          <label className="inline-flex items-center gap-2 text-xs text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
             <input
               type="checkbox"
               checked={dlClientVisible}
               onChange={(e) => setDlClientVisible(e.target.checked)}
-              className="rounded border-[#E2E0D8]"
+              className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
             />
             <span>نمایش این مهلت در پورتال موکل (مشروط به فعال بودن نمایش پورتال در پرونده)</span>
           </label>

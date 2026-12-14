@@ -174,21 +174,21 @@ export function ProfileSecuritySection() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <UserCog className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0" aria-hidden="true" />
+            <UserCog className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 پروفایل کاربری و اطلاعات هویتی خصوصی
               </h2>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                 ایمیل تاییدشده: <span className="font-mono">{user.email}</span>
               </p>
             </div>
           </div>
           {serverSession?.verified && (
-            <div className="inline-flex items-center gap-1.5 text-xs text-[#155E4B] dark:text-[#6EE7B7]">
+            <div className="inline-flex items-center gap-1.5 text-xs text-[#14533C] dark:text-[#6EE7B7]">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               <span>توکن توسط سرور تایید شده است</span>
             </div>
@@ -250,8 +250,8 @@ export function ProfileSecuritySection() {
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Laptop className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <Laptop className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               نشست‌ها و دستگاه‌های متصل
             </h3>
           </div>
@@ -285,7 +285,7 @@ export function ProfileSecuritySection() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+        <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
           تاریخچه امنیتی حساب شخصی
         </h3>
         <DataTable

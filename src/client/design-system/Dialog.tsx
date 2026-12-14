@@ -1,5 +1,6 @@
-import React, { useEffect, useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useOptionalTheme } from '../theme/ThemeProvider.tsx';
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -31,14 +32,19 @@ export function Dialog({
   size = 'md',
   maxWidthClass,
 }: DialogProps) {
+  const { locale } = useOptionalTheme();
+  const isEn = locale === 'en';
   const titleId = useId();
   const descId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const resolvedWidth = maxWidthClass ?? SIZE_TO_MAX_WIDTH[size];
 
   useEffect(() => {
     if (!open) {
       return;
     }
+    const previousFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onClose();
@@ -47,9 +53,11 @@ export function Dialog({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
+    panelRef.current?.focus();
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      previousFocused?.focus();
     };
   }, [open, onClose]);
 
@@ -59,7 +67,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#0A0F18]/55 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#090E17]/60 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -71,15 +79,17 @@ export function Dialog({
       }}
     >
       <div
-        className={`w-full ${resolvedWidth} max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] flex flex-col rounded-xl border border-[#E6E4DD] dark:border-[#263248] bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F8FAFC] shadow-xl overflow-hidden`}
+        ref={panelRef}
+        tabIndex={-1}
+        className={`w-full ${resolvedWidth} max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] flex flex-col rounded-lg border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] text-[#0F172A] dark:text-[#F4EFE6] shadow-2xl overflow-hidden focus:outline-none`}
       >
-        <div className="shrink-0 flex items-start justify-between gap-4 px-5 sm:px-6 py-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+        <div className="shrink-0 flex items-start justify-between gap-4 px-5 sm:px-6 py-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div className="flex flex-col gap-1 min-w-0">
             <h2 id={titleId} className="text-base font-semibold leading-snug">
               {title}
             </h2>
             {description && (
-              <p id={descId} className="text-xs text-[#6B7280] dark:text-[#94A3B8] leading-relaxed">
+              <p id={descId} className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
                 {description}
               </p>
             )}
@@ -87,8 +97,8 @@ export function Dialog({
           <button
             type="button"
             onClick={onClose}
-            aria-label="بستن پنجره"
-            className="shrink-0 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[#6B7280] hover:text-[#111827] hover:bg-[#F4F3EE] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-[#172030] transition-colors cursor-pointer"
+            aria-label={isEn ? 'Close dialog' : 'بستن پنجره'}
+            className="shrink-0 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-[#64748B] hover:text-[#0F172A] hover:bg-[#EFEAE0] dark:text-[#94A3B8] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -97,7 +107,7 @@ export function Dialog({
           {children}
         </div>
         {footer && (
-          <div className="shrink-0 flex flex-wrap items-center justify-end gap-2.5 px-5 sm:px-6 py-3.5 border-t border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D1420]">
+          <div className="shrink-0 flex flex-wrap items-center justify-end gap-2.5 px-5 sm:px-6 py-3.5 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
             {footer}
           </div>
         )}

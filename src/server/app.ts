@@ -10,6 +10,7 @@ import type {
 } from './lib/gemini.ts';
 import type { NotificationDispatcher } from './lib/notificationProvider.ts';
 import {
+  assertConsistentGatewayAndStore,
   createPaymentGateway,
   type PaymentGatewayAdapter,
   type PaymentSessionStore,
@@ -29,7 +30,11 @@ import { traceIdMiddleware } from './middleware/traceId.ts';
 import { createAdminUsersRouter } from './routes/adminUsers.ts';
 import { createAiRouter } from './routes/ai.ts';
 import { createAuthRouter } from './routes/auth.ts';
-import { createHealthRouter, type HealthRouterOptions } from './routes/health.ts';
+import {
+  createDefaultFirestoreHealthChecker,
+  createHealthRouter,
+  type HealthRouterOptions,
+} from './routes/health.ts';
 import { createNotificationsRouter } from './routes/notifications.ts';
 import { createOcrRouter } from './routes/ocr.ts';
 import { createPaymentsRouter } from './routes/payments.ts';
@@ -57,11 +62,56 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
   const revocationStore = options.revocationStore ?? defaultSessionRevocationStore;
   const authorizationStore =
     options.authorizationStore ?? createFirestoreRestAuthorizationStore({ maxReadRetries: 2 });
+  const topLevelGateway =
+    options.paymentGateway || options.paymentSessionStore
+      ? assertConsistentGatewayAndStore(options.paymentGateway, options.paymentSessionStore)
+      : undefined;
+
+  if (
+    options.healthOptions?.paymentGateway &&
+    options.healthOptions?.paymentSessionStore &&
+    options.healthOptions.paymentGateway.sessionStore !== options.healthOptions.paymentSessionStore
+  ) {
+    throw new Error(
+      'PAYMENT_GATEWAY_STORE_MISMATCH: healthOptions.paymentSessionStore must match healthOptions.paymentGateway.sessionStore.',
+    );
+  }
+
+  if (
+    topLevelGateway &&
+    options.healthOptions?.paymentGateway &&
+    options.healthOptions.paymentGateway !== topLevelGateway
+  ) {
+    throw new Error(
+      'PAYMENT_GATEWAY_MISMATCH: healthOptions.paymentGateway must match paymentGateway.',
+    );
+  }
+
+  if (
+    topLevelGateway &&
+    options.healthOptions?.paymentSessionStore &&
+    options.healthOptions.paymentSessionStore !== topLevelGateway.sessionStore
+  ) {
+    throw new Error(
+      'PAYMENT_GATEWAY_STORE_MISMATCH: healthOptions.paymentSessionStore must match paymentGateway.sessionStore.',
+    );
+  }
+
   const paymentGateway =
-    options.paymentGateway ??
-    (options.paymentSessionStore
-      ? createPaymentGateway({ sessionStore: options.paymentSessionStore })
+    topLevelGateway ??
+    (options.healthOptions?.paymentGateway || options.healthOptions?.paymentSessionStore
+      ? assertConsistentGatewayAndStore(
+          options.healthOptions.paymentGateway,
+          options.healthOptions.paymentSessionStore,
+        )
       : undefined);
+
+  const checkFirestoreDependency =
+    options.healthOptions?.checkFirestoreDependency ??
+    createDefaultFirestoreHealthChecker({
+      timeoutMs: options.healthOptions?.firestoreProbeTimeoutMs,
+      fetchImpl: options.healthOptions?.fetchImpl,
+    });
 
   app.disable('x-powered-by');
   app.set('trust proxy', true);
@@ -110,9 +160,9 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
     '/api/v1',
     createHealthRouter({
       ...options.healthOptions,
-      paymentGateway: options.healthOptions?.paymentGateway ?? paymentGateway,
-      paymentSessionStore:
-        options.healthOptions?.paymentSessionStore ?? options.paymentSessionStore,
+      checkFirestoreDependency,
+      paymentGateway,
+      paymentSessionStore: paymentGateway?.sessionStore,
     }),
   );
   app.use('/api/v1', createAuthRouter(options.verifyToken, revocationStore, authorizationStore));
@@ -154,6 +204,12 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
       paymentGateway,
       revocationStore,
       authorizationStore,
+      {
+        checkPaymentSessionStore: options.healthOptions?.checkPaymentSessionStore,
+        checkFirestoreDependency,
+        livePspAdapterImplemented: options.healthOptions?.livePspAdapterImplemented,
+        livePspOperational: options.healthOptions?.livePspOperational,
+      },
     ),
   );
   app.use('/api', notFoundApiHandler);

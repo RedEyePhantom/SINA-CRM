@@ -103,27 +103,27 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
   return (
     <div className="flex flex-col gap-6 max-w-4xl mx-auto">
       {pendingInvitations.length > 0 && (
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2.5">
-              <Mail className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <Mail className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 دعوت‌نامه‌های در انتظار تایید شما
               </h2>
             </div>
             <StatusBadge tone="info" label={`${pendingInvitations.length} دعوت‌نامه`} />
           </div>
-          <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+          <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
             {pendingInvitations.map((invite) => (
               <div
                 key={invite.invitationId}
                 className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                  <p className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     {invite.firmName}
                   </p>
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                     نقش پیشنهادی:{' '}
                     {invite.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، ')}
                   </p>
@@ -142,16 +142,16 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
         </section>
       )}
 
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
         <div className="flex items-center gap-3 mb-5">
-          <div className="h-10 w-10 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] text-[#A87B2D] dark:text-[#CFA55B] flex items-center justify-center shrink-0">
+          <div className="h-10 w-10 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-[#8C6623] dark:text-[#D1AA63] flex items-center justify-center shrink-0">
             <Building2 className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               ایجاد فضای کاری موسسه حقوقی یا دفتر وکالت
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
               هر موسسه مستاجر مستقل با داده‌ها و دسترسی‌های ایزوله است.
             </p>
           </div>

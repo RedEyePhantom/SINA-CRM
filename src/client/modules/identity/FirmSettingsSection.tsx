@@ -129,15 +129,15 @@ export function FirmSettingsSection() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Settings className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0" aria-hidden="true" />
+            <Settings className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 تنظیمات پایه موسسه
               </h2>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                 شناسه یکتا: <span className="font-mono">{activeFirm.slug}</span>
               </p>
             </div>
@@ -214,8 +214,8 @@ export function FirmSettingsSection() {
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <History className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               گزارش ممیزی امنیت و رخدادهای موسسه (غیرقابل ویرایش)
             </h3>
           </div>
@@ -255,7 +255,7 @@ export function FirmSettingsSection() {
             </Button>
           )}
         </div>
-        <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+        <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
           <div className="md:col-span-2 min-w-0">
             <Input
               label="جستجو در رخدادهای ممیزی"

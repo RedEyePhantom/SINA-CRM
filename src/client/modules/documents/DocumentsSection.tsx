@@ -473,7 +473,7 @@ export function DocumentsSection() {
       render: (row) => (
         <div className="flex flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-[#111827] dark:text-[#F5F2EB]">{row.title}</span>
+            <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.title}</span>
             <TestDataBadge id={row.docId} />
             {row.isPortalUploadRequest && (
               <StatusBadge
@@ -482,7 +482,7 @@ export function DocumentsSection() {
               />
             )}
           </div>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
             {row.matterInternalRef ? `${row.matterInternalRef} — ${row.matterTitle}` : 'سند داخلی موسسه'}
             {row.latestFileName ? ` · ${row.latestFileName}` : ''}
           </p>
@@ -494,7 +494,7 @@ export function DocumentsSection() {
       header: 'دسته‌بندی و محرمانگی',
       render: (row) => (
         <div className="flex flex-col gap-1 items-start">
-          <span className="text-xs text-[#374151] dark:text-[#CBD5E1]">
+          <span className="text-xs text-[#334155] dark:text-[#CBD5E1]">
             {DOCUMENT_CATEGORY_LABELS_FA[row.category]}
           </span>
           <StatusBadge
@@ -514,13 +514,13 @@ export function DocumentsSection() {
           <div className="flex flex-col text-xs font-mono">
             <span>نسخه {toPersianDigits(row.currentVersionNumber)}</span>
             {typeof row.latestSizeBytes === 'number' && (
-              <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                 {formatFileSizeFa(row.latestSizeBytes)}
               </span>
             )}
           </div>
         ) : (
-          <span className="text-xs text-[#6B7280] dark:text-[#94A3B8]">منتظر فایل موکل</span>
+          <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">منتظر فایل موکل</span>
         ),
     },
     {
@@ -561,7 +561,7 @@ export function DocumentsSection() {
             <Button
               size="sm"
               variant="ghost"
-              className="text-[#B42318] dark:text-[#FDA29B]"
+              className="text-[#991B1B] dark:text-[#FCA5A5]"
               icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() =>
                 requestDelete({
@@ -590,8 +590,8 @@ export function DocumentsSection() {
 
     return (
       <div className="flex flex-col gap-6">
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
@@ -678,7 +678,7 @@ export function DocumentsSection() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-[#B42318] dark:text-[#FDA29B]"
+                  className="text-[#991B1B] dark:text-[#FCA5A5]"
                   icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
                   onClick={() =>
                     requestDelete({
@@ -701,12 +701,12 @@ export function DocumentsSection() {
 
           <div className="pt-4 flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {selectedDoc.title}
               </h2>
               <TestDataBadge id={selectedDoc.docId} />
             </div>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
               {DOCUMENT_CATEGORY_LABELS_FA[selectedDoc.category]} ·{' '}
               {selectedDoc.matterInternalRef
                 ? `پرونده ${selectedDoc.matterInternalRef} (${selectedDoc.matterTitle})`
@@ -714,12 +714,12 @@ export function DocumentsSection() {
               · ثبت‌شده توسط {selectedDoc.createdByName}
             </p>
             {selectedDoc.description && (
-              <p className="text-sm text-[#374151] dark:text-[#CBD5E1] mt-1">
+              <p className="text-sm text-[#334155] dark:text-[#CBD5E1] mt-1">
                 {selectedDoc.description}
               </p>
             )}
             {canManageVisibility && !selectedDoc.linkedClientPortalUid && (
-              <p className="text-xs text-[#8A611C] dark:text-[#CFA55B] mt-1 inline-flex items-center gap-1.5">
+              <p className="text-xs text-[#7D5A1D] dark:text-[#E5C17A] mt-1 inline-flex items-center gap-1.5">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 برای فعال‌سازی مشاهده در پورتال موکل، این سند باید به پرونده‌ای متصل باشد که حساب موکل دارد.
               </p>
@@ -729,19 +729,19 @@ export function DocumentsSection() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Versions List */}
-          <section className="lg:col-span-5 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-            <div className="flex items-center justify-between gap-2 pb-4 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <section className="lg:col-span-5 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+            <div className="flex items-center justify-between gap-2 pb-4 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-                <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <FileText className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   تاریخچه نسخه‌ها ({toPersianDigits(versions.length)})
                 </h3>
               </div>
-              <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">تغییرناپذیر و ممیزی‌شده</span>
+              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">تغییرناپذیر و ممیزی‌شده</span>
             </div>
 
             {loadingDetails && versions.length === 0 ? (
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">در حال دریافت فهرست نسخه‌ها...</p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال دریافت فهرست نسخه‌ها...</p>
             ) : versions.length === 0 ? (
               <EmptyState
                 title="هنوز فایلی بارگذاری نشده است"
@@ -752,11 +752,11 @@ export function DocumentsSection() {
                 }
               />
             ) : (
-              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {versions.map((ver) => (
                   <div key={ver.versionId} className="py-3 flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                      <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                         نسخه {toPersianDigits(ver.versionNumber)} — {ver.fileName}
                       </span>
                       <Button
@@ -769,11 +769,11 @@ export function DocumentsSection() {
                         دریافت
                       </Button>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
                       <span>حجم: {formatFileSizeFa(ver.sizeBytes)}</span>
                       <span className="font-mono text-[11px]">SHA-256: {ver.sha256.slice(0, 12)}…</span>
                     </div>
-                    <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                       بارگذاری توسط {ver.uploadedByName}
                       {ver.uploadedAt ? ` · ${formatJalaliDateTime(ver.uploadedAt.toDate())}` : ''}
                     </p>
@@ -784,16 +784,16 @@ export function DocumentsSection() {
           </section>
 
           {/* Staff-Only OCR Extraction Panel */}
-          <section className="lg:col-span-7 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <section className="lg:col-span-7 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <div className="flex items-center gap-2">
-                <ScanText className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+                <ScanText className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                 <div>
-                  <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                  <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     استخراج متن هوشمند (OCR) — مخصوص تیم موسسه
                   </h3>
-                  <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                    پردازش سمت سرور با مدل Gemini و بدون نمایش خروجی OCR در پورتال موکل
+                  <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    پردازش سمت سرور با مدل هوش مصنوعی و بدون نمایش خروجی OCR در پورتال موکل
                   </p>
                 </div>
               </div>
@@ -812,7 +812,7 @@ export function DocumentsSection() {
             </div>
 
             {ocrErrorBanner && (
-              <div className="mb-4 rounded-lg border border-[#E8C5C1] dark:border-[#4E2320] bg-[#FDF5F4] dark:bg-[#241313] p-3 text-xs text-[#9B2219] dark:text-[#FDA29B]">
+              <div className="mb-4 rounded-md border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-3 text-xs text-[#991B1B] dark:text-[#FCA5A5]">
                 <strong className="font-semibold">خطای سرویس استخراج متن: </strong>
                 {ocrErrorBanner}
               </div>
@@ -832,10 +832,10 @@ export function DocumentsSection() {
               />
             ) : (
               <div className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FAF9F6] dark:bg-[#0D131F] border border-[#E6E4DD] dark:border-[#1F293D] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42] p-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <CheckCircle2 className="h-4 w-4 text-[#155E4B] dark:text-[#6EE7B7]" aria-hidden="true" />
-                    <span className="font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                    <CheckCircle2 className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
+                    <span className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       خروجی نسخه {toPersianDigits(latestOcr.versionNumber)}
                     </span>
                     <StatusBadge
@@ -843,17 +843,17 @@ export function DocumentsSection() {
                       label={confidenceLabelFa(latestOcr.confidenceLevel)}
                     />
                   </div>
-                  <span className="font-mono text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                  <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                     {latestOcr.modelName}
                   </span>
                 </div>
 
                 {latestOcr.summaryFa && (
                   <div className="flex flex-col gap-1">
-                    <h4 className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                    <h4 className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       خلاصه حقوقی استخراج‌شده
                     </h4>
-                    <p className="text-sm text-[#374151] dark:text-[#CBD5E1] leading-relaxed">
+                    <p className="text-sm text-[#334155] dark:text-[#CBD5E1] leading-relaxed">
                       {latestOcr.summaryFa}
                     </p>
                   </div>
@@ -861,28 +861,28 @@ export function DocumentsSection() {
 
                 {(latestOcr.detectedDates.length > 0 || latestOcr.detectedParties.length > 0) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-3">
-                      <p className="font-semibold text-[#111827] dark:text-[#F5F2EB] mb-1.5">
+                    <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3">
+                      <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-1.5">
                         تاریخ‌های شناسایی‌شده
                       </p>
                       {latestOcr.detectedDates.length === 0 ? (
-                        <span className="text-[#6B7280] dark:text-[#94A3B8]">موردی یافت نشد</span>
+                        <span className="text-[#64748B] dark:text-[#94A3B8]">موردی یافت نشد</span>
                       ) : (
-                        <ul className="list-disc list-inside space-y-0.5 text-[#4B5563] dark:text-[#CBD5E1]">
+                        <ul className="list-disc list-inside space-y-0.5 text-[#475569] dark:text-[#CBD5E1]">
                           {latestOcr.detectedDates.map((dt, idx) => (
                             <li key={`${dt}_${idx}`}>{dt}</li>
                           ))}
                         </ul>
                       )}
                     </div>
-                    <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-3">
-                      <p className="font-semibold text-[#111827] dark:text-[#F5F2EB] mb-1.5">
+                    <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3">
+                      <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-1.5">
                         اشخاص و مراجع شناسایی‌شده
                       </p>
                       {latestOcr.detectedParties.length === 0 ? (
-                        <span className="text-[#6B7280] dark:text-[#94A3B8]">موردی یافت نشد</span>
+                        <span className="text-[#64748B] dark:text-[#94A3B8]">موردی یافت نشد</span>
                       ) : (
-                        <ul className="list-disc list-inside space-y-0.5 text-[#4B5563] dark:text-[#CBD5E1]">
+                        <ul className="list-disc list-inside space-y-0.5 text-[#475569] dark:text-[#CBD5E1]">
                           {latestOcr.detectedParties.map((party, idx) => (
                             <li key={`${party}_${idx}`}>{party}</li>
                           ))}
@@ -893,10 +893,10 @@ export function DocumentsSection() {
                 )}
 
                 <div className="flex flex-col gap-1.5">
-                  <h4 className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                  <h4 className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     متن استخراج‌شده سند
                   </h4>
-                  <div className="max-h-80 overflow-y-auto rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-4 text-xs leading-relaxed text-[#111827] dark:text-[#E5E9F0] whitespace-pre-wrap">
+                  <div className="max-h-80 overflow-y-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 text-xs leading-relaxed text-[#0F172A] dark:text-[#F4EFE6] whitespace-pre-wrap">
                     {latestOcr.extractedText}
                   </div>
                 </div>
@@ -911,13 +911,13 @@ export function DocumentsSection() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-5 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div>
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               مخزن اسناد و پردازش هوشمند متن ({toPersianDigits(documents.length)})
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               نگهداری خصوصی بدون لینک عمومی، تاریخچه نسخه‌ها، کنترل سطح دسترسی پورتال موکل و استخراج متن فارسی (OCR).
             </p>
           </div>
@@ -948,7 +948,7 @@ export function DocumentsSection() {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 mb-5">
           <div className="md:col-span-5 relative">
             <Search
-              className="h-4 w-4 text-[#6B7280] dark:text-[#94A3B8] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+              className="h-4 w-4 text-[#64748B] dark:text-[#94A3B8] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -957,7 +957,7 @@ export function DocumentsSection() {
               placeholder="جستجو در عنوان، نام فایل، پرونده یا متن OCR..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full min-h-[40px] rounded-lg border border-[#E2E0D8] dark:border-[#263248] bg-[#FAF9F6] dark:bg-[#0D131F] ps-9 pe-3 py-2 text-xs text-[#111827] dark:text-[#F5F2EB] placeholder:text-[#6B7280]/70 focus:outline-none focus:border-[#A87B2D] focus:ring-2 focus:ring-[#A87B2D]/20"
+              className="w-full min-h-[40px] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] ps-9 pe-3 py-2 text-xs text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#64748B]/70 focus:outline-none focus:border-[#8C6623] focus:ring-2 focus:ring-[#8C6623]/20"
             />
           </div>
 
@@ -1100,9 +1100,9 @@ export function DocumentsSection() {
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="private-doc-file-input"
-              className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]"
+              className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]"
             >
-              انتخاب فایل سند <span className="text-[#B42318]">*</span>
+              انتخاب فایل سند <span className="text-[#991B1B] dark:text-[#FCA5A5]">*</span>
             </label>
             <input
               id="private-doc-file-input"
@@ -1110,22 +1110,22 @@ export function DocumentsSection() {
               required
               accept=".pdf,.png,.jpg,.jpeg,.webp,.txt"
               onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
-              className="w-full rounded-lg border border-[#E2E0D8] dark:border-[#263248] bg-[#FAF9F6] dark:bg-[#0D131F] px-3 py-2 text-xs text-[#111827] dark:text-[#F5F2EB]"
+              className="w-full rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] px-3 py-2 text-xs text-[#0F172A] dark:text-[#F4EFE6]"
             />
             {uploadFile && (
-              <p className="text-xs text-[#155E4B] dark:text-[#6EE7B7]">
+              <p className="text-xs text-[#14533C] dark:text-[#6EE7B7]">
                 فایل انتخاب‌شده: {uploadFile.name} ({formatFileSizeFa(uploadFile.size)})
               </p>
             )}
           </div>
 
           {canRunOcr && (
-            <label className="inline-flex items-center gap-2 text-xs text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
               <input
                 type="checkbox"
                 checked={autoRunOcr}
                 onChange={(e) => setAutoRunOcr(e.target.checked)}
-                className="rounded border-[#E2E0D8]"
+                className="rounded-sm border-[#DFD9CB] accent-[#8C6623] dark:accent-[#D1AA63]"
               />
               <span>اجرای خودکار استخراج متن هوشمند (OCR) بلافاصله پس از ذخیره</span>
             </label>

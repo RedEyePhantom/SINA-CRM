@@ -501,4 +501,212 @@ describe('API v1 Foundation, Health Readiness & Error Envelope', () => {
       else delete process.env.LIVE_PSP_ENABLED;
     }
   });
+
+  it('Block 06 Part A2: enforces single-source payment gateway/store consistency across /health, /health/ready, /payments/capabilities, checkout/verify, and startup config', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.PAYMENT_SANDBOX_SECRET;
+
+    try {
+      const { createFirestorePaymentSessionStore, createPaymentGateway } = await import(
+        '../src/server/lib/paymentGateway.ts'
+      );
+      const { createHealthRouter } = await import('../src/server/routes/health.ts');
+      const {
+        buildTestDecodedToken,
+        createSimpleFirmAuthStore,
+        InMemoryAtomicPaymentSessionStore,
+        InMemoryPersistentSessionRevocationStore,
+      } = await import('./helpers/testAuthStore.ts');
+
+      const authStore = createSimpleFirmAuthStore({
+        uid: 'usr_client_a2',
+        firmId: 'firm_demo',
+        firmOwnerUid: 'usr_owner_1',
+        roles: ['CLIENT'],
+        invoiceId: 'inv_demo',
+      });
+      const verifyToken = async () =>
+        buildTestDecodedToken('usr_client_a2', { email: 'client_a2@example.com' });
+
+      // Test 5: Mismatched gateway and store MUST throw immediately rather than failing silently
+      const storeA = new InMemoryAtomicPaymentSessionStore();
+      const storeB = new InMemoryAtomicPaymentSessionStore();
+      const gwA = createPaymentGateway({ sessionStore: storeA });
+
+      expect(() =>
+        createApiApp({
+          paymentGateway: gwA,
+          paymentSessionStore: storeB,
+        }),
+      ).toThrow(/PAYMENT_GATEWAY_STORE_MISMATCH/);
+
+      expect(() =>
+        createApiApp({
+          paymentGateway: gwA,
+          healthOptions: { paymentSessionStore: storeB },
+        }),
+      ).toThrow(/PAYMENT_GATEWAY_STORE_MISMATCH/);
+
+      expect(() =>
+        createHealthRouter({
+          paymentGateway: gwA,
+          paymentSessionStore: storeB,
+        }),
+      ).toThrow(/PAYMENT_GATEWAY_STORE_MISMATCH/);
+
+      await withTempDistHtml(async (distIndexPath) => {
+        process.env.NODE_ENV = 'production';
+        process.env.PAYMENT_SANDBOX_SECRET = 'block06_a2_valid_prod_secret_32ch';
+
+        // Test 1: Healthy gateway + healthy store -> full parity across /health, /health/ready, /payments/capabilities, checkout/verify
+        let storeHealthy = true;
+        const sharedStore = new InMemoryAtomicPaymentSessionStore();
+        const sharedGw = createPaymentGateway({ sessionStore: sharedStore });
+        const parityApp = createApiApp({
+          verifyToken,
+          revocationStore: new InMemoryPersistentSessionRevocationStore(),
+          authorizationStore: authStore,
+          paymentGateway: sharedGw,
+          healthOptions: {
+            distIndexPath,
+            checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 4, statusCode: 404 }),
+            checkPaymentSessionStore: () => storeHealthy,
+          },
+        });
+
+        const h1 = await request(parityApp).get('/api/v1/health');
+        const r1 = await request(parityApp).get('/api/v1/health/ready');
+        const c1 = await request(parityApp)
+          .get('/api/v1/payments/capabilities')
+          .set('Authorization', 'Bearer tok');
+        expect(h1.body.capabilities.payment).toEqual(r1.body.capabilities.payment);
+        expect(c1.body.capabilities).toEqual(r1.body.capabilities.payment);
+        expect(c1.body.capabilities.activeGatewayMode).toBe('SANDBOX');
+        expect(c1.body.capabilities.sandboxAvailable).toBe(true);
+
+        const co1 = await request(parityApp)
+          .post('/api/v1/payments/sandbox/checkout')
+          .set('Authorization', 'Bearer tok')
+          .send({
+            firmId: 'firm_demo',
+            invoiceId: 'inv_demo',
+            amount: 1_000_000,
+            currencyUnit: 'IRT',
+            invoiceTitle: 'هم‌ترازی کامل A2',
+          });
+        expect(co1.status).toBe(200);
+        const v1 = await request(parityApp)
+          .post('/api/v1/payments/sandbox/verify')
+          .set('Authorization', 'Bearer tok')
+          .send({ sessionToken: co1.body.sessionToken, simulateOutcome: 'SUCCEED' });
+        expect(v1.status).toBe(200);
+
+        // Test 2: Gateway healthy + store unavailable -> /health, /health/ready, /payments/capabilities & checkout all agree UNAVAILABLE / 503
+        storeHealthy = false;
+        const h2 = await request(parityApp).get('/api/v1/health');
+        const r2 = await request(parityApp).get('/api/v1/health/ready');
+        const c2 = await request(parityApp)
+          .get('/api/v1/payments/capabilities')
+          .set('Authorization', 'Bearer tok');
+        expect(r2.status).toBe(503);
+        expect(h2.body.capabilities.payment).toEqual(r2.body.capabilities.payment);
+        expect(c2.body.capabilities).toEqual(r2.body.capabilities.payment);
+        expect(c2.body.capabilities.activeGatewayMode).toBe('UNAVAILABLE');
+        expect(c2.body.capabilities.sandboxAvailable).toBe(false);
+        expect(c2.body.capabilities.persistentSessionStoreAvailable).toBe(false);
+
+        const co2 = await request(parityApp)
+          .post('/api/v1/payments/sandbox/checkout')
+          .set('Authorization', 'Bearer tok')
+          .send({
+            firmId: 'firm_demo',
+            invoiceId: 'inv_demo',
+            amount: 1_000_000,
+            currencyUnit: 'IRT',
+            invoiceTitle: 'عدم دسترسی ذخیره‌ساز',
+          });
+        expect(co2.status).toBe(503);
+        expect(co2.body.error.code).toBe('PAYMENT_SESSION_STORE_UNAVAILABLE');
+
+        // Test 6: Store outage recovers -> all endpoints recover together
+        storeHealthy = true;
+        const r6 = await request(parityApp).get('/api/v1/health/ready');
+        const c6 = await request(parityApp)
+          .get('/api/v1/payments/capabilities')
+          .set('Authorization', 'Bearer tok');
+        expect(r6.status).toBe(200);
+        expect(r6.body.phase).toBe('PRODUCTION_READY');
+        expect(c6.body.capabilities).toEqual(r6.body.capabilities.payment);
+        expect(c6.body.capabilities.activeGatewayMode).toBe('SANDBOX');
+        const co6 = await request(parityApp)
+          .post('/api/v1/payments/sandbox/checkout')
+          .set('Authorization', 'Bearer tok')
+          .send({
+            firmId: 'firm_demo',
+            invoiceId: 'inv_demo',
+            amount: 1_000_000,
+            currencyUnit: 'IRT',
+            invoiceTitle: 'بازیابی پس از اختلال',
+          });
+        expect(co6.status).toBe(200);
+
+        // Test 3: Firestore-backed gateway + Firestore unreachable -> /health, /health/ready & /payments/capabilities all report UNAVAILABLE
+        const fsStore = createFirestorePaymentSessionStore({
+          projectId: 'proj',
+          databaseId: 'db',
+          fetchImpl: async () => new Response('down', { status: 503 }),
+        });
+        const fsApp = createApiApp({
+          verifyToken,
+          revocationStore: new InMemoryPersistentSessionRevocationStore(),
+          authorizationStore: authStore,
+          paymentGateway: createPaymentGateway({ sessionStore: fsStore }),
+          healthOptions: {
+            distIndexPath,
+            checkFirestoreDependency: async () => ({ reachable: false, latencyMs: 50, errorCode: 'HTTP_503' }),
+          },
+        });
+        const h3 = await request(fsApp).get('/api/v1/health');
+        const r3 = await request(fsApp).get('/api/v1/health/ready');
+        const c3 = await request(fsApp)
+          .get('/api/v1/payments/capabilities')
+          .set('Authorization', 'Bearer tok');
+        expect(r3.status).toBe(503);
+        expect(h3.body.capabilities.payment).toEqual(r3.body.capabilities.payment);
+        expect(c3.body.capabilities).toEqual(r3.body.capabilities.payment);
+        expect(c3.body.capabilities.activeGatewayMode).toBe('UNAVAILABLE');
+        expect(c3.body.capabilities.sandboxAvailable).toBe(false);
+
+        // Test 4: Production + missing/invalid PAYMENT_SANDBOX_SECRET -> /health, /health/ready, /payments/capabilities & checkout all agree
+        delete process.env.PAYMENT_SANDBOX_SECRET;
+        const h4 = await request(parityApp).get('/api/v1/health');
+        const r4 = await request(parityApp).get('/api/v1/health/ready');
+        const c4 = await request(parityApp)
+          .get('/api/v1/payments/capabilities')
+          .set('Authorization', 'Bearer tok');
+        expect(r4.status).toBe(503);
+        expect(h4.body.capabilities.payment).toEqual(r4.body.capabilities.payment);
+        expect(c4.body.capabilities).toEqual(r4.body.capabilities.payment);
+        expect(c4.body.capabilities.activeGatewayMode).toBe('UNAVAILABLE');
+        expect(c4.body.capabilities.issues).toContain('PAYMENT_SANDBOX_SECRET_MISSING');
+
+        const co4 = await request(parityApp)
+          .post('/api/v1/payments/sandbox/checkout')
+          .set('Authorization', 'Bearer tok')
+          .send({
+            firmId: 'firm_demo',
+            invoiceId: 'inv_demo',
+            amount: 1_000_000,
+            currencyUnit: 'IRT',
+            invoiceTitle: 'فقدان کلید تولید',
+          });
+        expect(co4.status).toBe(503);
+        expect(co4.body.error.code).toBe('PAYMENT_SANDBOX_SECRET_MISSING');
+      });
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevSecret !== undefined) process.env.PAYMENT_SANDBOX_SECRET = prevSecret;
+      else delete process.env.PAYMENT_SANDBOX_SECRET;
+    }
+  });
 });

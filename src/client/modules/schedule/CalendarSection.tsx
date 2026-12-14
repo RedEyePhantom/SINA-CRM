@@ -352,8 +352,8 @@ export function CalendarSection({
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-5 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <Button
               size="sm"
@@ -362,7 +362,7 @@ export function CalendarSection({
               onClick={() => setMonthAnchorGregorian((prev) => stepJalaliMonthAnchor(prev, -1))}
               icon={<ChevronRight className="h-4 w-4" aria-hidden="true" />}
             />
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB] min-w-[130px] text-center">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] min-w-[130px] text-center">
               {monthGrid.monthTitleFa}
             </h2>
             <Button
@@ -421,10 +421,10 @@ export function CalendarSection({
                 {JALALI_WEEKDAY_HEADERS_FA.map((dayName, idx) => (
                   <div
                     key={dayName}
-                    className={`py-2 text-center text-xs font-semibold rounded-md ${
+                    className={`py-2 text-center text-xs font-semibold rounded-sm ${
                       idx === 6
-                        ? 'text-[#B42318] dark:text-[#FDA29B] bg-[#FDF5F4] dark:bg-[#241313]'
-                        : 'text-[#4B5563] dark:text-[#CBD5E1] bg-[#FAF9F6] dark:bg-[#0D131F]'
+                        ? 'text-[#991B1B] dark:text-[#FCA5A5] bg-[#FDF2F2] dark:bg-[#281214]'
+                        : 'text-[#475569] dark:text-[#CBD5E1] bg-[#F7F4EC] dark:bg-[#0D1420]'
                     }`}
                   >
                     {dayName}
@@ -434,7 +434,7 @@ export function CalendarSection({
 
               <div className="grid grid-cols-7 gap-1.5">
                 {Array.from({ length: monthGrid.leadingEmptyCells }).map((_, idx) => (
-                  <div key={`empty-${idx}`} className="min-h-[86px] rounded-lg bg-[#FAF9F6]/60 dark:bg-[#0D131F]/40" />
+                  <div key={`empty-${idx}`} className="min-h-[86px] rounded-md bg-[#F7F4EC]/70 dark:bg-[#0D1420]/50" />
                 ))}
 
                 {monthGrid.cells.map((cell) => {
@@ -462,28 +462,28 @@ export function CalendarSection({
                       key={cell.gregorianDate}
                       type="button"
                       onClick={() => setSelectedDayGregorian(cell.gregorianDate)}
-                      className={`min-h-[86px] p-2 rounded-lg border text-start flex flex-col justify-between transition-colors cursor-pointer ${
+                      className={`min-h-[86px] p-2 rounded-md border text-start flex flex-col justify-between transition-colors cursor-pointer ${
                         isSelected
-                          ? 'border-[#A87B2D] dark:border-[#CFA55B] bg-[#FAF7F0] dark:bg-[#17150F] ring-1 ring-[#A87B2D]/40 dark:ring-[#CFA55B]/40'
+                          ? 'border-[#8C6623] dark:border-[#D1AA63] bg-[#FAF3E4] dark:bg-[#241B0D] ring-1 ring-[#8C6623]/40 dark:ring-[#D1AA63]/40'
                           : holidayInfo.isHoliday
-                            ? 'border-[#E8C5C1]/80 dark:border-[#4E2320]/70 bg-[#FDF5F4]/60 dark:bg-[#241313]/30 hover:bg-[#FDF5F4]'
-                            : 'border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#0D131F] hover:bg-[#FAF9F6] dark:hover:bg-[#161F30]'
+                            ? 'border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2]/60 dark:bg-[#281214]/40 hover:bg-[#FDF2F2]'
+                            : 'border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#0D1420] hover:bg-[#F7F4EC] dark:hover:bg-[#162032]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1 w-full">
                         <span
-                          className={`text-xs font-mono font-semibold px-1.5 py-0.5 rounded ${
+                          className={`text-xs font-mono font-semibold px-1.5 py-0.5 rounded-sm ${
                             cell.isToday
-                              ? 'bg-[#111827] text-white dark:bg-[#CFA55B] dark:text-[#0A0F18]'
+                              ? 'bg-[#0F172A] text-[#FDFCF9] dark:bg-[#D1AA63] dark:text-[#090E17]'
                               : holidayInfo.isHoliday
-                                ? 'text-[#B42318] dark:text-[#FDA29B]'
-                                : 'text-[#111827] dark:text-[#F5F2EB]'
+                                ? 'text-[#991B1B] dark:text-[#FCA5A5]'
+                                : 'text-[#0F172A] dark:text-[#F4EFE6]'
                           }`}
                         >
                           {toPersianDigits(cell.jalaliDay)}
                         </span>
                         {totalItems > 0 && (
-                          <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                          <span className="text-[10px] font-mono text-[#64748B] dark:text-[#94A3B8]">
                             {toPersianDigits(totalItems)} مورد
                           </span>
                         )}
@@ -493,7 +493,7 @@ export function CalendarSection({
                         {cDeadlines.slice(0, 1).map((d) => (
                           <span
                             key={d.deadlineId}
-                            className="truncate text-[10px] px-1 py-0.5 rounded bg-[#FDF5F4] text-[#9B2219] dark:bg-[#2E1616] dark:text-[#FDA29B]"
+                            className="truncate text-[10px] px-1 py-0.5 rounded-sm bg-[#FDF2F2] text-[#991B1B] dark:bg-[#281214] dark:text-[#FCA5A5]"
                           >
                             مهلت: {d.title}
                           </span>
@@ -501,7 +501,7 @@ export function CalendarSection({
                         {cEvents.slice(0, 2).map((ev) => (
                           <span
                             key={ev.eventId}
-                            className="truncate text-[10px] px-1 py-0.5 rounded bg-[#F1F5F9] text-[#1E3A5F] dark:bg-[#162235] dark:text-[#93C5FD]"
+                            className="truncate text-[10px] px-1 py-0.5 rounded-sm bg-[#EEF2F7] text-[#1E3A5F] dark:bg-[#131E31] dark:text-[#93B4E8]"
                           >
                             {toPersianDigits(ev.startTime)} {ev.title}
                           </span>
@@ -509,7 +509,7 @@ export function CalendarSection({
                         {cConsults.slice(0, 1).map((c) => (
                           <span
                             key={c.id}
-                            className="truncate text-[10px] px-1 py-0.5 rounded bg-[#EFF7F3] text-[#155E4B] dark:bg-[#102620] dark:text-[#6EE7B7]"
+                            className="truncate text-[10px] px-1 py-0.5 rounded-sm bg-[#ECF7F2] text-[#14533C] dark:bg-[#0D261D] dark:text-[#6EE7B7]"
                           >
                             {toPersianDigits(c.startTime)} {c.title}
                           </span>
@@ -523,21 +523,21 @@ export function CalendarSection({
           </div>
 
           {/* Day Inspector Panel */}
-          <div className="min-w-0 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-5 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <div className="min-w-0 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <div>
-                <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   برنامه روز {toPersianDigits(selectedDayParts.jalaliYmd)}
                 </h3>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                   {selectedDayParts.monthNameFa} {toPersianDigits(selectedDayParts.year)}
                 </p>
               </div>
-              <CalendarIcon className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+              <CalendarIcon className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
             </div>
 
             {selectedDayHoliday.isHoliday && (
-              <div className="rounded-lg border border-[#E8C5C1] dark:border-[#4E2320] bg-[#FDF5F4] dark:bg-[#241313] p-3 text-xs text-[#9B2219] dark:text-[#FDA29B]">
+              <div className="rounded-md border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-3 text-xs text-[#991B1B] dark:text-[#FCA5A5]">
                 {selectedDayHoliday.reasons.join(' · ')}
               </div>
             )}
@@ -551,14 +551,14 @@ export function CalendarSection({
                 description="برای ثبت جلسه دادگاه، دیدار موکل یا مسدودی زمان وکیل از دکمه بالای تقویم استفاده کنید."
               />
             ) : (
-              <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {dayDeadlines.map((d) => (
                   <div
                     key={d.deadlineId}
-                    className="p-3.5 flex flex-col gap-1 border-s-2 border-s-[#A87B2D] dark:border-s-[#CFA55B]"
+                    className="p-3.5 flex flex-col gap-1 bg-[#FAF3E4]/60 dark:bg-[#241B0D]/40"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                      <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                         مهلت قانونی: {d.title}
                       </span>
                       <StatusBadge
@@ -566,7 +566,7 @@ export function CalendarSection({
                         label={d.isVerified ? 'تاییدشده' : 'نیازمند تایید'}
                       />
                     </div>
-                    <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                       پرونده: {d.matterInternalRef}
                     </span>
                   </div>
@@ -576,7 +576,7 @@ export function CalendarSection({
                   <div key={ev.eventId} className="p-3.5 flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                        <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                           {ev.title}
                         </span>
                         <TestDataBadge id={ev.eventId} />
@@ -586,12 +586,12 @@ export function CalendarSection({
                         label={CALENDAR_EVENT_STATUS_LABELS_FA[ev.status]}
                       />
                     </div>
-                    <p className="text-[11px] text-[#4B5563] dark:text-[#CBD5E1] inline-flex items-center gap-1.5">
+                    <p className="text-[11px] text-[#475569] dark:text-[#CBD5E1] inline-flex items-center gap-1.5">
                       <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
                       {toPersianDigits(ev.startTime)} تا {toPersianDigits(ev.endTime)} ·{' '}
                       {CALENDAR_EVENT_KIND_LABELS_FA[ev.eventKind]}
                     </p>
-                    <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] inline-flex flex-wrap items-center gap-1.5">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] inline-flex flex-wrap items-center gap-1.5">
                       <UserCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
                       وکیل: {ev.assignedLawyerName}
                       {ev.location ? (
@@ -625,7 +625,7 @@ export function CalendarSection({
                           size="sm"
                           variant="ghost"
                           aria-label={`حذف رویداد ${ev.title}`}
-                          icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+                          icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
                           onClick={() =>
                             requestDelete({
                               resourceType: 'CALENDAR_EVENT',
@@ -646,10 +646,10 @@ export function CalendarSection({
 
                 {dayConsultations.map((c) => (
                   <div key={c.id} className="p-3.5 flex flex-col gap-1">
-                    <span className="text-xs font-semibold text-[#155E4B] dark:text-[#6EE7B7]">
+                    <span className="text-xs font-semibold text-[#14533C] dark:text-[#6EE7B7]">
                       {c.title}
                     </span>
-                    <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                       ساعت {toPersianDigits(c.startTime)} تا {toPersianDigits(c.endTime)} (ماژول مشاوره‌ها)
                     </span>
                   </div>
@@ -657,10 +657,10 @@ export function CalendarSection({
 
                 {dayTasks.map((t) => (
                   <div key={t.taskId} className="p-3.5 flex flex-col gap-0.5">
-                    <span className="text-xs font-medium text-[#111827] dark:text-[#F5F2EB]">
+                    <span className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                       وظیفه: {t.title}
                     </span>
-                    <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                       مسئول: {t.assigneeName}
                     </span>
                   </div>
@@ -768,18 +768,18 @@ export function CalendarSection({
           </div>
 
           {liveConflicts?.hasConflicts && (
-            <div className="rounded-lg border border-[#FECDCA] dark:border-[#632623] bg-[#FEF3F2] dark:bg-[#331414]/60 p-3.5 flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#B42318] dark:text-[#FDA29B]">
+            <div className="rounded-md border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-3.5 flex flex-col gap-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>هشدار تداخل زمانی / روز غیرکاری</span>
               </div>
               {liveConflicts.holidayWarnings.map((w) => (
-                <p key={w} className="text-xs text-[#7A271A] dark:text-[#FECDCA]">
+                <p key={w} className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
                   • {w}
                 </p>
               ))}
               {liveConflicts.overlappingItems.map((slot) => (
-                <p key={slot.id} className="text-xs text-[#7A271A] dark:text-[#FECDCA]">
+                <p key={slot.id} className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
                   • تداخل با «{slot.title}» ({slot.kindLabel}) در ساعت{' '}
                   {toPersianDigits(slot.startTime)} تا {toPersianDigits(slot.endTime)}
                 </p>
@@ -800,12 +800,12 @@ export function CalendarSection({
             onChange={(e) => setEvNotes(e.target.value)}
           />
 
-          <label className="inline-flex items-center gap-2 text-xs text-[#344054] dark:text-[#C7D0E0] cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
             <input
               type="checkbox"
               checked={evClientVisible}
               onChange={(e) => setEvClientVisible(e.target.checked)}
-              className="rounded border-[#D0D5DD]"
+              className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
             />
             <span>نمایش این جلسه در پورتال موکل (مشروط به انتخاب پرونده و فعال بودن پورتال موکل)</span>
           </label>

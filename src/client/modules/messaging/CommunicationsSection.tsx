@@ -402,31 +402,35 @@ export function CommunicationsSection({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
-        <div className="flex flex-wrap items-center gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
+        <div role="tablist" aria-label="بخش‌های ارتباطات" className="flex flex-wrap items-center gap-6">
           <button
             type="button"
+            role="tab"
+            aria-selected={mainTab === 'threads'}
             onClick={() => setMainTab('threads')}
             className={`pb-3 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
               mainTab === 'threads'
-                ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             گفتگوهای پرونده‌محور و تیم ({toPersianDigits(threads.length)})
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mainTab === 'notifications'}
             onClick={() => setMainTab('notifications')}
             className={`pb-3 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               mainTab === 'notifications'
-                ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             <span>مرکز اعلان‌ها و ارسال ایمیل/پیامک</span>
             {unreadCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-[#B42318] text-white text-[10px] font-mono">
+              <span className="px-1.5 py-0.5 rounded-sm bg-[#991B1B] text-white text-[10px] font-mono">
                 {toPersianDigits(unreadCount)}
               </span>
             )}
@@ -449,9 +453,9 @@ export function CommunicationsSection({
       {mainTab === 'threads' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Thread List */}
-          <section className="lg:col-span-5 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] overflow-hidden flex flex-col">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]">
-              <h2 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <section className="lg:col-span-5 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] overflow-hidden flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
+              <h2 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 فهرست مکاتبات
               </h2>
               <div className="min-w-0 w-full sm:w-40">
@@ -471,7 +475,7 @@ export function CommunicationsSection({
             </div>
 
             {!canReadClient && (
-              <div className="m-4 rounded-lg border border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F] p-3 text-xs text-[#8A611C] dark:text-[#CFA55B]">
+              <div className="m-4 rounded-md border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] p-3 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
                 نقش کاربری شما تنها به گفتگوهای داخلی تیم دسترسی دارد و مکاتبات مستقیم پورتال موکل محدود شده است.
               </div>
             )}
@@ -489,7 +493,7 @@ export function CommunicationsSection({
                 />
               </div>
             ) : (
-              <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {filteredThreads.map((t) => {
                   const selected = t.threadId === selectedThreadId;
                   return (
@@ -499,8 +503,8 @@ export function CommunicationsSection({
                       onClick={() => setSelectedThreadId(t.threadId)}
                       className={`w-full text-start p-4 transition-colors cursor-pointer ${
                         selected
-                          ? 'border-s-2 border-s-[#A87B2D] dark:border-s-[#CFA55B] bg-[#FAF7F0] dark:bg-[#161F30]'
-                          : 'hover:bg-[#FAF9F6] dark:hover:bg-[#161F30]/60'
+                          ? 'bg-[#FAF3E4] dark:bg-[#1A2333]'
+                          : 'hover:bg-[#F7F4EC] dark:hover:bg-[#162032]/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -516,13 +520,13 @@ export function CommunicationsSection({
                           label={THREAD_STATUS_LABELS_FA[t.status]}
                         />
                       </div>
-                      <p className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] line-clamp-1">
+                      <p className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] line-clamp-1">
                         {t.subject}
                       </p>
-                      <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1 line-clamp-2">
+                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1 line-clamp-2">
                         {t.lastSenderName}: {t.lastMessagePreview}
                       </p>
-                      <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-1.5">
+                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1.5">
                         {t.matterInternalRef ? `${t.matterInternalRef} — ${t.matterTitle}` : 'موضوع داخلی موسسه'} ·{' '}
                         {toPersianDigits(t.messageCount)} پیام
                       </p>
@@ -534,7 +538,7 @@ export function CommunicationsSection({
           </section>
 
           {/* Active Conversation Reader & Composer */}
-          <section className="lg:col-span-7 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-4">
+          <section className="lg:col-span-7 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-4">
             {!activeThread ? (
               <EmptyState
                 icon={<Lock className="h-5 w-5" aria-hidden="true" />}
@@ -543,7 +547,7 @@ export function CommunicationsSection({
               />
             ) : (
               <>
-                <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
                   <div>
                     <div className="flex flex-wrap items-center gap-2 mb-1">
                       <StatusBadge
@@ -556,10 +560,10 @@ export function CommunicationsSection({
                       />
                       <TestDataBadge id={activeThread.threadId} />
                     </div>
-                    <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                    <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {activeThread.subject}
                     </h3>
-                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                       {activeThread.matterInternalRef
                         ? `پرونده ${activeThread.matterInternalRef} (${activeThread.matterTitle})`
                         : 'مکاتبه عمومی تیم موسسه'}
@@ -588,7 +592,7 @@ export function CommunicationsSection({
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="text-[#B42318] dark:text-[#FDA29B]"
+                        className="text-[#991B1B] dark:text-[#FCA5A5]"
                         icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                         onClick={() =>
                           requestDelete({
@@ -609,7 +613,7 @@ export function CommunicationsSection({
 
                 <div className="flex flex-col gap-3 max-h-[420px] overflow-y-auto pe-1">
                   {loadingMessages && messages.length === 0 ? (
-                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">در حال دریافت پیام‌ها...</p>
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال دریافت پیام‌ها...</p>
                   ) : (
                     messages.map((msg) => {
                       const isMine = msg.senderUid === user.uid;
@@ -622,17 +626,17 @@ export function CommunicationsSection({
                       return (
                         <div
                           key={msg.messageId}
-                          className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
+                          className={`rounded-md border p-3.5 flex flex-col gap-1.5 ${
                             msg.senderRoleType === 'CLIENT'
-                              ? 'border-[#C6DED4] dark:border-[#1E4438] bg-[#EFF7F3] dark:bg-[#102620]'
+                              ? 'border-[#BFE0D0] dark:border-[#1E543D] bg-[#ECF7F2] dark:bg-[#0D261D]'
                               : isMine
-                                ? 'border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]'
-                                : 'border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827]'
+                                ? 'border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]'
+                                : 'border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723]'
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                              <span className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                                 {msg.senderName}
                               </span>
                               <StatusBadge
@@ -640,12 +644,12 @@ export function CommunicationsSection({
                                 label={msg.senderRoleType === 'CLIENT' ? 'موکل' : 'تیم موسسه'}
                               />
                             </div>
-                            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                               {msg.createdAt ? formatJalaliDateTime(msg.createdAt.toDate()) : 'در حال ثبت'}
                             </span>
                           </div>
 
-                          <p className="text-sm text-[#111827] dark:text-[#E5E9F0] whitespace-pre-wrap leading-relaxed">
+                          <p className="text-sm text-[#0F172A] dark:text-[#F4EFE6] whitespace-pre-wrap leading-relaxed">
                             {msg.body}
                           </p>
 
@@ -662,12 +666,12 @@ export function CommunicationsSection({
                             </div>
                           )}
 
-                          <div className="flex items-center justify-end gap-1 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                          <div className="flex items-center justify-end gap-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                             {activeThread.channelType === 'CLIENT_PORTAL' && msg.senderRoleType === 'STAFF' ? (
                               <>
                                 <CheckCheck
                                   className={`h-3.5 w-3.5 ${
-                                    clientHasRead ? 'text-[#155E4B] dark:text-[#6EE7B7]' : ''
+                                    clientHasRead ? 'text-[#14533C] dark:text-[#6EE7B7]' : ''
                                   }`}
                                   aria-hidden="true"
                                 />
@@ -697,7 +701,7 @@ export function CommunicationsSection({
                     (activeThread.channelType === 'CLIENT_PORTAL' && canWriteClient)) && (
                     <form
                       onSubmit={handleSendReply}
-                      className="pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-col gap-3"
+                      className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                     >
                       <Textarea
                         label="پاسخ جدید"
@@ -743,11 +747,11 @@ export function CommunicationsSection({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* In-App Notifications Inbox */}
-          <section className="lg:col-span-7 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <section className="lg:col-span-7 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <div className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-                <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <Bell className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   مرکز اعلان‌های من ({toPersianDigits(notifications.length)})
                 </h2>
               </div>
@@ -771,12 +775,12 @@ export function CommunicationsSection({
                 description="با دریافت پیام جدید از موکل یا تغییر وضعیت مکاتبات، اعلان مرتبط بلافاصله اینجا نمایش داده می‌شود."
               />
             ) : (
-              <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+              <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {notifications.map((n) => (
                   <div
                     key={n.notificationId}
                     className={`py-3.5 flex items-start justify-between gap-2 transition-colors ${
-                      n.isRead ? 'opacity-75' : 'bg-[#FAF7F0] dark:bg-[#17150F] px-3 rounded-lg'
+                      n.isRead ? 'opacity-75' : 'bg-[#FAF3E4] dark:bg-[#241B0D] px-3 rounded-md'
                     }`}
                   >
                     <button
@@ -786,7 +790,7 @@ export function CommunicationsSection({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                          <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                             {n.title}
                           </span>
                           <TestDataBadge id={n.notificationId} />
@@ -796,8 +800,8 @@ export function CommunicationsSection({
                           label={n.isRead ? 'خوانده‌شده' : NOTIFICATION_CATEGORY_LABELS_FA[n.category]}
                         />
                       </div>
-                      <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1]">{n.body}</p>
-                      <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                      <p className="text-xs text-[#475569] dark:text-[#CBD5E1]">{n.body}</p>
+                      <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                         {n.createdAt ? formatJalaliDateTime(n.createdAt.toDate()) : ''}
                       </span>
                     </button>
@@ -805,7 +809,7 @@ export function CommunicationsSection({
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="text-[#B42318] dark:text-[#FDA29B] shrink-0"
+                        className="text-[#991B1B] dark:text-[#FCA5A5] shrink-0"
                         aria-label="حذف اعلان"
                         icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                         onClick={() =>
@@ -830,35 +834,35 @@ export function CommunicationsSection({
 
           {/* Preferences + Email/SMS Provider Adapter */}
           <div className="lg:col-span-5 flex flex-col gap-6">
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB] mb-3">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
+              <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-3">
                 تنظیمات دریافت اعلان‌ها
               </h3>
               <form onSubmit={handleSavePrefs} className="flex flex-col gap-3 text-xs">
-                <label className="inline-flex items-center gap-2 cursor-pointer text-[#374151] dark:text-[#CBD5E1]">
+                <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                   <input
                     type="checkbox"
                     checked={inAppEnabled}
                     onChange={(e) => setInAppEnabled(e.target.checked)}
-                    className="rounded border-[#E2E0D8]"
+                    className="rounded-sm border-[#DFD9CB] accent-[#8C6623] dark:accent-[#D1AA63]"
                   />
                   <span>نمایش اعلان‌های آنی در میز کار سامانه</span>
                 </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer text-[#374151] dark:text-[#CBD5E1]">
+                <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                   <input
                     type="checkbox"
                     checked={emailDigestEnabled}
                     onChange={(e) => setEmailDigestEnabled(e.target.checked)}
-                    className="rounded border-[#E2E0D8]"
+                    className="rounded-sm border-[#DFD9CB] accent-[#8C6623] dark:accent-[#D1AA63]"
                   />
                   <span>فعال‌سازی ارسال ایمیل پیام‌های پورتال و مهلت‌ها</span>
                 </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer text-[#374151] dark:text-[#CBD5E1]">
+                <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                   <input
                     type="checkbox"
                     checked={smsCriticalAlertsEnabled}
                     onChange={(e) => setSmsCriticalAlertsEnabled(e.target.checked)}
-                    className="rounded border-[#E2E0D8]"
+                    className="rounded-sm border-[#DFD9CB] accent-[#8C6623] dark:accent-[#D1AA63]"
                   />
                   <span>فعال‌سازی پیامک فوری برای مهلت‌های دادگاه و نوبت‌ها</span>
                 </label>
@@ -870,14 +874,14 @@ export function CommunicationsSection({
               </form>
             </section>
 
-            <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6">
+            <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
               <div className="flex items-center gap-2 mb-3">
-                <Mail className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-                <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <Mail className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   ارسال اعلان بیرونی (ایمیل / پیامک)
                 </h3>
               </div>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mb-4">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mb-4">
                 واسط امن ارسال اعلان از طریق سرور موسسه؛ در صورت عدم پیکربندی درگاه بیرونی، وضعیت بدون ارسال واقعی و به‌صورت شفاف گزارش می‌شود.
               </p>
 
@@ -922,7 +926,7 @@ export function CommunicationsSection({
                 />
 
                 {dispatchOutcome && (
-                  <div className="rounded-lg border border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F] p-3 text-xs text-[#8A611C] dark:text-[#CFA55B]">
+                  <div className="rounded-md border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] p-3 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
                     <strong>وضعیت درگاه: </strong>
                     {dispatchOutcome.detailFa}
                   </div>
@@ -977,7 +981,7 @@ export function CommunicationsSection({
           />
 
           {newChannelType === 'CLIENT_PORTAL' && portalMatters.length === 0 && (
-            <div className="rounded-lg border border-[#E8C5C1] dark:border-[#4E2320] bg-[#FDF5F4] dark:bg-[#241313] p-3 text-xs text-[#9B2219] dark:text-[#FDA29B] inline-flex items-start gap-2">
+            <div className="rounded-md border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-3 text-xs text-[#991B1B] dark:text-[#FCA5A5] inline-flex items-start gap-2">
               <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 هیچ پرونده‌ای به حساب کاربری پورتال موکل متصل نیست. برای پیام به موکل، ابتدا پرونده را در بخش پرونده‌ها به پورتال متصل کنید.

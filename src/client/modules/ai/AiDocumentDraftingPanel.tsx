@@ -478,16 +478,16 @@ export function AiDocumentDraftingPanel({
         {/* Document Deep Analysis Input Form */}
         <form
           onSubmit={handleRunDocumentAnalysis}
-          className="lg:col-span-5 min-w-0 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4 h-fit"
+          className="lg:col-span-5 min-w-0 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4 h-fit"
         >
-          <div className="flex items-start gap-2.5 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
-            <FileSearch className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
+            <FileSearch className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 تحلیل عمیق سند، استخراج وقایع و ریسک بندها
               </h3>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
-                تحلیل ساختاریافته بر بستر Gemini سرور بدون دسترسی مستقیم کلاینت به کلید API
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                تحلیل ساختاریافته بر بستر سرور موسسه بدون دسترسی مستقیم کلاینت به کلید API
               </p>
             </div>
           </div>
@@ -545,24 +545,24 @@ export function AiDocumentDraftingPanel({
             placeholder="متن قرارداد، رای دادگاه، اظهارنامه یا متن استخراج‌شده OCR را اینجا وارد کنید..."
           />
 
-          <label className="flex items-start gap-2 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-3 text-xs cursor-pointer">
+          <label className="flex items-start gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3 text-xs cursor-pointer">
             <input
               type="checkbox"
               checked={analysisUseRag}
               onChange={(e) => setAnalysisUseRag(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[#A87B2D]"
+              className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
             />
             <span>تطبیق همزمان با پایگاه دانش حقوقی موسسه (RAG) برای کشف تعارض و رویه</span>
           </label>
 
-          <label className="flex items-start gap-2 rounded-lg border border-[#DFD2B8] bg-[#FAF7F0] dark:border-[#3D311B] dark:bg-[#17150F] p-3 text-xs cursor-pointer">
+          <label className="flex items-start gap-2 rounded-md border border-[#E6D5B0] bg-[#FAF3E4] dark:border-[#6E5322] dark:bg-[#241B0D] p-3 text-xs cursor-pointer">
             <input
               type="checkbox"
               checked={analysisConsent}
               onChange={(e) => setAnalysisConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[#A87B2D]"
+              className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
             />
-            <span className="text-[#6E4D14] dark:text-[#DFC48C] leading-5">
+            <span className="text-[#7D5A1D] dark:text-[#E5C17A] leading-5">
               تایید می‌کنم تحلیل هوشمند صرفاً کمکی است و تمامی ریسک‌ها و تعارضات استخراج‌شده باید توسط وکیل مسئول راستی‌آزمایی شود.
             </span>
           </label>
@@ -580,20 +580,20 @@ export function AiDocumentDraftingPanel({
         {/* Analysis Output Panel */}
         <div className="lg:col-span-7 min-w-0 flex flex-col gap-4">
           {!analysisResult ? (
-            <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+            <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
               <EmptyState
                 title="آماده تحلیل تخصصی اسناد حقوقی"
                 description="یک سند دارای متن استخراج‌شده انتخاب کنید یا متن قرارداد/رای را در فرم مقابل وارد نمایید تا خلاصه اجرایی، خط زمانی وقایع، ریسک بندها و تعارضات استخراج شود."
               />
             </div>
           ) : (
-            <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+            <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
                 <div>
-                  <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                  <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     گزارش تحلیل: {analysisResult.documentTitle}
                   </h3>
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                     {AI_ANALYSIS_FOCUS_LABELS_FA[analysisResult.focusMode]} · مدل: {analysisResult.modelName}
                   </p>
                 </div>
@@ -606,28 +606,28 @@ export function AiDocumentDraftingPanel({
                 </div>
               </div>
 
-              <div className="rounded-lg bg-[#FAF9F6] dark:bg-[#0D131F] border border-[#E6E4DD] dark:border-[#1F293D] p-4">
-                <span className="text-xs font-semibold text-[#A87B2D] dark:text-[#CFA55B]">
+              <div className="rounded-md bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42] p-4">
+                <span className="text-xs font-semibold text-[#8C6623] dark:text-[#D1AA63]">
                   خلاصه اجرایی و جمع‌بندی حقوقی
                 </span>
-                <p className="mt-1.5 text-sm leading-7 text-[#111827] dark:text-[#F5F2EB] whitespace-pre-wrap">
+                <p className="mt-1.5 text-sm leading-7 text-[#0F172A] dark:text-[#F4EFE6] whitespace-pre-wrap">
                   {analysisResult.executiveSummaryFa}
                 </p>
               </div>
 
               {analysisResult.clauseRisks.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <h4 className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                  <h4 className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     بندهای پرریسک و تعهدات حساس ({toPersianDigits(analysisResult.clauseRisks.length)})
                   </h4>
-                  <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D]">
+                  <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
                     {analysisResult.clauseRisks.map((risk, idx) => (
                       <div
                         key={`risk_${idx}`}
                         className="p-3 flex flex-col gap-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                          <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                             {risk.clauseTitle}
                           </span>
                           <StatusBadge
@@ -636,7 +636,7 @@ export function AiDocumentDraftingPanel({
                             showIcon={false}
                           />
                         </div>
-                        <p className="text-xs text-[#374151] dark:text-[#CBD5E1] leading-6">
+                        <p className="text-xs text-[#334155] dark:text-[#CBD5E1] leading-6">
                           {risk.analysisFa}
                         </p>
                       </div>
@@ -646,14 +646,14 @@ export function AiDocumentDraftingPanel({
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-3.5">
-                  <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3.5">
+                  <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     وقایع و مستندات کلیدی
                   </span>
                   {analysisResult.extractedFactsFa.length === 0 ? (
-                    <p className="mt-2 text-xs text-[#6B7280] dark:text-[#94A3B8]">موردی استخراج نشد.</p>
+                    <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">موردی استخراج نشد.</p>
                   ) : (
-                    <ul className="mt-2 list-disc ps-5 text-xs text-[#374151] dark:text-[#CBD5E1] space-y-1">
+                    <ul className="mt-2 list-disc ps-5 text-xs text-[#334155] dark:text-[#CBD5E1] space-y-1">
                       {analysisResult.extractedFactsFa.map((fact, idx) => (
                         <li key={`fact_${idx}`}>{fact}</li>
                       ))}
@@ -661,20 +661,20 @@ export function AiDocumentDraftingPanel({
                   )}
                 </div>
 
-                <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-3.5">
-                  <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3.5">
+                  <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     خط زمانی تاریخ‌ها و مهلت‌ها
                   </span>
                   {analysisResult.timelineItems.length === 0 ? (
-                    <p className="mt-2 text-xs text-[#6B7280] dark:text-[#94A3B8]">تاریخ صریحی استخراج نشد.</p>
+                    <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">تاریخ صریحی استخراج نشد.</p>
                   ) : (
-                    <div className="mt-2 divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+                    <div className="mt-2 divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                       {analysisResult.timelineItems.map((item, idx) => (
                         <div key={`tl_${idx}`} className="text-xs py-1.5 first:pt-0 last:pb-0">
-                          <span className="font-semibold text-[#A87B2D] dark:text-[#CFA55B]">
+                          <span className="font-semibold text-[#8C6623] dark:text-[#D1AA63]">
                             {item.dateLabel}:
                           </span>{' '}
-                          <span className="text-[#374151] dark:text-[#CBD5E1]">
+                          <span className="text-[#334155] dark:text-[#CBD5E1]">
                             {item.eventSummaryFa}
                           </span>
                         </div>
@@ -685,12 +685,12 @@ export function AiDocumentDraftingPanel({
               </div>
 
               {analysisResult.inconsistenciesFa.length > 0 && (
-                <div className="rounded-lg border border-[#DFD2B8] bg-[#FAF7F0] dark:border-[#3D311B] dark:bg-[#17150F] p-3.5">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8A611C] dark:text-[#CFA55B]">
+                <div className="rounded-md border border-[#E6D5B0] bg-[#FAF3E4] dark:border-[#6E5322] dark:bg-[#241B0D] p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7D5A1D] dark:text-[#E5C17A]">
                     <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>ابهامات، تعارضات متنی و نواقص احراز شده</span>
                   </div>
-                  <ul className="mt-1.5 list-disc ps-5 text-xs text-[#6E4D14] dark:text-[#DFC48C] space-y-1">
+                  <ul className="mt-1.5 list-disc ps-5 text-xs text-[#7D5A1D] dark:text-[#E5C17A]/90 space-y-1">
                     {analysisResult.inconsistenciesFa.map((inc, idx) => (
                       <li key={`inc_${idx}`}>{inc}</li>
                     ))}
@@ -699,11 +699,11 @@ export function AiDocumentDraftingPanel({
               )}
 
               {analysisResult.recommendedActionsFa.length > 0 && (
-                <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-3.5">
-                  <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3.5">
+                  <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     اقدامات پیشنهادی برای بررسی وکیل
                   </span>
-                  <ul className="mt-1.5 list-disc ps-5 text-xs text-[#374151] dark:text-[#CBD5E1] space-y-1">
+                  <ul className="mt-1.5 list-disc ps-5 text-xs text-[#334155] dark:text-[#CBD5E1] space-y-1">
                     {analysisResult.recommendedActionsFa.map((act, idx) => (
                       <li key={`act_${idx}`}>{act}</li>
                     ))}
@@ -723,9 +723,9 @@ export function AiDocumentDraftingPanel({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Drafts List Sidebar */}
-      <div className="lg:col-span-4 min-w-0 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-4 flex flex-col gap-3 h-fit">
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
-          <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+      <div className="lg:col-span-4 min-w-0 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4 flex flex-col gap-3 h-fit">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
+          <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
             پیش‌نویس‌های حقوقی ({toPersianDigits(drafts.length)})
           </h3>
           <Button
@@ -744,11 +744,11 @@ export function AiDocumentDraftingPanel({
         {loadingDrafts ? (
           <LoadingState label="در حال بارگذاری پیش‌نویس‌ها..." />
         ) : drafts.length === 0 ? (
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] py-4">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-4">
             هنوز پیش‌نویسی ثبت نشده است. از فرم مقابل برای تولید نخستین پیش‌نویس ساختاریافته استفاده کنید.
           </p>
         ) : (
-          <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] overflow-hidden max-h-[540px] overflow-y-auto">
+          <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] overflow-hidden max-h-[540px] overflow-y-auto">
             {drafts.map((d) => {
               const active = !creatingNewDraft && selectedDraftId === d.draftId;
               return (
@@ -759,25 +759,25 @@ export function AiDocumentDraftingPanel({
                     setCreatingNewDraft(false);
                     setSelectedDraftId(d.draftId);
                   }}
-                  className={`w-full text-start p-3 transition-colors cursor-pointer border-s-2 ${
+                  className={`w-full text-start p-3 transition-colors cursor-pointer ${
                     active
-                      ? 'border-s-[#A87B2D] dark:border-s-[#CFA55B] bg-[#FAF7F0] dark:bg-[#161F30]'
-                      : 'border-s-transparent hover:bg-[#FAF9F6] dark:hover:bg-[#161F30]/60'
+                      ? 'bg-[#FAF3E4] dark:bg-[#1A2333]'
+                      : 'hover:bg-[#F7F4EC] dark:hover:bg-[#162032]/60'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB] line-clamp-1">
+                      <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6] line-clamp-1">
                         {d.title}
                       </span>
                       <TestDataBadge id={d.draftId} />
                     </div>
-                    <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] shrink-0">
+                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8] shrink-0">
                       نسخه {toPersianDigits(d.currentVersionNumber)}
                     </span>
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                       {AI_DRAFT_TYPE_LABELS_FA[d.documentType]}
                     </span>
                     <StatusBadge
@@ -802,9 +802,9 @@ export function AiDocumentDraftingPanel({
       {/* Main Drafting / Editor / Version History Column */}
       <div className="lg:col-span-8 min-w-0 flex flex-col gap-5">
         {/* Explicit Human-Only / Zero-Auto-Filing Guardrail Banner */}
-        <div className="rounded-xl border border-[#D2E6DC] bg-[#EFF7F3] dark:border-[#23473C] dark:bg-[#102620] p-4 flex items-start gap-3">
-          <ShieldAlert className="h-5 w-5 text-[#155E4B] dark:text-[#6EE7B7] shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="text-xs text-[#155E4B] dark:text-[#6EE7B7] leading-6">
+        <div className="rounded-lg border border-[#BFE0D0] bg-[#ECF7F2] dark:border-[#1E543D] dark:bg-[#0D261D] p-4 flex items-start gap-3">
+          <ShieldAlert className="h-5 w-5 text-[#14533C] dark:text-[#6EE7B7] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="text-xs text-[#14533C] dark:text-[#6EE7B7] leading-6">
             <p className="font-semibold">
               منع ارسال خودکار به مراجع قضایی و الزام تایید دو مرحله‌ای وکیل
             </p>
@@ -816,17 +816,17 @@ export function AiDocumentDraftingPanel({
 
         {/* Selected Draft Editor & Review Controls */}
         {!creatingNewDraft && selectedDraft && (
-          <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <FileSignature className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-                  <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                  <FileSignature className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+                  <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     {selectedDraft.title}
                   </h3>
                   <TestDataBadge id={selectedDraft.draftId} />
                 </div>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                   {AI_DRAFT_TYPE_LABELS_FA[selectedDraft.documentType]} · نسخه فعلی:{' '}
                   {toPersianDigits(selectedDraft.currentVersionNumber)}
                   {selectedDraft.matterInternalRef ? ` · پرونده ${selectedDraft.matterInternalRef}` : ''}
@@ -841,7 +841,7 @@ export function AiDocumentDraftingPanel({
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="text-[#9B2219] dark:text-[#F87171]"
+                    className="text-[#991B1B] dark:text-[#FCA5A5]"
                     icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                     onClick={() =>
                       requestDelete({
@@ -861,7 +861,7 @@ export function AiDocumentDraftingPanel({
             </div>
 
             {selectedDraft.reviewedByName && (
-              <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-3 text-xs text-[#374151] dark:text-[#CBD5E1]">
+              <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3 text-xs text-[#334155] dark:text-[#CBD5E1]">
                 آخرین بازبینی وکیل ({selectedDraft.reviewedByName}):{' '}
                 {selectedDraft.reviewNote ? `«${selectedDraft.reviewNote}»` : 'ثبت‌شده'}
                 {selectedDraft.finalizedByName
@@ -886,7 +886,7 @@ export function AiDocumentDraftingPanel({
             />
 
             {!isFinalized ? (
-              <div className="flex flex-col gap-3 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-3.5">
+              <div className="flex flex-col gap-3 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3.5">
                 <Input
                   label="شرح تغییر این ویرایش دستی (برای ثبت در تاریخچه نسخه)"
                   value={manualChangeSummary}
@@ -894,7 +894,7 @@ export function AiDocumentDraftingPanel({
                   placeholder="مثال: اصلاح خواسته بند سوم و افزودن شماره ماده قانونی استنادی"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                  <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                     ذخیره ویرایش دستی، نسخه بعدی را ایجاد کرده و وضعیت را به «در انتظار تایید وکیل» بازمی‌گرداند.
                   </span>
                   <Button
@@ -909,7 +909,7 @@ export function AiDocumentDraftingPanel({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-2 rounded-lg border border-[#D2E6DC] bg-[#EFF7F3] dark:border-[#23473C] dark:bg-[#102620] p-3 text-xs text-[#155E4B] dark:text-[#6EE7B7]">
+              <div className="flex items-center gap-2 rounded-md border border-[#BFE0D0] bg-[#ECF7F2] dark:border-[#1E543D] dark:bg-[#0D261D] p-3 text-xs text-[#14533C] dark:text-[#6EE7B7]">
                 <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
                   این پیش‌نویس نهایی و قفل شده است. برای اعمال تغییرات جدید یک پیش‌نویس مستقل ایجاد کنید.
@@ -919,7 +919,7 @@ export function AiDocumentDraftingPanel({
 
             {/* Lawyer Approval & Two-Step Finalization Actions */}
             {!isFinalized && (
-              <div className="pt-3 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-wrap items-center justify-between gap-2">
+              <div className="pt-3 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-wrap items-center justify-between gap-2">
                 {canApproveDraft ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
@@ -968,7 +968,7 @@ export function AiDocumentDraftingPanel({
                     )}
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                     <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>تایید نهایی و قفل پیش‌نویس تنها در صلاحیت مالک موسسه، وکیل ارشد یا وکیل پایه یک است.</span>
                   </div>
@@ -977,10 +977,10 @@ export function AiDocumentDraftingPanel({
             )}
 
             {/* Immutable Revision History */}
-            <div className="pt-3 border-t border-[#E6E4DD] dark:border-[#1F293D] flex flex-col gap-3">
+            <div className="pt-3 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3">
               <div className="flex items-center gap-2">
-                <History className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-                <h4 className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <History className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+                <h4 className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   تاریخچه نسخ تغییرناپذیر ({toPersianDigits(versions.length)})
                 </h4>
               </div>
@@ -988,9 +988,9 @@ export function AiDocumentDraftingPanel({
               {loadingVersions ? (
                 <LoadingState label="در حال بارگذاری تاریخچه نسخ..." />
               ) : versions.length === 0 ? (
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">نسخه‌ای ثبت نشده است.</p>
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">نسخه‌ای ثبت نشده است.</p>
               ) : (
-                <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]">
+                <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
                   {versions.map((ver) => (
                     <div
                       key={ver.versionId}
@@ -998,14 +998,14 @@ export function AiDocumentDraftingPanel({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                          <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                             نسخه {toPersianDigits(ver.versionNumber)} — {getVersionOriginLabelFa(ver.changeOrigin)}
                           </span>
                           {ver.versionId === selectedDraft.currentVersionId && (
                             <StatusBadge tone="info" label="نسخه فعال" showIcon={false} />
                           )}
                         </div>
-                        <div className="flex items-center gap-2 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                        <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                           <Clock className="h-3 w-3" aria-hidden="true" />
                           <span>
                             {ver.authorName} ·{' '}
@@ -1013,7 +1013,7 @@ export function AiDocumentDraftingPanel({
                           </span>
                         </div>
                       </div>
-                      <p className="text-xs text-[#374151] dark:text-[#CBD5E1]">
+                      <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
                         {ver.changeSummaryFa}
                       </p>
                       {!isFinalized && ver.versionId !== selectedDraft.currentVersionId && (
@@ -1047,10 +1047,10 @@ export function AiDocumentDraftingPanel({
             onSubmit={(e) =>
               handleGenerateDraft(e, Boolean(!creatingNewDraft && selectedDraft))
             }
-            className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4"
+            className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {!creatingNewDraft && selectedDraft
                   ? 'بازنویسی یا اصلاح پیش‌نویس فعلی با هوش مصنوعی (ایجاد نسخه جدید)'
                   : 'تولید پیش‌نویس حقوقی ساختاریافته جدید'}
@@ -1105,12 +1105,12 @@ export function AiDocumentDraftingPanel({
                 return (
                   <label
                     key={cat}
-                    className={`flex items-center gap-2 rounded-lg border p-2.5 text-xs ${
+                    className={`flex items-center gap-2 rounded-md border p-2.5 text-xs ${
                       !allowedByPolicy
-                        ? 'opacity-50 cursor-not-allowed border-[#E6E4DD] dark:border-[#1F293D]'
+                        ? 'opacity-50 cursor-not-allowed border-[#DFD9CB] dark:border-[#222E42]'
                         : checked
-                          ? 'cursor-pointer border-[#A87B2D] bg-[#FAF7F0] dark:border-[#CFA55B] dark:bg-[#17150F]'
-                          : 'cursor-pointer border-[#E6E4DD] dark:border-[#1F293D]'
+                          ? 'cursor-pointer border-[#8C6623] bg-[#FAF3E4] dark:border-[#D1AA63] dark:bg-[#241B0D]'
+                          : 'cursor-pointer border-[#DFD9CB] dark:border-[#222E42]'
                     }`}
                   >
                     <input
@@ -1118,7 +1118,7 @@ export function AiDocumentDraftingPanel({
                       checked={checked}
                       disabled={!allowedByPolicy}
                       onChange={() => toggleSource(cat)}
-                      className="h-4 w-4 accent-[#A87B2D]"
+                      className="h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                     />
                     <span>{AI_SOURCE_CATEGORY_LABELS_FA[cat]}</span>
                   </label>
@@ -1139,24 +1139,24 @@ export function AiDocumentDraftingPanel({
               placeholder="مثال: دفاع شکلی به استناد ماده ۸۴ قانون آیین دادرسی مدنی همراه با تشریح ایراد عدم توجه دعوا به خوانده ردیف دوم..."
             />
 
-            <label className="flex items-start gap-2 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-3 text-xs cursor-pointer">
+            <label className="flex items-start gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3 text-xs cursor-pointer">
               <input
                 type="checkbox"
                 checked={draftUseRag}
                 onChange={(e) => setDraftUseRag(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-[#A87B2D]"
+                className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
               />
               <span>بهره‌گیری مستند از پایگاه دانش و رویه‌های تاییدشده موسسه (RAG)</span>
             </label>
 
-            <label className="flex items-start gap-2 rounded-lg border border-[#DFD2B8] bg-[#FAF7F0] dark:border-[#3D311B] dark:bg-[#17150F] p-3 text-xs cursor-pointer">
+            <label className="flex items-start gap-2 rounded-md border border-[#E6D5B0] bg-[#FAF3E4] dark:border-[#6E5322] dark:bg-[#241B0D] p-3 text-xs cursor-pointer">
               <input
                 type="checkbox"
                 checked={draftConsent}
                 onChange={(e) => setDraftConsent(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-[#A87B2D]"
+                className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
               />
-              <span className="text-[#6E4D14] dark:text-[#DFC48C] leading-5">
+              <span className="text-[#7D5A1D] dark:text-[#E5C17A] leading-5">
                 {policy.consentNoticeFa}
               </span>
             </label>
@@ -1210,7 +1210,7 @@ export function AiDocumentDraftingPanel({
       >
         <div className="flex flex-col gap-4">
           {reviewDialog?.decision === 'FINALIZED' ? (
-            <p className="text-xs leading-6 text-[#374151] dark:text-[#CBD5E1]">
+            <p className="text-xs leading-6 text-[#334155] dark:text-[#CBD5E1]">
               پس از نهایی‌سازی، پیش‌نویس «{reviewDialog.draft.title}» (نسخه{' '}
               {toPersianDigits(reviewDialog.draft.currentVersionNumber)}) قفل می‌شود و دیگر امکان ویرایش روی آن وجود ندارد. مسئولیت بهره‌برداری و ثبت رسمی در مراجع قضایی منحصراً بر عهده وکیل است.
             </p>

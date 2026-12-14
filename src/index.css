@@ -3,45 +3,59 @@
 
 @theme {
   --font-sans: "Vazirmatn", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Cormorant Garamond", "Vazirmatn", Georgia, serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-navy-950: #0a0f18;
-  --color-navy-900: #111827;
-  --color-navy-800: #172030;
-  --color-navy-700: #24324a;
+  --color-navy-950: #090e17;
+  --color-navy-900: #101723;
+  --color-navy-800: #162032;
+  --color-navy-700: #222e42;
 
-  --color-brass-600: #8e6622;
+  --color-ivory-50: #fdfcf9;
+  --color-parchment-100: #f7f4ec;
+  --color-parchment-200: #efeae0;
+  --color-hairline-light: #dfd9cb;
+
+  --color-brass-700: #735118;
+  --color-brass-600: #8c6623;
   --color-brass-500: #a87b2d;
-  --color-brass-400: #cfa55b;
-  --color-brass-100: #f6eedc;
+  --color-brass-400: #d1aa63;
+  --color-brass-100: #f5eedf;
 
-  --color-teal-700: #0f766e;
-  --color-teal-600: #0d9488;
+  --color-forest-700: #14533c;
+  --color-forest-600: #1b6b4f;
+  --color-oxblood-700: #991b1b;
 }
 
 @layer base {
   :root {
-    --sina-bg-canvas: #faf9f6;
-    --sina-bg-surface: #ffffff;
-    --sina-bg-subtle: #f4f3ee;
-    --sina-border: #e6e4dd;
-    --sina-text-primary: #111827;
-    --sina-text-secondary: #4b5563;
-    --sina-text-muted: #6b7280;
-    --sina-accent-primary: #111827;
-    --sina-accent-gold: #a87b2d;
+    --sina-bg-canvas: #f7f4ec;
+    --sina-bg-surface: #fdfcf9;
+    --sina-bg-subtle: #efeae0;
+    --sina-border: #dfd9cb;
+    --sina-border-strong: #c8bfa9;
+    --sina-text-primary: #0f172a;
+    --sina-text-secondary: #475569;
+    --sina-text-muted: #64748b;
+    --sina-accent-primary: #0f172a;
+    --sina-accent-brass: #8c6623;
+    --sina-accent-gold: #8c6623;
+    --sina-focus-ring: #8c6623;
   }
 
   .dark {
-    --sina-bg-canvas: #0a0f18;
-    --sina-bg-surface: #111827;
-    --sina-bg-subtle: #172030;
-    --sina-border: #1f293d;
-    --sina-text-primary: #f8fafc;
+    --sina-bg-canvas: #090e17;
+    --sina-bg-surface: #101723;
+    --sina-bg-subtle: #162032;
+    --sina-border: #222e42;
+    --sina-border-strong: #32415c;
+    --sina-text-primary: #f4efe6;
     --sina-text-secondary: #cbd5e1;
     --sina-text-muted: #94a3b8;
-    --sina-accent-primary: #f8fafc;
-    --sina-accent-gold: #cfa55b;
+    --sina-accent-primary: #f4efe6;
+    --sina-accent-brass: #d1aa63;
+    --sina-accent-gold: #d1aa63;
+    --sina-focus-ring: #d1aa63;
   }
 
   html {
@@ -66,7 +80,7 @@
   .overscroll-contain,
   nav.overflow-y-auto {
     scrollbar-width: thin;
-    scrollbar-color: rgba(102, 112, 133, 0.35) transparent;
+    scrollbar-color: rgba(140, 102, 35, 0.35) transparent;
   }
 
   .overscroll-contain::-webkit-scrollbar,
@@ -77,13 +91,13 @@
 
   .overscroll-contain::-webkit-scrollbar-thumb,
   nav.overflow-y-auto::-webkit-scrollbar-thumb {
-    background-color: rgba(102, 112, 133, 0.32);
-    border-radius: 9999px;
+    background-color: rgba(140, 102, 35, 0.32);
+    border-radius: 3px;
   }
 
   .dark .overscroll-contain::-webkit-scrollbar-thumb,
   .dark nav.overflow-y-auto::-webkit-scrollbar-thumb {
-    background-color: rgba(147, 161, 186, 0.28);
+    background-color: rgba(209, 170, 99, 0.28);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -98,6 +112,10 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+.font-editorial {
+  font-family: var(--font-display);
 }
 
 .tabular-nums {

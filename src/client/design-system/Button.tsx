@@ -13,15 +13,15 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#111827] text-white hover:bg-[#1F2937] dark:bg-[#F5F2EB] dark:text-[#0A0F18] dark:hover:bg-[#E7E2D6] border border-transparent',
+    'bg-[#0F172A] text-[#FDFCF9] hover:bg-[#1E293B] border border-[#0F172A] dark:bg-[#EFEAE0] dark:text-[#090E17] dark:border-[#D1AA63]/60 dark:hover:bg-[#E2DACB]',
   secondary:
-    'bg-[#F4F3EE] text-[#111827] hover:bg-[#EAE7DF] dark:bg-[#172030] dark:text-[#F8FAFC] dark:hover:bg-[#1F2B40] border border-transparent',
+    'bg-[#EFEAE0] text-[#0F172A] hover:bg-[#E5DEC9] border border-[#DFD9CB] dark:bg-[#162032] dark:text-[#F4EFE6] dark:border-[#26354C] dark:hover:bg-[#1E2B42]',
   outline:
-    'bg-white text-[#111827] border border-[#E2E0D8] hover:bg-[#FAF9F6] hover:border-[#CFCBC0] dark:bg-[#111827] dark:text-[#F8FAFC] dark:border-[#263248] dark:hover:bg-[#172030] dark:hover:border-[#364663]',
+    'bg-[#FDFCF9] text-[#0F172A] border border-[#DFD9CB] hover:bg-[#F7F4EC] hover:border-[#C8BFA9] dark:bg-[#101723] dark:text-[#F4EFE6] dark:border-[#222E42] dark:hover:bg-[#162032] dark:hover:border-[#32415C]',
   ghost:
-    'bg-transparent text-[#4B5563] hover:text-[#111827] hover:bg-[#F4F3EE] dark:text-[#CBD5E1] dark:hover:text-white dark:hover:bg-[#172030] border border-transparent',
+    'bg-transparent text-[#475569] hover:text-[#0F172A] hover:bg-[#EFEAE0]/70 dark:text-[#CBD5E1] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] border border-transparent',
   danger:
-    'bg-[#B42318] text-white hover:bg-[#912018] dark:bg-[#DC2626] dark:hover:bg-[#B91C1C] border border-transparent',
+    'bg-[#991B1B] text-[#FDFCF9] hover:bg-[#7F1D1D] border border-[#991B1B] dark:bg-[#B91C1C] dark:border-[#DC2626] dark:hover:bg-[#991B1B]',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -47,7 +47,7 @@ export function Button({
     <button
       type={type}
       disabled={isDisabled}
-      className={`inline-flex items-center justify-center rounded-lg font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A87B2D] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-md font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {loading ? <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" /> : icon}

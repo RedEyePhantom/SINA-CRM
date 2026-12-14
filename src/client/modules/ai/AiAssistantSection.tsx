@@ -561,14 +561,14 @@ export function AiAssistantSection() {
       key: 'actorName',
       header: 'کاربر درخواست‌کننده',
       render: (row) => (
-        <span className="font-medium text-[#111827] dark:text-[#F5F2EB]">{row.actorName}</span>
+        <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.actorName}</span>
       ),
     },
     {
       key: 'taskMode',
       header: 'حالت دستیار',
       render: (row) => (
-        <span className="text-xs text-[#374151] dark:text-[#CBD5E1]">
+        <span className="text-xs text-[#334155] dark:text-[#CBD5E1]">
           {AI_TASK_MODE_LABELS_FA[row.taskMode]}
         </span>
       ),
@@ -593,8 +593,8 @@ export function AiAssistantSection() {
       key: 'modelName',
       header: 'مدل و پرونده',
       render: (row) => (
-        <div className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
-          <span className="font-mono text-[#111827] dark:text-[#F5F2EB]">{row.modelName}</span>
+        <div className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <span className="font-mono text-[#0F172A] dark:text-[#F4EFE6]">{row.modelName}</span>
           {row.matterInternalRef ? ` · ${row.matterInternalRef}` : ''}
         </div>
       ),
@@ -603,7 +603,7 @@ export function AiAssistantSection() {
       key: 'createdAt',
       header: 'زمان اجرا',
       render: (row) => (
-        <span className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+        <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
           {row.createdAt ? formatJalaliDateTime(row.createdAt.toDate()) : 'در حال ثبت...'}
         </span>
       ),
@@ -612,7 +612,7 @@ export function AiAssistantSection() {
 
   if (!activeFirm || !canUseAi) {
     return (
-      <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-8">
+      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
         <EmptyState
           title="دسترسی محدود به اعضای حقوقی مجاز"
           description="استفاده از دستیار هوشمند حقوقی و مشاهده نشست‌های تحلیلی تنها برای مالک، مدیر موسسه، وکلا و دستیاران حقوقی مجاز فعال است."
@@ -628,18 +628,18 @@ export function AiAssistantSection() {
   return (
     <div className="flex flex-col gap-6">
       {/* Header & Underline Tabs */}
-      <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 pb-0">
+      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 pb-0">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#DFD2B8] bg-[#FAF7F0] text-[#A87B2D] dark:border-[#3D311B] dark:bg-[#17150F] dark:text-[#CFA55B]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#E6D5B0] bg-[#FAF3E4] text-[#8C6623] dark:border-[#6E5322] dark:bg-[#241B0D] dark:text-[#D1AA63]">
               <Bot className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 دستیار هوشمند حقوقی موسسه
               </h2>
-              <p className="mt-1 text-xs text-[#6B7280] dark:text-[#94A3B8]">
-                پاسخ‌گویی مستند بر بستر Gemini سرور، جداسازی منابع مجاز، استناد تفکیک‌شده و الزام تایید انسانی وکیل
+              <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                پاسخ‌گویی مستند بر بستر سرور موسسه، جداسازی منابع مجاز، استناد تفکیک‌شده و الزام تایید انسانی وکیل
               </p>
             </div>
           </div>
@@ -653,7 +653,11 @@ export function AiAssistantSection() {
           </div>
         </div>
 
-        <div className="mt-5 flex items-center gap-6 overflow-x-auto border-t border-[#E6E4DD] dark:border-[#1F293D] pt-4">
+        <div
+          role="tablist"
+          aria-label="بخش‌های دستیار هوشمند"
+          className="mt-5 flex items-center gap-6 overflow-x-auto border-t border-[#DFD9CB] dark:border-[#222E42] pt-4"
+        >
           {(
             [
               ['assistant', 'دستیار و پرسش حقوقی', <Sparkles key="i" className="h-4 w-4" aria-hidden="true" />],
@@ -667,11 +671,13 @@ export function AiAssistantSection() {
             <button
               key={id}
               type="button"
+              role="tab"
+              aria-selected={activeTab === id}
               onClick={() => setActiveTab(id)}
               className={`inline-flex items-center gap-1.5 pb-3 border-b-2 -mb-px text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === id
-                  ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                  : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                  ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                  : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               {icon}
@@ -695,9 +701,9 @@ export function AiAssistantSection() {
       {activeTab === 'assistant' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Sessions Sidebar */}
-          <div className="lg:col-span-4 min-w-0 flex flex-col gap-3 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-4 h-fit">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <div className="lg:col-span-4 min-w-0 flex flex-col gap-3 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4 h-fit">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 نشست‌های تحلیلی ({toPersianDigits(sessions.length)})
               </h3>
               <Button size="sm" variant="secondary" onClick={handleStartNewSession}>
@@ -707,11 +713,11 @@ export function AiAssistantSection() {
             </div>
 
             {sessions.length === 0 ? (
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] py-4">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-4">
                 هنوز نشستی ثبت نشده است. نخستین پرسش یا درخواست تحلیل خود را در پنل مقابل ثبت کنید.
               </p>
             ) : (
-              <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] overflow-hidden max-h-[540px] overflow-y-auto">
+              <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] overflow-hidden max-h-[540px] overflow-y-auto">
                 {sessions.map((s) => {
                   const isSelected = !creatingNewSession && selectedSessionId === s.sessionId;
                   return (
@@ -719,24 +725,24 @@ export function AiAssistantSection() {
                       key={s.sessionId}
                       type="button"
                       onClick={() => handleSelectSession(s.sessionId)}
-                      className={`w-full text-start p-3 transition-colors cursor-pointer border-s-2 ${
+                      className={`w-full text-start p-3 transition-colors cursor-pointer ${
                         isSelected
-                          ? 'border-s-[#A87B2D] dark:border-s-[#CFA55B] bg-[#FAF7F0] dark:bg-[#161F30]'
-                          : 'border-s-transparent hover:bg-[#FAF9F6] dark:hover:bg-[#161F30]/60'
+                          ? 'bg-[#FAF3E4] dark:bg-[#1A2333]'
+                          : 'hover:bg-[#F7F4EC] dark:hover:bg-[#162032]/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB] line-clamp-1">
+                          <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6] line-clamp-1">
                             {s.title}
                           </span>
                           <TestDataBadge id={s.sessionId} />
                         </div>
-                        <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] shrink-0">
+                        <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8] shrink-0">
                           {toPersianDigits(s.messageCount)} نوبت
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                      <p className="mt-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                         {AI_TASK_MODE_LABELS_FA[s.taskMode]}
                         {s.matterInternalRef ? ` · ${s.matterInternalRef}` : ''}
                       </p>
@@ -751,16 +757,16 @@ export function AiAssistantSection() {
           <div className="lg:col-span-8 min-w-0 flex flex-col gap-5">
             {/* Existing Turns in Active Session */}
             {!creatingNewSession && activeSession && (
-              <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+              <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                      <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                         {activeSession.title}
                       </h3>
                       <TestDataBadge id={activeSession.sessionId} />
                     </div>
-                    <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                       ایجادکننده: {activeSession.createdByName}
                       {activeSession.lastModelName ? ` · مدل: ${activeSession.lastModelName}` : ''}
                     </p>
@@ -771,7 +777,7 @@ export function AiAssistantSection() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="text-[#9B2219] dark:text-[#F87171]"
+                        className="text-[#991B1B] dark:text-[#FCA5A5]"
                         icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                         onClick={() =>
                           requestDelete({
@@ -793,16 +799,16 @@ export function AiAssistantSection() {
                 {loadingMessages ? (
                   <LoadingState label="در حال بارگذاری پیام‌ها و استنادات نشست..." />
                 ) : messages.length === 0 ? (
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">هنوز پاسخی در این نشست ثبت نشده است.</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">هنوز پاسخی در این نشست ثبت نشده است.</p>
                 ) : (
                   <div className="flex flex-col gap-4">
                     {messages.map((msg) => (
                       <div
                         key={msg.messageId}
-                        className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-4 flex flex-col gap-3"
+                        className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 flex flex-col gap-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                          <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                             درخواست ({msg.authorName})
                           </span>
                           <StatusBadge
@@ -811,39 +817,39 @@ export function AiAssistantSection() {
                           />
                         </div>
 
-                        <p className="text-sm text-[#374151] dark:text-[#CBD5E1] whitespace-pre-wrap rounded-lg bg-white dark:bg-[#111827] border border-[#E6E4DD] dark:border-[#1F293D] p-3">
+                        <p className="text-sm text-[#334155] dark:text-[#CBD5E1] whitespace-pre-wrap rounded-md bg-[#FDFCF9] dark:bg-[#101723] border border-[#DFD9CB] dark:border-[#222E42] p-3">
                           {msg.promptText}
                         </p>
 
-                        <div className="rounded-lg bg-white dark:bg-[#111827] border border-[#E6E4DD] dark:border-[#1F293D] p-4">
+                        <div className="rounded-md bg-[#FDFCF9] dark:bg-[#101723] border border-[#DFD9CB] dark:border-[#222E42] p-4">
                           <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="text-xs font-semibold text-[#A87B2D] dark:text-[#CFA55B]">
+                            <span className="text-xs font-semibold text-[#8C6623] dark:text-[#D1AA63]">
                               پاسخ تحلیلی دستیار هوشمند
                             </span>
                             {msg.modelName && (
-                              <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                              <span className="text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8]">
                                 {msg.modelName}
                               </span>
                             )}
                           </div>
-                          <p className="text-sm leading-7 text-[#111827] dark:text-[#F5F2EB] whitespace-pre-wrap">
+                          <p className="text-sm leading-7 text-[#0F172A] dark:text-[#F4EFE6] whitespace-pre-wrap">
                             {msg.answerText}
                           </p>
                         </div>
 
                         {msg.citations.length > 0 && (
                           <div className="flex flex-col gap-2">
-                            <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                            <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                               استنادات و مراجع تفکیک‌شده
                             </span>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                               {msg.citations.map((cit, idx) => (
                                 <div
                                   key={`${msg.messageId}_cit_${idx}`}
-                                  className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-3 flex flex-col gap-1"
+                                  className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-3 flex flex-col gap-1"
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                                    <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                                       {cit.title}
                                     </span>
                                     <StatusBadge
@@ -856,7 +862,7 @@ export function AiAssistantSection() {
                                       showIcon={false}
                                     />
                                   </div>
-                                  <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                                  <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                                     {cit.referenceNote}
                                   </p>
                                 </div>
@@ -866,12 +872,12 @@ export function AiAssistantSection() {
                         )}
 
                         {msg.riskCaveats.length > 0 && (
-                          <div className="rounded-lg border border-[#DFD2B8] bg-[#FAF7F0] dark:border-[#3D311B] dark:bg-[#17150F] p-3">
-                            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8A611C] dark:text-[#CFA55B]">
+                          <div className="rounded-md border border-[#E6D5B0] bg-[#FAF3E4] dark:border-[#6E5322] dark:bg-[#241B0D] p-3">
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7D5A1D] dark:text-[#E5C17A]">
                               <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                               <span>هشدارهای حقوقی و محدودیت‌های اتکا</span>
                             </div>
-                            <ul className="mt-1.5 list-disc ps-5 text-xs text-[#6E4D14] dark:text-[#DFC48C] space-y-1">
+                            <ul className="mt-1.5 list-disc ps-5 text-xs text-[#7D5A1D] dark:text-[#E5C17A]/90 space-y-1">
                               {msg.riskCaveats.map((caveat, idx) => (
                                 <li key={`${msg.messageId}_cav_${idx}`}>{caveat}</li>
                               ))}
@@ -880,11 +886,11 @@ export function AiAssistantSection() {
                         )}
 
                         {msg.recommendedNextSteps.length > 0 && (
-                          <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-3">
-                            <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                          <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-3">
+                            <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                               گام‌های پیشنهادی برای بررسی وکیل
                             </span>
-                            <ul className="mt-1.5 list-disc ps-5 text-xs text-[#374151] dark:text-[#CBD5E1] space-y-1">
+                            <ul className="mt-1.5 list-disc ps-5 text-xs text-[#334155] dark:text-[#CBD5E1] space-y-1">
                               {msg.recommendedNextSteps.map((step, idx) => (
                                 <li key={`${msg.messageId}_stp_${idx}`}>{step}</li>
                               ))}
@@ -893,14 +899,14 @@ export function AiAssistantSection() {
                         )}
 
                         {msg.reviewedByName && (
-                          <div className="text-xs text-[#6B7280] dark:text-[#94A3B8] border-t border-[#E6E4DD] dark:border-[#1F293D] pt-2">
+                          <div className="text-xs text-[#64748B] dark:text-[#94A3B8] border-t border-[#DFD9CB] dark:border-[#222E42] pt-2">
                             نتیجه بازبینی وکیل ({msg.reviewedByName}): {AI_REVIEW_STATUS_LABELS_FA[msg.reviewStatus]}
                             {msg.reviewNote ? ` — «${msg.reviewNote}»` : ''}
                           </div>
                         )}
 
                         {canApproveDraft ? (
-                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E6E4DD] dark:border-[#1F293D]">
+                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#DFD9CB] dark:border-[#222E42]">
                             <Button
                               size="sm"
                               variant="secondary"
@@ -934,7 +940,7 @@ export function AiAssistantSection() {
                             </Button>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#6B7280] dark:text-[#94A3B8] pt-1">
+                          <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8] pt-1">
                             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>تایید نهایی یا رد خروجی تنها در صلاحیت مالک موسسه، وکیل ارشد یا وکیل پایه یک است.</span>
                           </div>
@@ -949,10 +955,10 @@ export function AiAssistantSection() {
             {/* Prompt Composer */}
             <form
               onSubmit={handleSubmitPrompt}
-              className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4"
+              className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {creatingNewSession ? 'شروع پرسش یا تحلیل جدید' : 'ادامه گفتگو در همین نشست'}
                 </h3>
                 {!effectivePolicy.aiEnabled && (
@@ -992,7 +998,7 @@ export function AiAssistantSection() {
 
               {/* Explicit Source Category Toggles */}
               <div className="flex flex-col gap-2">
-                <span className="text-xs font-medium text-[#111827] dark:text-[#F5F2EB]">
+                <span className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                   دسته‌بندی منابع مجاز برای این درخواست
                 </span>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -1008,12 +1014,12 @@ export function AiAssistantSection() {
                     return (
                       <label
                         key={cat}
-                        className={`flex items-start gap-2 rounded-lg border p-3 text-xs transition-colors ${
+                        className={`flex items-start gap-2 rounded-md border p-3 text-xs transition-colors ${
                           !allowedByPolicy
-                            ? 'opacity-50 cursor-not-allowed border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]'
+                            ? 'opacity-50 cursor-not-allowed border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]'
                             : checked
-                              ? 'cursor-pointer border-[#A87B2D] bg-[#FAF7F0] dark:border-[#CFA55B] dark:bg-[#17150F]'
-                              : 'cursor-pointer border-[#E6E4DD] dark:border-[#1F293D] hover:bg-[#FAF9F6] dark:hover:bg-[#161F30]'
+                              ? 'cursor-pointer border-[#8C6623] bg-[#FAF3E4] dark:border-[#D1AA63] dark:bg-[#241B0D]'
+                              : 'cursor-pointer border-[#DFD9CB] dark:border-[#222E42] hover:bg-[#F7F4EC] dark:hover:bg-[#162032]'
                         }`}
                       >
                         <input
@@ -1021,14 +1027,14 @@ export function AiAssistantSection() {
                           checked={checked}
                           disabled={!allowedByPolicy}
                           onChange={() => toggleSourceCategory(cat)}
-                          className="mt-0.5 h-4 w-4 accent-[#A87B2D]"
+                          className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                         />
                         <div className="flex flex-col gap-0.5">
-                          <span className="font-medium text-[#111827] dark:text-[#F5F2EB]">
+                          <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                             {AI_SOURCE_CATEGORY_LABELS_FA[cat]}
                           </span>
                           {!allowedByPolicy && (
-                            <span className="text-[11px] text-[#9B2219] dark:text-[#F87171]">
+                            <span className="text-[11px] text-[#991B1B] dark:text-[#FCA5A5]">
                               غیرفعال در سیاست موسسه
                             </span>
                           )}
@@ -1042,7 +1048,7 @@ export function AiAssistantSection() {
               {/* Optional Document Context Selection when PRIVATE_FIRM is enabled */}
               {enabledSources.includes('PRIVATE_FIRM') && matterDocuments.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <span className="text-xs font-medium text-[#111827] dark:text-[#F5F2EB]">
+                  <span className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                     پیوست خلاصه یا متن استخراج‌شده اسناد (حداکثر ۴ سند — ایزوله‌شده برابر نفوذ دستور)
                   </span>
                   <div className="flex flex-wrap gap-2">
@@ -1053,10 +1059,10 @@ export function AiAssistantSection() {
                           key={d.docId}
                           type="button"
                           onClick={() => toggleContextDocument(d.docId)}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
                             active
-                              ? 'border-[#A87B2D] bg-[#FAF7F0] text-[#8A611C] dark:border-[#CFA55B] dark:bg-[#17150F] dark:text-[#CFA55B]'
-                              : 'border-[#E6E4DD] dark:border-[#1F293D] text-[#374151] dark:text-[#CBD5E1]'
+                              ? 'border-[#8C6623] bg-[#FAF3E4] text-[#7D5A1D] dark:border-[#D1AA63] dark:bg-[#241B0D] dark:text-[#E5C17A]'
+                              : 'border-[#DFD9CB] dark:border-[#222E42] text-[#334155] dark:text-[#CBD5E1]'
                           }`}
                         >
                           <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1069,22 +1075,22 @@ export function AiAssistantSection() {
               )}
 
               {/* RAG Semantic Retrieval Controls */}
-              <div className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-3.5 flex flex-col gap-2">
+              <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3.5 flex flex-col gap-2">
                 <label className="flex items-start justify-between gap-3 cursor-pointer">
                   <div className="flex items-start gap-2.5">
                     <input
                       type="checkbox"
                       checked={useRagKnowledge}
                       onChange={(e) => setUseRagKnowledge(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 accent-[#A87B2D]"
+                      className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                     />
                     <div>
-                      <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                      <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                         بازیابی معنایی مستند از پایگاه دانش حقوقی (RAG)
                       </span>
-                      <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                         {eligibleRagChunks.length > 0
-                          ? `${toPersianDigits(eligibleRagChunks.length)} قطعه فعال متناسب با منابع مجاز انتخابی آماده جستجوی معنایی (gemini-embedding-2) است.`
+                          ? `${toPersianDigits(eligibleRagChunks.length)} قطعه فعال متناسب با منابع مجاز انتخابی آماده جستجوی معنایی است.`
                           : 'هنوز قطعه فعالی متناسب با منابع انتخابی در پایگاه دانش ثبت نشده است؛ از تب «پایگاه دانش و RAG» منبع اضافه کنید.'}
                       </p>
                     </div>
@@ -1101,12 +1107,12 @@ export function AiAssistantSection() {
                 </label>
 
                 {selectedMatter && useRagKnowledge && (
-                  <label className="flex items-center gap-2 pt-1.5 border-t border-[#E6E4DD] dark:border-[#1F293D] text-[11px] text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
+                  <label className="flex items-center gap-2 pt-1.5 border-t border-[#DFD9CB] dark:border-[#222E42] text-[11px] text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={restrictRagToMatter}
                       onChange={(e) => setRestrictRagToMatter(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[#A87B2D]"
+                      className="h-3.5 w-3.5 accent-[#8C6623] dark:accent-[#D1AA63]"
                     />
                     <span>
                       محدودسازی بازیابی منابع داخلی موسسه صرفاً به پرونده «{selectedMatter.internalRef}»
@@ -1126,14 +1132,14 @@ export function AiAssistantSection() {
               />
 
               {/* Consent Notice */}
-              <label className="flex items-start gap-2.5 rounded-lg border border-[#DFD2B8] bg-[#FAF7F0] dark:border-[#3D311B] dark:bg-[#17150F] p-3.5 cursor-pointer">
+              <label className="flex items-start gap-2.5 rounded-md border border-[#E6D5B0] bg-[#FAF3E4] dark:border-[#6E5322] dark:bg-[#241B0D] p-3.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={consentAcknowledged}
                   onChange={(e) => setConsentAcknowledged(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[#A87B2D]"
+                  className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
-                <span className="text-xs leading-6 text-[#6E4D14] dark:text-[#DFC48C]">
+                <span className="text-xs leading-6 text-[#7D5A1D] dark:text-[#E5C17A]">
                   {effectivePolicy.consentNoticeFa}
                 </span>
               </label>
@@ -1151,22 +1157,22 @@ export function AiAssistantSection() {
             </form>
 
             {lastRagRetrieval && lastRagRetrieval.hits.length > 0 && (
-              <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+              <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#DFD9CB] dark:border-[#222E42]">
                   <div className="flex items-center gap-2">
-                    <SearchCheck className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-                    <h4 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                    <SearchCheck className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+                    <h4 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       شواهد بازیابی‌شده از پایگاه دانش در آخرین پرسش (RAG Provenance)
                     </h4>
                   </div>
                   {lastRagRetrieval.modelName && (
-                    <span className="text-[11px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                    <span className="text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8]">
                       {lastRagRetrieval.modelName}
                     </span>
                   )}
                 </div>
 
-                <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]">
+                <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
                   {lastRagRetrieval.hits.map((hit) => (
                     <div
                       key={hit.chunk.chunkId}
@@ -1174,11 +1180,11 @@ export function AiAssistantSection() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                          <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                             {hit.chunk.sourceTitle}
                           </span>
                           {hit.chunk.citationRef && (
-                            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                               ({hit.chunk.citationRef})
                             </span>
                           )}
@@ -1199,7 +1205,7 @@ export function AiAssistantSection() {
                           />
                         </div>
                       </div>
-                      <p className="text-xs leading-6 text-[#374151] dark:text-[#CBD5E1] line-clamp-3 whitespace-pre-wrap">
+                      <p className="text-xs leading-6 text-[#334155] dark:text-[#CBD5E1] line-clamp-3 whitespace-pre-wrap">
                         {hit.chunk.textContent}
                       </p>
                     </div>
@@ -1214,15 +1220,15 @@ export function AiAssistantSection() {
       {activeTab === 'knowledge' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Knowledge Ingestion Form */}
-          <div className="lg:col-span-5 min-w-0 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4 h-fit">
-            <div className="flex items-start gap-2.5 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
-              <Database className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="lg:col-span-5 min-w-0 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4 h-fit">
+            <div className="flex items-start gap-2.5 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
+              <Database className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   افزودن و نمایه‌سازی منبع حقوقی
                 </h3>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
-                  متون قانونی، آرای وحدت رویه یا رویه‌های موسسه قطعه‌بندی شده و با مدل gemini-embedding-2 نمایه‌سازی می‌شوند.
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                  متون قانونی، آرای وحدت رویه یا رویه‌های موسسه قطعه‌بندی شده و با بردارهای معنایی نمایه‌سازی می‌شوند.
                 </p>
               </div>
             </div>
@@ -1345,13 +1351,13 @@ export function AiAssistantSection() {
           </div>
 
           {/* Knowledge Inventory & Verification */}
-          <div className="lg:col-span-7 min-w-0 rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <div className="lg:col-span-7 min-w-0 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <div>
-                <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   فهرست منابع پایگاه دانش و راستی‌آزمایی وکیل ({toPersianDigits(filteredKnowledgeSources.length)})
                 </h3>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                   منابع تاییدنشده در نتایج RAG با برچسب هشدار نمایش داده می‌شوند تا وکیل آن‌ها را تطبیق دهد.
                 </p>
               </div>
@@ -1394,7 +1400,7 @@ export function AiAssistantSection() {
                 description="برای فعال‌سازی بازیابی مستند (RAG)، قوانین، آرا یا رویه‌های موسسه را از فرم مقابل نمایه‌سازی کنید."
               />
             ) : (
-              <div className="divide-y divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F]">
+              <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
                 {filteredKnowledgeSources.map((src) => {
                   const unverified = isUnverifiedKnowledgeStatus(src.verificationStatus);
                   const previewChunk = knowledgeChunks.find(
@@ -1414,17 +1420,17 @@ export function AiAssistantSection() {
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                            <h4 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                               {src.title}
                             </h4>
                             <TestDataBadge id={src.sourceId} />
                             {src.citationRef && (
-                              <span className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                              <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                                 ({src.citationRef})
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                          <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
                             {KNOWLEDGE_SOURCE_TYPE_LABELS_FA[src.sourceType]} ·{' '}
                             {AI_SOURCE_CATEGORY_LABELS_FA[src.sourceCategory]}
                             {src.matterInternalRef ? ` · پرونده ${src.matterInternalRef}` : ''}
@@ -1445,12 +1451,12 @@ export function AiAssistantSection() {
                       </div>
 
                       {previewChunk && (
-                        <p className="text-xs leading-6 text-[#374151] dark:text-[#CBD5E1] rounded-lg bg-white dark:bg-[#111827] border border-[#E6E4DD] dark:border-[#1F293D] p-3 line-clamp-3 whitespace-pre-wrap">
+                        <p className="text-xs leading-6 text-[#334155] dark:text-[#CBD5E1] rounded-md bg-[#FDFCF9] dark:bg-[#101723] border border-[#DFD9CB] dark:border-[#222E42] p-3 line-clamp-3 whitespace-pre-wrap">
                           {previewChunk.textContent}
                         </p>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                         <span>
                           {toPersianDigits(src.chunkCount)} قطعه · مدل{' '}
                           <span className="font-mono">{src.embeddingModel}</span> ({toPersianDigits(src.embeddingDimensions)} بُعد) · ثبت توسط {src.createdByName}
@@ -1464,7 +1470,7 @@ export function AiAssistantSection() {
                       </div>
 
                       {canVerifyKnowledge ? (
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E6E4DD] dark:border-[#1F293D]">
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#DFD9CB] dark:border-[#222E42]">
                           {unverified && (
                             <Button
                               size="sm"
@@ -1504,7 +1510,7 @@ export function AiAssistantSection() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="text-[#9B2219] dark:text-[#F87171]"
+                              className="text-[#991B1B] dark:text-[#FCA5A5]"
                               icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                               onClick={() =>
                                 requestDelete({
@@ -1523,7 +1529,7 @@ export function AiAssistantSection() {
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                          <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>تغییر وضعیت راستی‌آزمایی و فعال‌سازی منابع صرفاً بر عهده وکیل مسئول یا مدیر موسسه است.</span>
                           </div>
@@ -1531,7 +1537,7 @@ export function AiAssistantSection() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="text-[#9B2219] dark:text-[#F87171]"
+                              className="text-[#991B1B] dark:text-[#FCA5A5]"
                               icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                               onClick={() =>
                                 requestDelete({
@@ -1561,14 +1567,14 @@ export function AiAssistantSection() {
       {activeTab === 'governance' && (
         <form
           onSubmit={handleSavePolicy}
-          className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-5"
+          className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
             <div>
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 سیاست حاکمیت، دسترسی منابع و رضایت هوش مصنوعی
               </h3>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                 تنظیمات کلان امنیتی و انطباقی دستیار هوشمند در سطح موسسه «{activeFirm.name}»
               </p>
             </div>
@@ -1578,49 +1584,49 @@ export function AiAssistantSection() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="flex items-start gap-3 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-4 cursor-pointer">
+            <label className="flex items-start gap-3 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-4 cursor-pointer">
               <input
                 type="checkbox"
                 checked={govAiEnabled}
                 disabled={!canManageConfig}
                 onChange={(e) => setGovAiEnabled(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-[#A87B2D]"
+                className="mt-1 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
               />
               <div>
-                <p className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">
+                <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                   فعال‌سازی دستیار هوشمند برای موسسه
                 </p>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                   در صورت غیرفعال‌سازی، ایجاد نشست یا ارسال پرسش جدید در سطح پایگاه‌داده مسدود می‌شود.
                 </p>
               </div>
             </label>
 
-            <label className="flex items-start gap-3 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-4 cursor-pointer">
+            <label className="flex items-start gap-3 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-4 cursor-pointer">
               <input
                 type="checkbox"
                 checked={govRequireConsent}
                 disabled={!canManageConfig}
                 onChange={(e) => setGovRequireConsent(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-[#A87B2D]"
+                className="mt-1 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
               />
               <div>
-                <p className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">
+                <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                   الزام تایید آگاهانه پیش از هر تحلیل پرونده
                 </p>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
                   کاربر پیش از ارسال پرسش حقوقی باید تیک تعهد بازبینی انسانی را ثبت کند.
                 </p>
               </div>
             </label>
 
-            <div className="flex items-start gap-3 rounded-lg border border-[#D2E6DC] bg-[#EFF7F3] dark:border-[#23473C] dark:bg-[#102620] p-4">
-              <ShieldCheck className="h-5 w-5 text-[#155E4B] dark:text-[#6EE7B7] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="flex items-start gap-3 rounded-md border border-[#BFE0D0] bg-[#ECF7F2] dark:border-[#1E543D] dark:bg-[#0D261D] p-4">
+              <ShieldCheck className="h-5 w-5 text-[#14533C] dark:text-[#6EE7B7] shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <p className="text-sm font-medium text-[#155E4B] dark:text-[#6EE7B7]">
+                <p className="text-sm font-medium text-[#14533C] dark:text-[#6EE7B7]">
                   الزام بازبینی و تایید وکیل (قفل امنیتی غیرقابل تغییر)
                 </p>
-                <p className="text-xs text-[#155E4B]/90 dark:text-[#6EE7B7]/85 mt-1">
+                <p className="text-xs text-[#14533C]/90 dark:text-[#6EE7B7]/85 mt-1">
                   تمامی پاسخ‌های دستیار هوشمند با وضعیت «در انتظار تایید وکیل» ثبت می‌شوند و قابل دور زدن نیستند.
                 </p>
               </div>
@@ -1639,39 +1645,39 @@ export function AiAssistantSection() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB]">
+            <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
               دسته‌های مجاز منابع در سطح موسسه
             </span>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <label className="flex items-center gap-2 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-3 text-xs cursor-pointer">
+              <label className="flex items-center gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3 text-xs cursor-pointer">
                 <input
                   type="checkbox"
                   checked={govAllowPrivate}
                   disabled={!canManageConfig}
                   onChange={(e) => setGovAllowPrivate(e.target.checked)}
-                  className="h-4 w-4 accent-[#A87B2D]"
+                  className="h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
                 <span>{AI_SOURCE_CATEGORY_LABELS_FA.PRIVATE_FIRM}</span>
               </label>
 
-              <label className="flex items-center gap-2 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-3 text-xs cursor-pointer">
+              <label className="flex items-center gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3 text-xs cursor-pointer">
                 <input
                   type="checkbox"
                   checked={govAllowOfficial}
                   disabled={!canManageConfig}
                   onChange={(e) => setGovAllowOfficial(e.target.checked)}
-                  className="h-4 w-4 accent-[#A87B2D]"
+                  className="h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
                 <span>{AI_SOURCE_CATEGORY_LABELS_FA.OFFICIAL_LEGAL}</span>
               </label>
 
-              <label className="flex items-center gap-2 rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-3 text-xs cursor-pointer">
+              <label className="flex items-center gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3 text-xs cursor-pointer">
                 <input
                   type="checkbox"
                   checked={govAllowInternet}
                   disabled={!canManageConfig}
                   onChange={(e) => setGovAllowInternet(e.target.checked)}
-                  className="h-4 w-4 accent-[#A87B2D]"
+                  className="h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
                 <span>{AI_SOURCE_CATEGORY_LABELS_FA.INTERNET_RESEARCH}</span>
               </label>
@@ -1698,12 +1704,12 @@ export function AiAssistantSection() {
       )}
 
       {activeTab === 'audit' && (
-        <div className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 flex flex-col gap-4">
+        <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4">
           <div>
-            <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               گزارش تغییرناپذیر مصرف هوش مصنوعی
             </h3>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               ثبت تمامی درخواست‌های ارسالی به مدل، منابع انتخاب‌شده و تاییدیه آگاهانه کاربران برای ممیزی موسسه
             </p>
           </div>

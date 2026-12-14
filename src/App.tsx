@@ -32,7 +32,7 @@ export default function App() {
             ) : (
               <Suspense
                 fallback={
-                  <div className="min-h-screen flex items-center justify-center bg-[#F8F9FB] dark:bg-[#0B111B]">
+                  <div className="min-h-screen flex items-center justify-center bg-[#F7F4EC] dark:bg-[#090E17]">
                     <LoadingState label="در حال بارگذاری فضای کاری..." />
                   </div>
                 }

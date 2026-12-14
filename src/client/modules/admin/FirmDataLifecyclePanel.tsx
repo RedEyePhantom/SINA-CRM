@@ -453,10 +453,10 @@ export function FirmDataLifecyclePanel() {
       header: 'عنوان نسخه پشتیبان',
       render: (b) => (
         <div className="flex flex-col gap-0.5">
-          <span className="font-medium text-xs text-[#111827] dark:text-[#F5F2EB]">
+          <span className="font-medium text-xs text-[#0F172A] dark:text-[#F4EFE6]">
             {b.label}
           </span>
-          <span className="font-mono text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
+          <span className="font-mono text-[10px] text-[#64748B] dark:text-[#94A3B8]">
             SHA-256: {b.checksumSha256.slice(0, 14)}...
           </span>
         </div>
@@ -497,7 +497,7 @@ export function FirmDataLifecyclePanel() {
       key: 'stats',
       header: 'حجم و رکوردها',
       render: (b) => (
-        <span className="text-xs text-[#475467] dark:text-[#C7D0E0]">
+        <span className="text-xs text-[#334155] dark:text-[#CBD5E1]">
           {toPersianDigits(b.totalRecords)} رکورد • {formatBytesFa(b.totalBytes)}
         </span>
       ),
@@ -540,7 +540,7 @@ export function FirmDataLifecyclePanel() {
                 aria-label="حذف نسخه پشتیبان"
                 onClick={() => setDeleteBackupTarget(b)}
               >
-                <Trash2 className="h-4 w-4 text-[#B42318] dark:text-[#FDA29B]" aria-hidden="true" />
+                <Trash2 className="h-4 w-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
               </Button>
             </>
           )}
@@ -556,13 +556,13 @@ export function FirmDataLifecyclePanel() {
       render: (t) => (
         <div className="flex flex-col gap-0.5">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-medium text-xs text-[#111827] dark:text-[#F5F2EB]">
+            <span className="font-medium text-xs text-[#0F172A] dark:text-[#F4EFE6]">
               {t.title}
             </span>
             <TestDataBadge id={t.originalId} isTestData={t.isTestData} />
           </div>
           {t.subtitle && (
-            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">{t.subtitle}</span>
+            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">{t.subtitle}</span>
           )}
         </div>
       ),
@@ -582,9 +582,9 @@ export function FirmDataLifecyclePanel() {
       key: 'deletedBy',
       header: 'حذف‌کننده و زمان',
       render: (t) => (
-        <div className="flex flex-col text-[11px] text-[#4B5563] dark:text-[#CBD5E1]">
+        <div className="flex flex-col text-[11px] text-[#334155] dark:text-[#CBD5E1]">
           <span>{t.deletedByName}</span>
-          <span className="tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
+          <span className="tabular-nums text-[#64748B] dark:text-[#94A3B8]">
             {t.deletedAt ? formatJalaliDateTime(t.deletedAt.toDate()) : 'لحظاتی پیش'}
           </span>
         </div>
@@ -612,7 +612,7 @@ export function FirmDataLifecyclePanel() {
               aria-label="حذف قطعی از سطل بازیافت"
               onClick={() => setPermanentDeleteTarget(t)}
             >
-              <Trash2 className="h-4 w-4 text-[#B42318] dark:text-[#FDA29B]" aria-hidden="true" />
+              <Trash2 className="h-4 w-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
             </Button>
           )}
         </div>
@@ -625,23 +625,23 @@ export function FirmDataLifecyclePanel() {
       {/* Live Operation Progress & Status Alert */}
       {(busyAction || statusBanner) && (
         <div
-          className={`rounded-xl border p-4 ${
+          className={`rounded-lg border p-4 ${
             busyAction
-              ? 'border-[#BFDBFE] dark:border-[#1E3A8A] bg-[#EFF6FF] dark:bg-[#172554]/50'
+              ? 'border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D]'
               : statusBanner?.tone === 'success'
-                ? 'border-[#A7F3D0] dark:border-[#175148] bg-[#ECFDF5] dark:bg-[#0D2B24]'
-                : 'border-[#FECACA] dark:border-[#632623] bg-[#FEF2F2] dark:bg-[#2B1212]'
+                ? 'border-[#BFE0D0] dark:border-[#1E543D] bg-[#ECF7F2] dark:bg-[#0D261D]'
+                : 'border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214]'
           }`}
         >
           {busyAction ? (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between text-xs font-medium text-[#1D4ED8] dark:text-[#93C5FD]">
+              <div className="flex items-center justify-between text-xs font-medium text-[#7D5A1D] dark:text-[#E5C17A]">
                 <span>{progressText}</span>
                 <span className="tabular-nums">{toPersianDigits(progressPct)}٪</span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-white/80 dark:bg-[#0A0F18] overflow-hidden">
+              <div className="h-1.5 w-full rounded-full bg-[#FDFCF9] dark:bg-[#0D1420] overflow-hidden">
                 <div
-                  className="h-full bg-[#1D4ED8] dark:bg-[#CFA55B] transition-all duration-300"
+                  className="h-full bg-[#8C6623] dark:bg-[#D1AA63] transition-all duration-300"
                   style={{ width: `${Math.min(100, Math.max(4, progressPct))}%` }}
                 />
               </div>
@@ -651,8 +651,8 @@ export function FirmDataLifecyclePanel() {
               <span
                 className={
                   statusBanner?.tone === 'success'
-                    ? 'text-[#047857] dark:text-[#6EE7B7]'
-                    : 'text-[#B91C1C] dark:text-[#FCA5A5]'
+                    ? 'text-[#14533C] dark:text-[#6EE7B7]'
+                    : 'text-[#991B1B] dark:text-[#FCA5A5]'
                 }
               >
                 {statusBanner?.message}
@@ -671,15 +671,15 @@ export function FirmDataLifecyclePanel() {
 
       {/* 1. Full Backup & Restore */}
       {canManageData && (
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-5">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
-              <DatabaseBackup className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+              <DatabaseBackup className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               <div>
-                <h3 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC]">
+                <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   پشتیبان‌گیری کامل و بازیابی
                 </h3>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                   پشتیبان‌گیری یکپارچه با امضای SHA-256 از پرونده‌ها، اسناد، تنظیمات، مالی و پایگاه دانش
                 </p>
               </div>
@@ -735,12 +735,12 @@ export function FirmDataLifecyclePanel() {
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 md:justify-end">
-              <label className="inline-flex items-center gap-2 text-xs text-[#4B5563] dark:text-[#CBD5E1] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeTestInBackup}
                   onChange={(e) => setIncludeTestInBackup(e.target.checked)}
-                  className="rounded border-[#E2E0D8]"
+                  className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
                 <span>شامل داده‌های آزمایشی</span>
               </label>
@@ -768,15 +768,15 @@ export function FirmDataLifecyclePanel() {
 
       {/* 2. Isolated Test Data Manager */}
       {canManageData && (
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-4">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
-              <FlaskConical className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+              <FlaskConical className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               <div>
-                <h3 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC]">
+                <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   داده‌های آزمایشی ایزوله (میز کار و پورتال موکل)
                 </h3>
-                <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                   تمامی رکوردهای آزمایشی با پیشوند <span className="font-mono">td_</span> کاملاً جدا از اطلاعات واقعی شما ثبت و پاک‌سازی می‌شوند.
                 </p>
               </div>
@@ -817,9 +817,9 @@ export function FirmDataLifecyclePanel() {
           </div>
 
           {testSummary && (
-            <div className="pt-4 border-t border-[#E6E4DD] dark:border-[#1F293D]">
+            <div className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42]">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-[#4B5563] dark:text-[#CBD5E1]">
+                <span className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
                   وضعیت فعلی داده‌های آزمایشی:
                 </span>
                 <StatusBadge
@@ -827,19 +827,19 @@ export function FirmDataLifecyclePanel() {
                   label={`${toPersianDigits(testSummary.totalTestRecords)} رکورد آزمایشی فعال`}
                 />
               </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-[#334155] dark:text-[#CBD5E1]">
                 {Object.entries(testSummary.byModule)
                   .filter(([, count]) => count > 0)
                   .map(([label, count]) => (
                     <span key={label} className="inline-flex items-center gap-1.5">
                       <span>{label}:</span>
-                      <strong className="tabular-nums text-[#111827] dark:text-[#F8FAFC]">
+                      <strong className="tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
                         {toPersianDigits(count)}
                       </strong>
                     </span>
                   ))}
                 {testSummary.totalTestRecords === 0 && (
-                  <span className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                  <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                     در حال حاضر هیچ داده آزمایشی در پایگاه داده وجود ندارد.
                   </span>
                 )}
@@ -850,15 +850,15 @@ export function FirmDataLifecyclePanel() {
       )}
 
       {/* 3. Recoverable Recycle Bin */}
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-6 flex flex-col gap-4">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <ArchiveRestore className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+            <ArchiveRestore className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
             <div>
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F8FAFC]">
+              <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 سطل بازیافت و بازیابی موارد حذف‌شده
               </h3>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                 رکوردهای حذف‌شده پیش از حذف قطعی در اینجا نگهداری می‌شوند و با یک کلیک قابل بازگردانی هستند.
               </p>
             </div>
@@ -904,18 +904,18 @@ export function FirmDataLifecyclePanel() {
 
       {/* 4. Factory Reset (Danger Zone) */}
       {canManageData && (
-        <section className="rounded-xl border border-[#FECACA] dark:border-[#632623] bg-[#FEF2F2]/60 dark:bg-[#2B1212]/50 p-6 flex flex-col gap-4">
+        <section className="rounded-lg border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-6 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <AlertTriangle
-                className="h-5 w-5 text-[#B91C1C] dark:text-[#FCA5A5] shrink-0 mt-0.5"
+                className="h-5 w-5 text-[#991B1B] dark:text-[#FCA5A5] shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <div>
-                <h3 className="text-base font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
+                <h3 className="text-base font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
                   بازنشانی کامل نرم‌افزار (Factory Reset)
                 </h3>
-                <p className="text-xs text-[#4B5563] dark:text-[#E2E8F0] mt-1 leading-6">
+                <p className="text-xs text-[#334155] dark:text-[#CBD5E1] mt-1 leading-6">
                   تمامی اطلاعات عملیاتی موسسه (پرونده‌ها، موکلین، وظایف، اسناد، صورت‌حساب‌ها، پیام‌ها، پایگاه دانش، پیش‌نویس‌های AI و داده‌های آزمایشی) پاک‌سازی و تنظیمات به وضعیت اولیه بازگردانده می‌شود. حساب‌های کاربری، عضویت‌های تیم، خزانه نسخه‌های پشتیبان و گزارش‌های ممیزی حفظ می‌شوند.
                 </p>
               </div>
@@ -1022,8 +1022,8 @@ export function FirmDataLifecyclePanel() {
       />
 
       {/* Security Note Footer */}
-      <div className="flex items-center gap-2 text-[11px] text-[#6B7280] dark:text-[#94A3B8] px-1">
-        <ShieldCheck className="h-4 w-4 text-[#155E4B] dark:text-[#6EE7B7] shrink-0" aria-hidden="true" />
+      <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8] px-1">
+        <ShieldCheck className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7] shrink-0" aria-hidden="true" />
         <span>
           تمام عملیات حذف، بازیابی، پشتیبان‌گیری و بازنشانی کامل فقط با سطح دسترسی مجاز و ثبت خودکار در گزارش ممیزی تغییرناپذیر انجام می‌شوند.
         </span>

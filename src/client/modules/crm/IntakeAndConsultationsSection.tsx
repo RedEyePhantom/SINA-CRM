@@ -461,7 +461,7 @@ export function IntakeAndConsultationsSection({
             <p className="font-medium">{inq.applicantName}</p>
             <TestDataBadge id={inq.inquiryId} />
           </div>
-          <p className="text-xs font-mono text-[#6B7280] dark:text-[#94A3B8] tabular-nums">
+          <p className="text-xs font-mono text-[#64748B] dark:text-[#94A3B8] tabular-nums">
             {toPersianDigits(inq.applicantMobile)}
           </p>
         </div>
@@ -472,9 +472,9 @@ export function IntakeAndConsultationsSection({
       header: 'موضوع و طرف مقابل',
       render: (inq) => (
         <div className="text-xs">
-          <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">{inq.subject}</p>
+          <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{inq.subject}</p>
           {inq.opposingPartyName && (
-            <p className="text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+            <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">
               طرف مقابل: {inq.opposingPartyName}
             </p>
           )}
@@ -513,7 +513,7 @@ export function IntakeAndConsultationsSection({
               size="sm"
               variant="ghost"
               aria-label={`حذف تقاضای ${inq.applicantName}`}
-              icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+              icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
               onClick={() =>
                 requestDelete({
                   resourceType: 'INQUIRY',
@@ -542,7 +542,7 @@ export function IntakeAndConsultationsSection({
             <p className="font-medium">{chk.subjectName}</p>
             <TestDataBadge id={chk.checkId} />
           </div>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
             {chk.opposingPartyName ? `طرف مقابل: ${chk.opposingPartyName}` : 'پایش عمومی'}
           </p>
         </div>
@@ -557,7 +557,7 @@ export function IntakeAndConsultationsSection({
             {toPersianDigits(chk.matches.length)} مورد (بیشترین: {toPersianDigits(chk.highestScore)}٪)
           </p>
           {chk.matches[0] && (
-            <p className="text-[#6B7280] dark:text-[#94A3B8] mt-0.5 truncate max-w-[260px]">
+            <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5 truncate max-w-[260px]">
               {chk.matches[0].targetName} — {chk.matches[0].matchReason}
             </p>
           )}
@@ -591,7 +591,7 @@ export function IntakeAndConsultationsSection({
               بررسی و تصمیم نهایی
             </Button>
           ) : (
-            <span className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+            <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
               {chk.reviewedByName ? `تایید: ${chk.reviewedByName}` : 'در انتظار وکیل'}
             </span>
           )}
@@ -600,7 +600,7 @@ export function IntakeAndConsultationsSection({
               size="sm"
               variant="ghost"
               aria-label={`حذف استعلام تعارض ${chk.subjectName}`}
-              icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+              icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
               onClick={() =>
                 requestDelete({
                   resourceType: 'CONFLICT_CHECK',
@@ -663,7 +663,7 @@ export function IntakeAndConsultationsSection({
             size="sm"
             variant="ghost"
             aria-label={`حذف ${p.fullName}`}
-            icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+            icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
             onClick={() =>
               requestDelete({
                 resourceType: 'OPPOSING_PARTY',
@@ -677,7 +677,7 @@ export function IntakeAndConsultationsSection({
             حذف
           </Button>
         ) : (
-          <span className="text-xs text-[#98A2B3]">—</span>
+          <span className="text-xs text-[#64748B]">—</span>
         ),
     },
   ];
@@ -692,7 +692,7 @@ export function IntakeAndConsultationsSection({
             <p className="font-medium">{con.clientName}</p>
             <TestDataBadge id={con.consultationId} />
           </div>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
             {CONSULTATION_TYPE_LABELS_FA[con.consultationType]} · {CONSULTATION_STAGE_LABELS_FA[con.consultationStage]}
           </p>
         </div>
@@ -704,7 +704,7 @@ export function IntakeAndConsultationsSection({
       render: (con) => (
         <div className="text-xs">
           <p className="tabular-nums font-medium">{formatJalaliDateTime(con.scheduledAtIso)}</p>
-          <p className="text-[#6B7280] dark:text-[#94A3B8]">{con.assignedLawyerName}</p>
+          <p className="text-[#64748B] dark:text-[#94A3B8]">{con.assignedLawyerName}</p>
         </div>
       ),
     },
@@ -715,7 +715,7 @@ export function IntakeAndConsultationsSection({
       render: (con) => (
         <div className="text-xs">
           <p className="tabular-nums font-medium">{formatMoney(con.feeAmount, con.currencyUnit)}</p>
-          <p className="text-[#6B7280] dark:text-[#94A3B8]">
+          <p className="text-[#64748B] dark:text-[#94A3B8]">
             {con.paymentStatus === 'PAID'
               ? 'پرداخت‌شده'
               : con.paymentStatus === 'WAIVED'
@@ -735,7 +735,7 @@ export function IntakeAndConsultationsSection({
             label={CONSULTATION_STATUS_LABELS_FA[con.status]}
           />
           {con.postConsultationAction !== 'NONE' && (
-            <span className="text-[11px] text-[#0F766E] dark:text-[#5EEAD4]">
+            <span className="text-[11px] text-[#14533C] dark:text-[#6EE7B7]">
               {con.postConsultationAction === 'MATTER_PREP_READY'
                 ? 'آماده تشکیل پرونده'
                 : 'تبدیل‌شده به موکل'}
@@ -777,7 +777,7 @@ export function IntakeAndConsultationsSection({
               size="sm"
               variant="ghost"
               aria-label={`حذف مشاوره ${con.clientName}`}
-              icon={<Trash2 className="h-3.5 w-3.5 text-[#B42318]" aria-hidden="true" />}
+              icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
               onClick={() =>
                 requestDelete({
                   resourceType: 'CONSULTATION',
@@ -804,12 +804,12 @@ export function IntakeAndConsultationsSection({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Scale className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
+          <Scale className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           <div>
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               پذیرش موکل، پایش تعارض منافع و مدیریت مشاوره‌ها
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
               آستانه حساسیت تشابه اسمی فعلی: {toPersianDigits(thresholdPercent)}٪ · موارد نیازمند بررسی انسانی: {toPersianDigits(pendingConflictsCount)}
             </p>
           </div>
@@ -835,7 +835,7 @@ export function IntakeAndConsultationsSection({
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-6 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <div className="flex flex-wrap items-center gap-6 border-b border-[#DFD9CB] dark:border-[#222E42]" role="tablist" aria-label="تب‌های پذیرش و تعارض منافع">
         {(
           [
             ['inquiries', `تقاضاهای پذیرش (${toPersianDigits(inquiries.length)})`],
@@ -846,11 +846,13 @@ export function IntakeAndConsultationsSection({
           <button
             key={key}
             type="button"
+            role="tab"
+            aria-selected={tab === key}
             onClick={() => setTab(key)}
             className={`pb-3 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
               tab === key
-                ? 'border-[#A87B2D] text-[#111827] dark:border-[#CFA55B] dark:text-[#F5F2EB]'
-                : 'border-transparent text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F5F2EB]'
+                ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
+                : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             {label}
@@ -871,7 +873,7 @@ export function IntakeAndConsultationsSection({
 
       {tab === 'conflicts' && (
         <div className="flex flex-col gap-6">
-          <div className="rounded-xl border border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F] p-4 flex items-start gap-3 text-xs text-[#8A611C] dark:text-[#CFA55B]">
+          <div className="rounded-lg border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] p-4 flex items-start gap-3 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <p className="leading-relaxed">
               <strong>قاعده غیرقابل نقض تعارض منافع:</strong> سامانه به‌صورت خودکار هیچ تعارض حقوقی قطعی اعلام نمی‌کند؛ تمامی تطابق‌های شناسه یا تشابه اسمی صرفاً برای بررسی و تصمیم صریح انسانی وکیل ثبت می‌شوند.
@@ -889,7 +891,7 @@ export function IntakeAndConsultationsSection({
 
           <section className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 فهرست طرف‌های مقابل و اشخاص/سازمان‌های مرتبط ({toPersianDigits(opposingParties.length)})
               </h3>
               {canWriteCrm && (
@@ -1063,7 +1065,7 @@ export function IntakeAndConsultationsSection({
         {reviewingCheck && (
           <div className="flex flex-col gap-4">
             {reviewingCheck.matches.length === 0 ? (
-              <div className="rounded-lg border border-[#0F766E]/30 bg-[#ECFDF5] dark:bg-[#0D2B27] p-3 text-xs text-[#065F46] dark:text-[#A7F3D0]">
+              <div className="rounded-md border border-[#BFE0D0] dark:border-[#1E543D] bg-[#ECF7F2] dark:bg-[#0D261D] p-3 text-xs text-[#14533C] dark:text-[#6EE7B7]">
                 هیچ تشابه بالاتر از آستانه ({toPersianDigits(reviewingCheck.thresholdPercent)}٪) یافت نشد. برای ادامه لطفاً تصمیم انسانی خود را تایید کنید.
               </div>
             ) : (
@@ -1071,13 +1073,13 @@ export function IntakeAndConsultationsSection({
                 {reviewingCheck.matches.map((m) => (
                   <div
                     key={`${m.targetType}-${m.targetId}`}
-                    className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] p-3 text-xs flex items-center justify-between gap-3"
+                    className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3 text-xs flex items-center justify-between gap-3"
                   >
                     <div>
-                      <p className="font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                      <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                         {m.targetName}
                       </p>
-                      <p className="text-[#4B5563] dark:text-[#CBD5E1] mt-0.5">{m.matchReason}</p>
+                      <p className="text-[#475569] dark:text-[#CBD5E1] mt-0.5">{m.matchReason}</p>
                     </div>
                     <StatusBadge
                       tone={m.matchScore >= 90 ? 'danger' : 'warning'}

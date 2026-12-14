@@ -123,10 +123,10 @@ export function PortalDocumentsSection() {
       render: (row) => (
         <div className="flex flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-[#111827] dark:text-[#F5F2EB]">{row.title}</span>
+            <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.title}</span>
             <TestDataBadge id={row.docId} />
           </div>
-          <span className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+          <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
             {row.matterInternalRef ? `${row.matterInternalRef} — ${row.matterTitle}` : 'پرونده موسسه'}
             {row.latestFileName ? ` · ${row.latestFileName}` : ''}
           </span>
@@ -137,7 +137,7 @@ export function PortalDocumentsSection() {
       key: 'category',
       header: 'نوع سند',
       render: (row) => (
-        <span className="text-xs text-[#374151] dark:text-[#CBD5E1]">
+        <span className="text-xs text-[#334155] dark:text-[#CBD5E1]">
           {DOCUMENT_CATEGORY_LABELS_FA[row.category]}
         </span>
       ),
@@ -150,7 +150,7 @@ export function PortalDocumentsSection() {
         <div className="flex flex-col text-xs font-mono">
           <span>نسخه {toPersianDigits(row.currentVersionNumber)}</span>
           {typeof row.latestSizeBytes === 'number' && (
-            <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
               {formatFileSizeFa(row.latestSizeBytes)}
             </span>
           )}
@@ -197,8 +197,8 @@ export function PortalDocumentsSection() {
 
   if (activeDoc) {
     return (
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <Button
             size="sm"
             variant="ghost"
@@ -210,31 +210,31 @@ export function PortalDocumentsSection() {
           <StatusBadge tone="info" label={DOCUMENT_CATEGORY_LABELS_FA[activeDoc.category]} />
         </div>
 
-        <h2 className="text-lg font-semibold text-[#111827] dark:text-[#F5F2EB] mb-1">
+        <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-1">
           {activeDoc.title}
         </h2>
-        <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mb-5">
+        <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mb-5">
           {activeDoc.matterInternalRef
             ? `پرونده ${activeDoc.matterInternalRef} — ${activeDoc.matterTitle}`
             : 'اسناد اشتراک‌گذاری‌شده'}
         </p>
 
         {loadingDetails && versions.length === 0 ? (
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">در حال بارگذاری نسخه‌ها...</p>
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال بارگذاری نسخه‌ها...</p>
         ) : versions.length === 0 ? (
           <EmptyState
             title="فایلی برای نمایش وجود ندارد"
             description="هنوز فایلی برای این عنوان در پورتال ثبت نشده است."
           />
         ) : (
-          <div className="flex flex-col divide-y divide-[#E6E4DD] dark:divide-[#1F293D]">
+          <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
             {versions.map((ver) => (
               <div key={ver.versionId} className="py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-col gap-0.5 min-w-0">
-                  <span className="text-sm font-medium text-[#111827] dark:text-[#F5F2EB] truncate">
+                  <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                     نسخه {toPersianDigits(ver.versionNumber)} — {ver.fileName}
                   </span>
-                  <span className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                  <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                     حجم: {formatFileSizeFa(ver.sizeBytes)}
                     {ver.uploadedAt ? ` · ${formatJalaliDateTime(ver.uploadedAt.toDate())}` : ''}
                   </span>
@@ -267,19 +267,19 @@ export function PortalDocumentsSection() {
       />
 
       {pendingRequests.length > 0 && (
-        <section className="rounded-xl border border-[#DFD2B8] dark:border-[#3D311B] bg-[#FAF7F0] dark:bg-[#17150F] p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#DFD2B8] dark:border-[#3D311B]">
+        <section className="rounded-lg border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E6D5B0] dark:border-[#6E5322]">
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-[#8A611C] dark:text-[#CFA55B]">
+              <h2 className="text-base font-semibold text-[#7D5A1D] dark:text-[#E5C17A]">
                 درخواست‌های ارسال مدرک از سوی موسسه ({toPersianDigits(pendingRequests.length)})
               </h2>
-              <p className="text-xs text-[#6B5A3E] dark:text-[#C5B391] mt-1">
+              <p className="text-xs text-[#7D5A1D]/90 dark:text-[#E5C17A]/80 mt-1">
                 مدارک زیر توسط وکیل پرونده درخواست شده‌اند. فایل خوانا (PDF، تصویر یا TXT تا ۵ مگابایت) را ارسال کنید.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col divide-y divide-[#E7DEC9] dark:divide-[#2C2518]">
+          <div className="flex flex-col divide-y divide-[#E6D5B0]/70 dark:divide-[#6E5322]/60">
             {pendingRequests.map((reqItem) => (
               <div
                 key={reqItem.docId}
@@ -287,18 +287,18 @@ export function PortalDocumentsSection() {
               >
                 <div className="flex flex-col gap-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                    <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {reqItem.title}
                     </span>
                     <TestDataBadge id={reqItem.docId} />
                     <StatusBadge tone="warning" label="در انتظار ارسال" />
                   </div>
-                  <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                     {reqItem.matterInternalRef} — {reqItem.matterTitle} ·{' '}
                     {DOCUMENT_CATEGORY_LABELS_FA[reqItem.category]}
                   </p>
                   {reqItem.description && (
-                    <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] mt-0.5">
+                    <p className="text-xs text-[#475569] dark:text-[#CBD5E1] mt-0.5">
                       {reqItem.description}
                     </p>
                   )}
@@ -318,17 +318,17 @@ export function PortalDocumentsSection() {
         </section>
       )}
 
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#E6E4DD] dark:border-[#1F293D]">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               اسناد اشتراک‌گذاری‌شده و مدارک ارسالی من ({toPersianDigits(availableDocuments.length)})
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               تنها اسنادی که با تایید وکیل پرونده برای مشاهده شما مجاز شده‌اند در این بخش قابل دریافت هستند.
             </p>
           </div>
-          <FileText className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0" aria-hidden="true" />
+          <FileText className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
         </div>
 
         <DataTable

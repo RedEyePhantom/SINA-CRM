@@ -123,8 +123,8 @@ export function TeamSection() {
       sortValue: (m) => m.memberDisplayName,
       render: (m) => (
         <div>
-          <p className="font-medium text-[#111827] dark:text-[#F5F2EB]">{m.memberDisplayName}</p>
-          <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] font-mono">{m.memberEmail}</p>
+          <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{m.memberDisplayName}</p>
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] font-mono">{m.memberEmail}</p>
         </div>
       ),
     },
@@ -175,7 +175,7 @@ export function TeamSection() {
             تنظیم نقش
           </Button>
         ) : (
-          <span className="text-xs text-[#6B7280] dark:text-[#94A3B8]">—</span>
+          <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">—</span>
         ),
     },
   ];
@@ -255,7 +255,7 @@ export function TeamSection() {
                   record: inv as unknown as Record<string, unknown>,
                 })
               }
-              icon={<Trash2 className="h-3.5 w-3.5 text-[#9B2219] dark:text-[#F87171]" aria-hidden="true" />}
+              icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />}
               aria-label={`حذف دعوت‌نامه ${inv.inviteeEmail}`}
             >
               حذف
@@ -271,12 +271,12 @@ export function TeamSection() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <Users className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B] shrink-0" aria-hidden="true" />
+          <Users className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               مدیریت تیم، نقش‌ها و دعوت‌نامه‌های موسسه «{activeFirm.name}»
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
               نقش فعلی شما: {activeMembership.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، ')}
             </p>
           </div>
@@ -292,23 +292,23 @@ export function TeamSection() {
       </div>
 
       {showMatrix && (
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
-          <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB] mb-3">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
+          <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-3">
             نقش‌های پایه و مجوزهای کنترل‌شده در سامانه
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {SYSTEM_ROLES.map((role) => (
               <div
                 key={role}
-                className="rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] p-3.5 text-xs min-w-0"
+                className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3.5 text-xs min-w-0"
               >
-                <p className="font-semibold text-[#111827] dark:text-[#F5F2EB]">
+                <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {ROLE_LABELS_FA[role]}
                 </p>
-                <p className="font-mono text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                <p className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                   {role}
                 </p>
-                <p className="mt-2 text-[#4B5563] dark:text-[#CBD5E1]">
+                <p className="mt-2 text-[#334155] dark:text-[#CBD5E1]">
                   {getRolePermissions(role).join(' · ') || 'محدود'}
                 </p>
               </div>
@@ -318,10 +318,10 @@ export function TeamSection() {
       )}
 
       {canManageTeam && (
-        <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
+        <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
           <div className="flex items-center gap-2 mb-4">
-            <UserPlus className="h-4 w-4 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <UserPlus className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               دعوت همکار یا موکل جدید
             </h3>
           </div>
@@ -358,7 +358,7 @@ export function TeamSection() {
       )}
 
       <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+        <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
           اعضای ثبت‌شده موسسه
         </h3>
         <DataTable
@@ -371,7 +371,7 @@ export function TeamSection() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-semibold text-[#111827] dark:text-[#F5F2EB]">
+        <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
           دعوت‌نامه‌های ارسالی موسسه
         </h3>
         <DataTable

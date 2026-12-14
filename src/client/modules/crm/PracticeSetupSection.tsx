@@ -242,7 +242,7 @@ export function PracticeSetupSection() {
                   dependencyContext: { matters },
                 })
               }
-              icon={<Trash2 className="h-3.5 w-3.5 text-[#9B2219] dark:text-[#F87171]" aria-hidden="true" />}
+              icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />}
               aria-label={`حذف دپارتمان ${d.name}`}
             >
               حذف
@@ -291,7 +291,7 @@ export function PracticeSetupSection() {
                 record: h as unknown as Record<string, unknown>,
               })
             }
-            className="text-[#9B2219] dark:text-[#F87171] hover:underline inline-flex items-center gap-1 text-xs cursor-pointer"
+            className="text-[#991B1B] dark:text-[#FCA5A5] hover:underline inline-flex items-center gap-1 text-xs cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             حذف
@@ -305,13 +305,13 @@ export function PracticeSetupSection() {
   return (
     <div className="flex flex-col gap-6">
       {/* Guided Setup Progress Banner */}
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+            <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               راهنمای راه‌اندازی گام‌به‌گام موسسه ({toPersianDigits(completedSteps)} از ۴ تکمیل)
             </h3>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               پیش از پذیرش موکل و زمان‌بندی مشاوره، دپارتمان‌ها، ساعات کاری، تعرفه و حساسیت تعارض منافع را تنظیم کنید.
             </p>
           </div>
@@ -320,7 +320,7 @@ export function PracticeSetupSection() {
             label={completedSteps === 4 ? 'آماده بهره‌برداری کامل' : 'در حال تکمیل راه‌اندازی'}
           />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#E6E4DD] dark:divide-[#1F293D] rounded-lg border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] overflow-hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] overflow-hidden">
           {checklistItems.map((item) => (
             <div
               key={item.label}
@@ -328,21 +328,21 @@ export function PracticeSetupSection() {
             >
               <CheckCircle2
                 className={`h-4 w-4 shrink-0 ${
-                  item.done ? 'text-[#155E4B] dark:text-[#6EE7B7]' : 'text-[#9CA3AF] dark:text-[#64748B]'
+                  item.done ? 'text-[#14533C] dark:text-[#6EE7B7]' : 'text-[#94A3B8] dark:text-[#64748B]'
                 }`}
                 aria-hidden="true"
               />
-              <span className="text-[#374151] dark:text-[#CBD5E1]">{item.label}</span>
+              <span className="text-[#334155] dark:text-[#CBD5E1]">{item.label}</span>
             </div>
           ))}
         </div>
       </section>
 
       {/* Practice Configuration: Working hours, Fee, Specialties, Conflict Threshold */}
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
         <div className="flex items-center gap-2 mb-5">
-          <Clock className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-          <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <Clock className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+          <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
             ساعات کاری، تخصص‌ها و حساسیت پایش تعارض منافع
           </h3>
         </div>
@@ -400,7 +400,7 @@ export function PracticeSetupSection() {
           </div>
 
           <div>
-            <p className="text-xs font-medium text-[#374151] dark:text-[#CBD5E1] mb-2">
+            <p className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1] mb-2">
               روزهای کاری هفته موسسه
             </p>
             <div className="flex flex-wrap gap-2">
@@ -412,10 +412,10 @@ export function PracticeSetupSection() {
                     type="button"
                     disabled={!canManage}
                     onClick={() => toggleDay(code)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#111827] text-white border-[#111827] dark:bg-[#CFA55B] dark:text-[#0A0F18] dark:border-[#CFA55B]'
-                        : 'bg-[#FAF9F6] dark:bg-[#0D131F] text-[#4B5563] dark:text-[#CBD5E1] border-[#E6E4DD] dark:border-[#1F293D] hover:border-[#A87B2D]'
+                        ? 'bg-[#0F172A] text-[#FDFCF9] border-[#0F172A] dark:bg-[#D1AA63] dark:text-[#090E17] dark:border-[#D1AA63]'
+                        : 'bg-[#F7F4EC] dark:bg-[#0D1420] text-[#475569] dark:text-[#CBD5E1] border-[#DFD9CB] dark:border-[#222E42] hover:border-[#8C6623]'
                     }`}
                   >
                     {WEEKDAY_LABELS_FA[code]}
@@ -426,14 +426,14 @@ export function PracticeSetupSection() {
           </div>
 
           <div>
-            <p className="text-xs font-medium text-[#374151] dark:text-[#CBD5E1] mb-2">
+            <p className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1] mb-2">
               حوزه‌های تخصصی فعال ({toPersianDigits(specialties.length)})
             </p>
             <div className="flex flex-wrap gap-2 mb-3">
               {specialties.map((spec) => (
                 <span
                   key={spec}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E6E4DD] dark:border-[#1F293D] bg-[#FAF9F6] dark:bg-[#0D131F] px-2.5 py-1 text-xs text-[#111827] dark:text-[#F5F2EB]"
+                  className="inline-flex items-center gap-1.5 rounded-sm border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] px-2.5 py-1 text-xs text-[#0F172A] dark:text-[#F4EFE6]"
                 >
                   <span>{spec}</span>
                   {canManage && specialties.length > 1 && (
@@ -441,7 +441,7 @@ export function PracticeSetupSection() {
                       type="button"
                       aria-label={`حذف تخصص ${spec}`}
                       onClick={() => setSpecialties((prev) => prev.filter((s) => s !== spec))}
-                      className="text-[#6B7280] hover:text-[#9B2219] dark:hover:text-[#F87171] cursor-pointer"
+                      className="text-[#64748B] hover:text-[#991B1B] dark:hover:text-[#FCA5A5] cursor-pointer"
                     >
                       ×
                     </button>
@@ -482,10 +482,10 @@ export function PracticeSetupSection() {
       </section>
 
       {/* Departments */}
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6 flex flex-col gap-5">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6 flex flex-col gap-5">
         <div className="flex items-center gap-2">
-          <Building className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-          <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <Building className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+          <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
             دپارتمان‌های حقوقی موسسه
           </h3>
         </div>
@@ -524,10 +524,10 @@ export function PracticeSetupSection() {
       </section>
 
       {/* Holidays */}
-      <section className="rounded-xl border border-[#E6E4DD] dark:border-[#1F293D] bg-white dark:bg-[#111827] p-5 sm:p-6 flex flex-col gap-5">
+      <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6 flex flex-col gap-5">
         <div className="flex items-center gap-2">
-          <CalendarOff className="h-5 w-5 text-[#A87B2D] dark:text-[#CFA55B]" aria-hidden="true" />
-          <h3 className="text-base font-semibold text-[#111827] dark:text-[#F5F2EB]">
+          <CalendarOff className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
+          <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
             تعطیلات رسمی و غیرکاری موسسه (تقویم جلالی)
           </h3>
         </div>
@@ -562,7 +562,7 @@ export function PracticeSetupSection() {
               />
             </div>
             <div className="flex items-center justify-between gap-2 min-w-0">
-              <label className="inline-flex items-center gap-2 text-xs text-[#374151] dark:text-[#CBD5E1] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={holidayRecurring}
