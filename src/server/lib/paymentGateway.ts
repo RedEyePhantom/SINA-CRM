@@ -10,13 +10,66 @@ import {
 
 const EPHEMERAL_DEV_SANDBOX_SECRET = crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_MS = 15 * 60 * 1000;
+const TRUTHY_FLAG_VALUES = new Set(['true', '1']);
+const FALSY_FLAG_VALUES = new Set(['false', '0', '']);
+
+export type PaymentGatewayOperationalMode = 'SANDBOX' | 'LIVE_PSP' | 'UNAVAILABLE';
+export type LivePspIntegrationStatus = 'NOT_IMPLEMENTED' | 'IMPLEMENTED';
+export type PaymentServiceStatus =
+  | 'OPERATIONAL_SANDBOX'
+  | 'OPERATIONAL_LIVE'
+  | 'MISCONFIGURED'
+  | 'UNAVAILABLE';
+
+export type PaymentCapabilityIssueCode =
+  | 'PAYMENT_SANDBOX_SECRET_MISSING'
+  | 'PAYMENT_SESSION_STORE_UNAVAILABLE'
+  | 'INVALID_PAYMENT_CONFIG'
+  | 'LIVE_PSP_NOT_IMPLEMENTED'
+  | 'LIVE_PSP_CREDENTIALS_MISSING'
+  | 'LIVE_PSP_UNAVAILABLE';
+
+export interface PaymentCapabilitySnapshot {
+  activeGatewayMode: PaymentGatewayOperationalMode;
+  sandboxImplemented: true;
+  sandboxSigningKeyConfigured: boolean;
+  sandboxSigningKeyValid: boolean;
+  sandboxAvailable: boolean;
+  persistentSessionStoreAvailable: boolean;
+  livePspImplemented: boolean;
+  livePspIntegrationStatus: LivePspIntegrationStatus;
+  livePspCredentialsPresent: boolean;
+  livePspEnabled: boolean;
+  livePspVerified: boolean;
+  livePspAvailable: boolean;
+  serviceStatus: PaymentServiceStatus;
+  ready: boolean;
+  issues: PaymentCapabilityIssueCode[];
+}
+
+export interface EvaluatePaymentCapabilitiesOptions {
+  isProduction?: boolean;
+  sessionStore?: {
+    isPersistent: boolean;
+    unavailable?: boolean;
+  };
+  sessionStoreAvailable?: boolean;
+  livePspAdapterImplemented?: boolean;
+  livePspOperational?: boolean;
+  env?: NodeJS.ProcessEnv;
+}
+
+export type SandboxConfigErrorCode =
+  | 'PAYMENT_SANDBOX_SECRET_MISSING'
+  | 'INVALID_PAYMENT_CONFIG';
 
 export class SandboxConfigError extends Error {
-  public readonly code = 'PAYMENT_SANDBOX_SECRET_MISSING';
+  public readonly code: SandboxConfigErrorCode;
 
-  constructor(message: string) {
+  constructor(message: string, code: SandboxConfigErrorCode = 'PAYMENT_SANDBOX_SECRET_MISSING') {
     super(message);
     this.name = 'SandboxConfigError';
+    this.code = code;
   }
 }
 
@@ -46,14 +99,187 @@ export class SandboxTokenError extends Error {
   }
 }
 
+function isPlaceholderConfigValue(trimmed: string): boolean {
+  const lower = trimmed.toLowerCase();
+  return (
+    trimmed.startsWith('MY_') ||
+    lower === 'changeme' ||
+    lower === 'secret' ||
+    lower === 'placeholder'
+  );
+}
+
+function isValidSandboxSecretValue(trimmed: string, isProduction: boolean): boolean {
+  return (
+    trimmed.length >= 16 &&
+    !/\s/.test(trimmed) &&
+    !(isProduction && isPlaceholderConfigValue(trimmed))
+  );
+}
+
+function isValidLiveMerchantIdValue(trimmed: string, isProduction: boolean): boolean {
+  return (
+    trimmed.length >= 3 &&
+    !/\s/.test(trimmed) &&
+    !(isProduction && isPlaceholderConfigValue(trimmed))
+  );
+}
+
+export function evaluatePaymentCapabilities(
+  options: EvaluatePaymentCapabilitiesOptions = {},
+): PaymentCapabilitySnapshot {
+  const env = options.env ?? process.env;
+  const isProduction = options.isProduction ?? env.NODE_ENV?.trim() === 'production';
+
+  const rawSandboxSecret = env.PAYMENT_SANDBOX_SECRET;
+  const trimmedSandboxSecret = rawSandboxSecret?.trim() ?? '';
+  const sandboxSigningKeyConfigured = trimmedSandboxSecret.length > 0;
+  const whitespaceOnlySandboxSecret =
+    rawSandboxSecret !== undefined && rawSandboxSecret.length > 0 && !sandboxSigningKeyConfigured;
+
+  const sandboxSigningKeyValid = sandboxSigningKeyConfigured
+    ? isValidSandboxSecretValue(trimmedSandboxSecret, isProduction)
+    : !whitespaceOnlySandboxSecret;
+
+  const rawLiveMerchantId = env.LIVE_PSP_MERCHANT_ID;
+  const trimmedLiveMerchantId = rawLiveMerchantId?.trim() ?? '';
+  const livePspCredentialsPresent = trimmedLiveMerchantId.length > 0;
+  const whitespaceOnlyLiveMerchantId =
+    rawLiveMerchantId !== undefined && rawLiveMerchantId.length > 0 && !livePspCredentialsPresent;
+  const liveMerchantIdValid = livePspCredentialsPresent
+    ? isValidLiveMerchantIdValue(trimmedLiveMerchantId, isProduction)
+    : !whitespaceOnlyLiveMerchantId;
+
+  const rawLiveEnabled = env.LIVE_PSP_ENABLED;
+  const trimmedLiveEnabled = rawLiveEnabled?.trim().toLowerCase() ?? '';
+  const liveEnabledFlagValid =
+    rawLiveEnabled === undefined ||
+    TRUTHY_FLAG_VALUES.has(trimmedLiveEnabled) ||
+    FALSY_FLAG_VALUES.has(trimmedLiveEnabled);
+  const livePspEnabled = TRUTHY_FLAG_VALUES.has(trimmedLiveEnabled);
+
+  const persistentStoreFlag = options.sessionStore ? options.sessionStore.isPersistent : true;
+  const storeNotMarkedUnavailable = options.sessionStore?.unavailable !== true;
+  const externalStoreAvailable = options.sessionStoreAvailable ?? true;
+  const persistentSessionStoreAvailable =
+    persistentStoreFlag && storeNotMarkedUnavailable && externalStoreAvailable;
+
+  // Live PSP integration does NOT exist in runtime; only unit tests may simulate an adapter.
+  const livePspImplemented = options.livePspAdapterImplemented === true;
+  const livePspIntegrationStatus: LivePspIntegrationStatus = livePspImplemented
+    ? 'IMPLEMENTED'
+    : 'NOT_IMPLEMENTED';
+
+  const issues: PaymentCapabilityIssueCode[] = [];
+
+  if (!persistentSessionStoreAvailable) {
+    issues.push('PAYMENT_SESSION_STORE_UNAVAILABLE');
+  }
+
+  if (
+    !sandboxSigningKeyValid ||
+    !liveMerchantIdValid ||
+    !liveEnabledFlagValid
+  ) {
+    issues.push('INVALID_PAYMENT_CONFIG');
+  }
+
+  let livePspVerified = false;
+  let livePspAvailable = false;
+
+  if (livePspEnabled) {
+    if (!livePspImplemented) {
+      issues.push('LIVE_PSP_NOT_IMPLEMENTED');
+    }
+    if (!livePspCredentialsPresent) {
+      issues.push('LIVE_PSP_CREDENTIALS_MISSING');
+    }
+    if (
+      livePspImplemented &&
+      livePspCredentialsPresent &&
+      liveMerchantIdValid &&
+      liveEnabledFlagValid
+    ) {
+      livePspVerified = persistentSessionStoreAvailable && options.livePspOperational !== false;
+      if (!livePspVerified) {
+        issues.push('LIVE_PSP_UNAVAILABLE');
+      } else {
+        livePspAvailable = true;
+      }
+    }
+  }
+
+  // LIVE_PSP_MERCHANT_ID presence MUST NEVER waive PAYMENT_SANDBOX_SECRET in production.
+  if (isProduction && !sandboxSigningKeyConfigured && !livePspAvailable) {
+    issues.push('PAYMENT_SANDBOX_SECRET_MISSING');
+  }
+
+  const sandboxAvailable =
+    persistentSessionStoreAvailable &&
+    sandboxSigningKeyValid &&
+    (!isProduction || sandboxSigningKeyConfigured) &&
+    !(livePspEnabled && !livePspImplemented);
+
+  const ready = issues.length === 0 && (livePspAvailable || sandboxAvailable);
+  const activeGatewayMode: PaymentGatewayOperationalMode = !ready
+    ? 'UNAVAILABLE'
+    : livePspAvailable
+      ? 'LIVE_PSP'
+      : 'SANDBOX';
+
+  let serviceStatus: PaymentServiceStatus;
+  if (!persistentSessionStoreAvailable || (livePspEnabled && livePspImplemented && !livePspAvailable && livePspCredentialsPresent)) {
+    serviceStatus = 'UNAVAILABLE';
+  } else if (!ready) {
+    serviceStatus = 'MISCONFIGURED';
+  } else if (livePspAvailable) {
+    serviceStatus = 'OPERATIONAL_LIVE';
+  } else {
+    serviceStatus = 'OPERATIONAL_SANDBOX';
+  }
+
+  return {
+    activeGatewayMode,
+    sandboxImplemented: true,
+    sandboxSigningKeyConfigured,
+    sandboxSigningKeyValid,
+    sandboxAvailable,
+    persistentSessionStoreAvailable,
+    livePspImplemented,
+    livePspIntegrationStatus,
+    livePspCredentialsPresent,
+    livePspEnabled,
+    livePspVerified,
+    livePspAvailable,
+    serviceStatus,
+    ready,
+    issues,
+  };
+}
+
 function getSandboxSigningKey(): string {
-  const configured = process.env.PAYMENT_SANDBOX_SECRET?.trim();
+  const isProduction = process.env.NODE_ENV === 'production';
+  const raw = process.env.PAYMENT_SANDBOX_SECRET;
+  const configured = raw?.trim() ?? '';
+  if (raw !== undefined && raw.length > 0 && !configured) {
+    throw new SandboxConfigError(
+      'کلید امضای نشست‌های درگاه پرداخت (PAYMENT_SANDBOX_SECRET) معتبر نیست.',
+      'INVALID_PAYMENT_CONFIG',
+    );
+  }
   if (configured) {
+    if (!isValidSandboxSecretValue(configured, isProduction)) {
+      throw new SandboxConfigError(
+        'کلید امضای نشست‌های درگاه پرداخت (PAYMENT_SANDBOX_SECRET) ضعیف یا نامعتبر است.',
+        'INVALID_PAYMENT_CONFIG',
+      );
+    }
     return configured;
   }
-  if (process.env.NODE_ENV === 'production') {
+  if (isProduction) {
     throw new SandboxConfigError(
       'کلید امضای نشست‌های درگاه پرداخت (PAYMENT_SANDBOX_SECRET) در محیط تولید پیکربندی نشده است.',
+      'PAYMENT_SANDBOX_SECRET_MISSING',
     );
   }
   return EPHEMERAL_DEV_SANDBOX_SECRET;
@@ -101,6 +327,8 @@ export type ConsumePaymentSessionResult =
 
 export interface PaymentSessionStore {
   readonly isPersistent: boolean;
+  readonly isFirestoreBacked?: boolean;
+  unavailable?: boolean;
   createSession(
     rawToken: string,
     session: Omit<PaymentSessionRecord, 'outcome' | 'trackingRef' | 'consumedAtIso'>,
@@ -284,6 +512,7 @@ export function createFirestorePaymentSessionStore(
 
   return {
     isPersistent: true,
+    isFirestoreBacked: true,
 
     async createSession(rawToken, session): Promise<CreatePaymentSessionResult> {
       if (
@@ -490,7 +719,12 @@ export interface SandboxCheckoutInput {
 export interface SandboxCheckoutSession {
   gatewayMode: 'SANDBOX';
   gatewayName: string;
+  /** Always false until a real PSP adapter is implemented, enabled, and verified */
   livePspConfigured: boolean;
+  livePspImplemented: false;
+  livePspCredentialsPresent: boolean;
+  livePspAvailable: false;
+  livePspStatus: 'NOT_IMPLEMENTED';
   sessionId: string;
   sessionToken: string;
   expiresAtIso: string;
@@ -528,6 +762,11 @@ export interface InspectedSandboxSession {
 }
 
 export interface PaymentGatewayAdapter {
+  readonly isPersistentStore: boolean;
+  readonly isFirestoreBacked: boolean;
+  getCapabilities: (
+    overrides?: Partial<EvaluatePaymentCapabilitiesOptions>,
+  ) => PaymentCapabilitySnapshot;
   createCheckout: (
     uid: string,
     input: SandboxCheckoutInput,
@@ -636,23 +875,51 @@ export function createPaymentGateway(
 ): PaymentGatewayAdapter {
   const sessionStore = options.sessionStore ?? createFirestorePaymentSessionStore();
 
-  function assertPersistentStoreEnabled(): void {
+  function getCapabilities(
+    overrides: Partial<EvaluatePaymentCapabilitiesOptions> = {},
+  ): PaymentCapabilitySnapshot {
+    return evaluatePaymentCapabilities({
+      sessionStore,
+      ...overrides,
+    });
+  }
+
+  function assertSandboxOperational(): PaymentCapabilitySnapshot {
     if (process.env.NODE_ENV === 'production' && !sessionStore.isPersistent) {
       throw new PaymentSessionStoreUnavailableError(
         'استفاده از ذخیره‌ساز غیردائمی برای نشست‌های پرداخت در محیط تولید مجاز نیست.',
       );
     }
+    const caps = getCapabilities();
+    if (caps.livePspEnabled && !caps.livePspImplemented) {
+      throw new AppHttpError(
+        503,
+        'LIVE_PSP_NOT_IMPLEMENTED',
+        'درگاه پرداخت بانکی واقعی در این نسخه پیاده‌سازی نشده است و فعال‌سازی LIVE_PSP_ENABLED مجاز نیست.',
+      );
+    }
+    getSandboxSigningKey();
+    if (caps.issues.includes('INVALID_PAYMENT_CONFIG')) {
+      throw new SandboxConfigError(
+        'پیکربندی درگاه پرداخت در محیط اجرا معتبر نیست.',
+        'INVALID_PAYMENT_CONFIG',
+      );
+    }
+    return caps;
   }
 
   return {
+    isPersistentStore: sessionStore.isPersistent,
+    isFirestoreBacked: Boolean(sessionStore.isFirestoreBacked),
+
+    getCapabilities,
+
     async createCheckout(
       uid: string,
       input: SandboxCheckoutInput,
       rawToken = '',
     ): Promise<SandboxCheckoutSession> {
-      assertPersistentStoreEnabled();
-      // Ensure signing key resolves before issuing checkout token (fail closed in prod)
-      getSandboxSigningKey();
+      const caps = assertSandboxOperational();
 
       if (!rawToken.trim() || !isValidResourceId(input.firmOwnerUid)) {
         throw new PaymentSessionStoreUnavailableError(
@@ -660,7 +927,6 @@ export function createPaymentGateway(
         );
       }
 
-      const liveMerchantId = process.env.LIVE_PSP_MERCHANT_ID?.trim() ?? '';
       const sessionId = `SBX_${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
       const exp = Date.now() + SESSION_TTL_MS;
       const expiresAtIso = new Date(exp).toISOString();
@@ -707,12 +973,16 @@ export function createPaymentGateway(
       return {
         gatewayMode: 'SANDBOX',
         gatewayName: 'درگاه آزمایشی شاپرک (Sandbox)',
-        livePspConfigured: Boolean(liveMerchantId),
+        livePspConfigured: false,
+        livePspImplemented: false,
+        livePspCredentialsPresent: caps.livePspCredentialsPresent,
+        livePspAvailable: false,
+        livePspStatus: 'NOT_IMPLEMENTED',
         sessionId,
         sessionToken: `${encodedBody}.${signature}`,
         expiresAtIso,
         detailFa:
-          'نشست پرداخت آزمایشی با امضای سرور و قفل یک‌بارمصرف پایدار آماده شد. درگاه بانکی واقعی غیرفعال است.',
+          'نشست پرداخت آزمایشی با امضای سرور و قفل یک‌بارمصرف پایدار آماده شد. درگاه بانکی واقعی پیاده‌سازی و فعال نشده است.',
       };
     },
 
@@ -720,8 +990,7 @@ export function createPaymentGateway(
       uid: string,
       sessionToken: string,
     ): Promise<InspectedSandboxSession> {
-      assertPersistentStoreEnabled();
-      getSandboxSigningKey();
+      assertSandboxOperational();
       const decoded = validateSignedTokenStateless(uid, sessionToken);
       return {
         sessionId: decoded.sessionId,
@@ -740,7 +1009,7 @@ export function createPaymentGateway(
       firmId: string,
       sessionId: string,
     ): Promise<PaymentSessionRecord> {
-      assertPersistentStoreEnabled();
+      assertSandboxOperational();
       if (!rawToken.trim()) {
         throw new PaymentSessionStoreUnavailableError();
       }
@@ -777,8 +1046,7 @@ export function createPaymentGateway(
       input: SandboxVerifyInput,
       rawToken = '',
     ): Promise<SandboxVerifyResult> {
-      assertPersistentStoreEnabled();
-      getSandboxSigningKey();
+      assertSandboxOperational();
       const decoded = validateSignedTokenStateless(uid, input.sessionToken);
 
       if (!rawToken.trim()) {

@@ -1191,5 +1191,138 @@ describe('Execution Block 02 — Payment Sandbox Integrity, Atomic Replay Protec
 
     expect(app).toBeDefined();
   });
+
+  it('Block 05-HOTFIX: exposes authoritative /payments/capabilities, rejects client gatewayMode overrides & live endpoints, and fails closed on LIVE_PSP_ENABLED=true', async () => {
+    const prevMerchant = process.env.LIVE_PSP_MERCHANT_ID;
+    const prevLiveEnabled = process.env.LIVE_PSP_ENABLED;
+    const merchantSentinel = 'SECRET_MERCHANT_05_HOTFIX';
+
+    try {
+      process.env.LIVE_PSP_MERCHANT_ID = merchantSentinel;
+      delete process.env.LIVE_PSP_ENABLED;
+
+      const { app } = createPaymentHarness();
+
+      // 1. Capabilities endpoint requires auth and never leaks credentials
+      const unauthCap = await request(app).get('/api/v1/payments/capabilities');
+      expect(unauthCap.status).toBe(401);
+
+      const authCap = await request(app)
+        .get('/api/v1/payments/capabilities')
+        .set('Authorization', 'Bearer token_client');
+      expect(authCap.status).toBe(200);
+      expect(authCap.body.capabilities.activeGatewayMode).toBe('SANDBOX');
+      expect(authCap.body.capabilities.sandboxAvailable).toBe(true);
+      expect(authCap.body.capabilities.livePspImplemented).toBe(false);
+      expect(authCap.body.capabilities.livePspCredentialsPresent).toBe(true);
+      expect(authCap.body.capabilities.livePspAvailable).toBe(false);
+      expect(JSON.stringify(authCap.body)).not.toContain(merchantSentinel);
+
+      // 2. Checkout returns truthful livePspConfigured: false & livePspAvailable: false even when LIVE_PSP_MERCHANT_ID is set
+      const sandboxCheckout = await request(app)
+        .post('/api/v1/payments/sandbox/checkout')
+        .set('Authorization', 'Bearer token_client')
+        .send({
+          firmId: 'firm_demo',
+          invoiceId: 'inv_demo',
+          amount: 1_000_000,
+          currencyUnit: 'IRT',
+          invoiceTitle: 'تست قابلیت درگاه آزمایشی',
+        });
+      expect(sandboxCheckout.status).toBe(200);
+      expect(sandboxCheckout.body.gatewayMode).toBe('SANDBOX');
+      expect(sandboxCheckout.body.livePspConfigured).toBe(false);
+      expect(sandboxCheckout.body.livePspImplemented).toBe(false);
+      expect(sandboxCheckout.body.livePspCredentialsPresent).toBe(true);
+      expect(sandboxCheckout.body.livePspAvailable).toBe(false);
+      expect(sandboxCheckout.body.livePspStatus).toBe('NOT_IMPLEMENTED');
+      expect(JSON.stringify(sandboxCheckout.body)).not.toContain(merchantSentinel);
+
+      // 3. Client-supplied LIVE / unsupported gatewayMode on sandbox checkout/verify is rejected
+      const overrideBodyLive = await request(app)
+        .post('/api/v1/payments/sandbox/checkout')
+        .set('Authorization', 'Bearer token_client')
+        .send({
+          firmId: 'firm_demo',
+          invoiceId: 'inv_demo',
+          amount: 1_000_000,
+          currencyUnit: 'IRT',
+          invoiceTitle: 'درخواست غیرمجاز درگاه واقعی',
+          gatewayMode: 'LIVE',
+        });
+      expect(overrideBodyLive.status).toBe(501);
+      expect(overrideBodyLive.body.error.code).toBe('LIVE_PSP_NOT_IMPLEMENTED');
+
+      const overrideHeaderLive = await request(app)
+        .post('/api/v1/payments/sandbox/verify')
+        .set('Authorization', 'Bearer token_client')
+        .set('x-gateway-mode', 'LIVE_PSP')
+        .send({
+          sessionToken: sandboxCheckout.body.sessionToken,
+          simulateOutcome: 'SUCCEED',
+        });
+      expect(overrideHeaderLive.status).toBe(501);
+      expect(overrideHeaderLive.body.error.code).toBe('LIVE_PSP_NOT_IMPLEMENTED');
+
+      const overrideUnsupported = await request(app)
+        .post('/api/v1/payments/sandbox/checkout')
+        .set('Authorization', 'Bearer token_client')
+        .send({
+          firmId: 'firm_demo',
+          invoiceId: 'inv_demo',
+          amount: 1_000_000,
+          currencyUnit: 'IRT',
+          invoiceTitle: 'درگاه نامعتبر',
+          gatewayMode: 'CRYPTO_GATEWAY',
+        });
+      expect(overrideUnsupported.status).toBe(400);
+      expect(overrideUnsupported.body.error.code).toBe('UNSUPPORTED_GATEWAY_MODE');
+
+      // 4. Dedicated /payments/live/* endpoints fail closed with 501 LIVE_PSP_NOT_IMPLEMENTED
+      const liveCheckoutRes = await request(app)
+        .post('/api/v1/payments/live/checkout')
+        .set('Authorization', 'Bearer token_client')
+        .send({ firmId: 'firm_demo', invoiceId: 'inv_demo', amount: 1_000_000 });
+      expect(liveCheckoutRes.status).toBe(501);
+      expect(liveCheckoutRes.body.error.code).toBe('LIVE_PSP_NOT_IMPLEMENTED');
+
+      const liveVerifyRes = await request(app)
+        .post('/api/v1/payments/live/verify')
+        .set('Authorization', 'Bearer token_client')
+        .send({ sessionToken: sandboxCheckout.body.sessionToken });
+      expect(liveVerifyRes.status).toBe(501);
+      expect(liveVerifyRes.body.error.code).toBe('LIVE_PSP_NOT_IMPLEMENTED');
+
+      // 5. Server fails closed (503 LIVE_PSP_NOT_IMPLEMENTED) if LIVE_PSP_ENABLED=true while unimplemented
+      process.env.LIVE_PSP_ENABLED = 'true';
+      const misconfiguredCheckout = await request(app)
+        .post('/api/v1/payments/sandbox/checkout')
+        .set('Authorization', 'Bearer token_client')
+        .send({
+          firmId: 'firm_demo',
+          invoiceId: 'inv_demo',
+          amount: 1_000_000,
+          currencyUnit: 'IRT',
+          invoiceTitle: 'تست فعال‌سازی اشتباه درگاه واقعی',
+        });
+      expect(misconfiguredCheckout.status).toBe(503);
+      expect(misconfiguredCheckout.body.error.code).toBe('LIVE_PSP_NOT_IMPLEMENTED');
+
+      const misconfiguredVerify = await request(app)
+        .post('/api/v1/payments/sandbox/verify')
+        .set('Authorization', 'Bearer token_client')
+        .send({
+          sessionToken: sandboxCheckout.body.sessionToken,
+          simulateOutcome: 'SUCCEED',
+        });
+      expect(misconfiguredVerify.status).toBe(503);
+      expect(misconfiguredVerify.body.error.code).toBe('LIVE_PSP_NOT_IMPLEMENTED');
+    } finally {
+      if (prevMerchant !== undefined) process.env.LIVE_PSP_MERCHANT_ID = prevMerchant;
+      else delete process.env.LIVE_PSP_MERCHANT_ID;
+      if (prevLiveEnabled !== undefined) process.env.LIVE_PSP_ENABLED = prevLiveEnabled;
+      else delete process.env.LIVE_PSP_ENABLED;
+    }
+  });
 });
 

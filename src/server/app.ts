@@ -106,7 +106,15 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
   );
   app.use(express.json({ limit: '1mb' }));
 
-  app.use('/api/v1', createHealthRouter(options.healthOptions));
+  app.use(
+    '/api/v1',
+    createHealthRouter({
+      ...options.healthOptions,
+      paymentGateway: options.healthOptions?.paymentGateway ?? paymentGateway,
+      paymentSessionStore:
+        options.healthOptions?.paymentSessionStore ?? options.paymentSessionStore,
+    }),
+  );
   app.use('/api/v1', createAuthRouter(options.verifyToken, revocationStore, authorizationStore));
   app.use('/api/v1', createAdminUsersRouter(options.verifyToken, revocationStore, authorizationStore));
   app.use(

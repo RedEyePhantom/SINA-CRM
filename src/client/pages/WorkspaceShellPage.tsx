@@ -185,14 +185,26 @@ interface HealthApiResponse {
   phase: string;
   environment?: string;
   timezone: string;
+  issues?: string[];
   capabilities?: {
     aiConfigured: boolean;
     emailConfigured: boolean;
     smsConfigured: boolean;
     paymentGatewayMode: string;
+    payment?: {
+      activeGatewayMode: 'SANDBOX' | 'LIVE_PSP' | 'UNAVAILABLE';
+      sandboxAvailable: boolean;
+      livePspImplemented: boolean;
+      livePspCredentialsPresent: boolean;
+      livePspEnabled: boolean;
+      livePspAvailable: boolean;
+      serviceStatus: 'OPERATIONAL_SANDBOX' | 'OPERATIONAL_LIVE' | 'MISCONFIGURED' | 'UNAVAILABLE';
+    };
   };
   checks?: {
     ready?: boolean;
+    paymentSandboxReady?: boolean;
+    paymentLiveReady?: boolean;
   };
   timestamp: string;
   traceId: string | null;
@@ -431,7 +443,13 @@ export function WorkspaceShellPage({
                   <p className="text-xs text-[#6B7280] dark:text-[#94A3B8]">وضعیت درگاه و هوش مصنوعی</p>
                   <p className="mt-1.5 text-xs text-[#111827] dark:text-[#F8FAFC]">
                     {healthInfo.capabilities?.aiConfigured ? 'هوش مصنوعی متصل' : 'نیازمند GEMINI_API_KEY'} ·{' '}
-                    {healthInfo.capabilities?.paymentGatewayMode === 'LIVE_CONFIGURED' ? 'درگاه اصلی' : 'درگاه Sandbox'}
+                    {healthInfo.capabilities?.payment?.livePspAvailable
+                      ? 'درگاه واقعی فعال'
+                      : healthInfo.capabilities?.payment?.sandboxAvailable ||
+                          (healthInfo.capabilities?.paymentGatewayMode === 'SANDBOX' &&
+                            healthInfo.checks?.paymentSandboxReady !== false)
+                        ? 'درگاه Sandbox فعال (درگاه واقعی پیاده‌سازی نشده)'
+                        : 'درگاه پرداخت غیرفعال / نیازمند پیکربندی'}
                   </p>
                 </div>
                 <div className="py-1">

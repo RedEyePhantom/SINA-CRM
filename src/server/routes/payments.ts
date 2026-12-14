@@ -23,11 +23,60 @@ import {
   createRequireFirebaseAuth,
   type TokenVerifier,
 } from '../middleware/requireFirebaseAuth.ts';
+import type { TracedRequest } from '../middleware/traceId.ts';
 
 function getOptionalStringField(body: unknown, key: string): string | undefined {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
   const val = (body as Record<string, unknown>)[key];
   return typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined;
+}
+
+function getRawRequestedGatewayMode(req: FirmAuthorizedRequest): string | undefined {
+  const bodyMode =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>).gatewayMode
+      : undefined;
+  if (typeof bodyMode === 'string') {
+    return bodyMode.trim();
+  }
+  if (bodyMode !== undefined && bodyMode !== null) {
+    return '__INVALID_TYPE__';
+  }
+  const queryMode = req.query?.gatewayMode;
+  if (typeof queryMode === 'string' && queryMode.trim().length > 0) {
+    return queryMode.trim();
+  }
+  const headerMode = req.headers['x-gateway-mode'];
+  if (typeof headerMode === 'string' && headerMode.trim().length > 0) {
+    return headerMode.trim();
+  }
+  return undefined;
+}
+
+function assertSandboxGatewayModeRequested(req: FirmAuthorizedRequest): void {
+  const requested = getRawRequestedGatewayMode(req);
+  if (requested === undefined) return;
+  const normalized = requested.toUpperCase();
+  if (normalized === 'SANDBOX') return;
+
+  if (
+    normalized === 'LIVE' ||
+    normalized === 'LIVE_PSP' ||
+    normalized === 'PRODUCTION' ||
+    normalized === 'REAL'
+  ) {
+    throw new AppHttpError(
+      501,
+      'LIVE_PSP_NOT_IMPLEMENTED',
+      'درگاه پرداخت بانکی واقعی در این نسخه پیاده‌سازی و فعال نشده است؛ صرفاً درگاه آزمایشی (Sandbox) در دسترس است.',
+    );
+  }
+
+  throw new AppHttpError(
+    400,
+    'UNSUPPORTED_GATEWAY_MODE',
+    'نوع درگاه پرداخت درخواستی پشتیبانی نمی‌شود.',
+  );
 }
 
 export function createPaymentsRouter(
@@ -43,10 +92,48 @@ export function createPaymentsRouter(
     authorizationStore,
   );
 
+  router.get(
+    '/payments/capabilities',
+    requireFirebaseAuth,
+    asyncRouteHandler<TracedRequest>(async (req, res) => {
+      const capabilities = gateway.getCapabilities();
+      res.status(200).json({
+        capabilities,
+        traceId: req.traceId ?? null,
+      });
+    }),
+  );
+
+  router.post(
+    '/payments/live/checkout',
+    requireFirebaseAuth,
+    asyncRouteHandler<TracedRequest>(async () => {
+      throw new AppHttpError(
+        501,
+        'LIVE_PSP_NOT_IMPLEMENTED',
+        'درگاه پرداخت بانکی واقعی هنوز پیاده‌سازی نشده است و امکان شروع تراکنش واقعی وجود ندارد.',
+      );
+    }),
+  );
+
+  router.post(
+    '/payments/live/verify',
+    requireFirebaseAuth,
+    asyncRouteHandler<TracedRequest>(async () => {
+      throw new AppHttpError(
+        501,
+        'LIVE_PSP_NOT_IMPLEMENTED',
+        'درگاه پرداخت بانکی واقعی هنوز پیاده‌سازی نشده است و امکان تایید تراکنش واقعی وجود ندارد.',
+      );
+    }),
+  );
+
   router.post(
     '/payments/sandbox/checkout',
     requireFirebaseAuth,
     asyncRouteHandler<FirmAuthorizedRequest>(async (req, res) => {
+      assertSandboxGatewayModeRequested(req);
+
       const parsed = sandboxCheckoutSchema.safeParse(req.body);
       if (!parsed.success || !req.authUser?.uid) {
         res.status(400).json({
@@ -112,6 +199,8 @@ export function createPaymentsRouter(
     '/payments/sandbox/verify',
     requireFirebaseAuth,
     asyncRouteHandler<FirmAuthorizedRequest>(async (req, res) => {
+      assertSandboxGatewayModeRequested(req);
+
       const parsed = sandboxVerifySchema.safeParse(req.body);
       if (!parsed.success || !req.authUser?.uid) {
         res.status(400).json({

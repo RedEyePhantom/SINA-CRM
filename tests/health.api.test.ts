@@ -42,7 +42,10 @@ describe('API v1 Foundation, Health Readiness & Error Envelope', () => {
       expect(devRes.body.issues).toEqual([]);
       expect(devRes.body.checks.ready).toBe(true);
       expect(devRes.body.timezone).toBe('Asia/Tehran');
-      expect(['SANDBOX', 'LIVE_CONFIGURED']).toContain(devRes.body.capabilities.paymentGatewayMode);
+      expect(devRes.body.capabilities.paymentGatewayMode).toBe('SANDBOX');
+      expect(devRes.body.capabilities.payment.sandboxAvailable).toBe(true);
+      expect(devRes.body.capabilities.payment.livePspImplemented).toBe(false);
+      expect(devRes.body.capabilities.payment.livePspAvailable).toBe(false);
       expect(devRes.body.traceId).toBe(devRes.headers['x-trace-id']);
 
       await withTempDistHtml(async (distIndexPath) => {
@@ -318,6 +321,184 @@ describe('API v1 Foundation, Health Readiness & Error Envelope', () => {
       else delete process.env.RATE_LIMIT_MAX_PER_MINUTE;
       if (prevWebhook !== undefined) process.env.EMAIL_PROVIDER_WEBHOOK_URL = prevWebhook;
       else delete process.env.EMAIL_PROVIDER_WEBHOOK_URL;
+    }
+  });
+
+  it('Block 05-HOTFIX: enforces payment readiness integrity across all LIVE_PSP, secret, session store, invalid config, and recovery scenarios without leaking credentials', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.PAYMENT_SANDBOX_SECRET;
+    const prevMerchant = process.env.LIVE_PSP_MERCHANT_ID;
+    const prevLiveEnabled = process.env.LIVE_PSP_ENABLED;
+    const secretSentinel = 'super_secret_hmac_key_05_hotfix_32';
+    const merchantSentinel = 'MERCHANT_CONFIDENTIAL_987654';
+
+    try {
+      const { evaluatePaymentCapabilities } = await import('../src/server/lib/paymentGateway.ts');
+      const { InMemoryAtomicPaymentSessionStore } = await import('./helpers/testAuthStore.ts');
+
+      await withTempDistHtml(async (distIndexPath) => {
+        // Scenario 4: Prod + missing PAYMENT_SANDBOX_SECRET + LIVE_PSP_MERCHANT_ID SET MUST fail readiness
+        process.env.NODE_ENV = 'production';
+        delete process.env.PAYMENT_SANDBOX_SECRET;
+        delete process.env.LIVE_PSP_ENABLED;
+        process.env.LIVE_PSP_MERCHANT_ID = merchantSentinel;
+
+        const bypassAttemptApp = createApiApp({
+          healthOptions: {
+            distIndexPath,
+            checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 5, statusCode: 404 }),
+          },
+        });
+
+        const bypassReady = await request(bypassAttemptApp).get('/api/v1/health/ready');
+        expect(bypassReady.status).toBe(503);
+        expect(bypassReady.body.status).toBe('not_ready');
+        expect(bypassReady.body.phase).toBe('DEGRADED');
+        expect(bypassReady.body.issues).toContain('PAYMENT_SANDBOX_SECRET_MISSING');
+        expect(bypassReady.body.capabilities.paymentGatewayMode).toBe('UNAVAILABLE');
+        expect(bypassReady.body.capabilities.payment.sandboxAvailable).toBe(false);
+        expect(bypassReady.body.capabilities.payment.livePspImplemented).toBe(false);
+        expect(bypassReady.body.capabilities.payment.livePspCredentialsPresent).toBe(true);
+        expect(bypassReady.body.capabilities.payment.livePspAvailable).toBe(false);
+        expect(JSON.stringify(bypassReady.body)).not.toContain(merchantSentinel);
+
+        const bypassHealth = await request(bypassAttemptApp).get('/api/v1/health');
+        expect(bypassHealth.status).toBe(200);
+        expect(bypassHealth.body.status).toBe('degraded');
+        expect(bypassHealth.body.phase).toBe('DEGRADED');
+        expect(bypassHealth.body.phase).not.toBe('PRODUCTION_READY');
+        expect(bypassHealth.body.checks.paymentSandboxReady).toBe(false);
+        expect(bypassHealth.body.checks.paymentLiveReady).toBe(false);
+        expect(bypassHealth.body.capabilities.paymentGatewayMode).not.toBe('LIVE_CONFIGURED');
+        expect(JSON.stringify(bypassHealth.body)).not.toContain(merchantSentinel);
+
+        // Scenario 5: Prod + valid PAYMENT_SANDBOX_SECRET + LIVE_PSP_MERCHANT_ID SET (live disabled/not implemented)
+        // Sandbox IS ready & clearly labeled SANDBOX; live remains NOT_IMPLEMENTED / false
+        process.env.PAYMENT_SANDBOX_SECRET = secretSentinel;
+        const sandboxWithCredsHealth = await request(bypassAttemptApp).get('/api/v1/health');
+        expect(sandboxWithCredsHealth.status).toBe(200);
+        expect(sandboxWithCredsHealth.body.status).toBe('ok');
+        expect(sandboxWithCredsHealth.body.phase).toBe('PRODUCTION_READY');
+        expect(sandboxWithCredsHealth.body.capabilities.paymentGatewayMode).toBe('SANDBOX');
+        expect(sandboxWithCredsHealth.body.capabilities.payment.sandboxAvailable).toBe(true);
+        expect(sandboxWithCredsHealth.body.capabilities.payment.livePspImplemented).toBe(false);
+        expect(sandboxWithCredsHealth.body.capabilities.payment.livePspCredentialsPresent).toBe(true);
+        expect(sandboxWithCredsHealth.body.capabilities.payment.livePspEnabled).toBe(false);
+        expect(sandboxWithCredsHealth.body.capabilities.payment.livePspAvailable).toBe(false);
+        expect(sandboxWithCredsHealth.body.capabilities.payment.serviceStatus).toBe('OPERATIONAL_SANDBOX');
+        expect(JSON.stringify(sandboxWithCredsHealth.body)).not.toContain(secretSentinel);
+        expect(JSON.stringify(sandboxWithCredsHealth.body)).not.toContain(merchantSentinel);
+
+        // Scenario 6: Explicit LIVE_PSP_ENABLED=true while live PSP integration is NOT implemented -> 503 DEGRADED
+        process.env.LIVE_PSP_ENABLED = 'true';
+        const liveEnabledUnimplReady = await request(bypassAttemptApp).get('/api/v1/health/ready');
+        expect(liveEnabledUnimplReady.status).toBe(503);
+        expect(liveEnabledUnimplReady.body.status).toBe('not_ready');
+        expect(liveEnabledUnimplReady.body.phase).toBe('DEGRADED');
+        expect(liveEnabledUnimplReady.body.issues).toContain('LIVE_PSP_NOT_IMPLEMENTED');
+        expect(liveEnabledUnimplReady.body.capabilities.payment.livePspAvailable).toBe(false);
+        expect(liveEnabledUnimplReady.body.capabilities.payment.livePspEnabled).toBe(true);
+        expect(liveEnabledUnimplReady.body.capabilities.payment.activeGatewayMode).toBe('UNAVAILABLE');
+
+        // Scenario 7 & 8 & 9: Simulated live PSP adapter capability matrix (Rows 7, 8, 9)
+        delete process.env.LIVE_PSP_ENABLED;
+        const row7Disabled = evaluatePaymentCapabilities({
+          isProduction: true,
+          livePspAdapterImplemented: true,
+          sessionStore: { isPersistent: true },
+        });
+        expect(row7Disabled.livePspImplemented).toBe(true);
+        expect(row7Disabled.livePspEnabled).toBe(false);
+        expect(row7Disabled.livePspAvailable).toBe(false);
+        expect(row7Disabled.activeGatewayMode).toBe('SANDBOX');
+        expect(row7Disabled.ready).toBe(true);
+
+        process.env.LIVE_PSP_ENABLED = 'true';
+        delete process.env.LIVE_PSP_MERCHANT_ID;
+        const row8MissingCredsApp = createApiApp({
+          healthOptions: {
+            distIndexPath,
+            livePspAdapterImplemented: true,
+            checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 4, statusCode: 404 }),
+          },
+        });
+        const row8Ready = await request(row8MissingCredsApp).get('/api/v1/health/ready');
+        expect(row8Ready.status).toBe(503);
+        expect(row8Ready.body.issues).toContain('LIVE_PSP_CREDENTIALS_MISSING');
+        expect(row8Ready.body.capabilities.payment.livePspAvailable).toBe(false);
+
+        process.env.LIVE_PSP_MERCHANT_ID = merchantSentinel;
+        const row9LiveReady = evaluatePaymentCapabilities({
+          isProduction: true,
+          livePspAdapterImplemented: true,
+          livePspOperational: true,
+          sessionStore: { isPersistent: true },
+        });
+        expect(row9LiveReady.livePspAvailable).toBe(true);
+        expect(row9LiveReady.livePspVerified).toBe(true);
+        expect(row9LiveReady.activeGatewayMode).toBe('LIVE_PSP');
+        expect(row9LiveReady.serviceStatus).toBe('OPERATIONAL_LIVE');
+        expect(row9LiveReady.ready).toBe(true);
+
+        // Scenario 9 (Part C1): Persistent payment session store unavailable or non-persistent in prod -> 503
+        delete process.env.LIVE_PSP_ENABLED;
+        const sharedNonPersistent = new InMemoryAtomicPaymentSessionStore({ isPersistent: false });
+        const nonPersistentApp = createApiApp({
+          paymentSessionStore: sharedNonPersistent,
+          healthOptions: {
+            distIndexPath,
+            checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 4, statusCode: 404 }),
+          },
+        });
+        const nonPersistentReady = await request(nonPersistentApp).get('/api/v1/health/ready');
+        expect(nonPersistentReady.status).toBe(503);
+        expect(nonPersistentReady.body.phase).toBe('DEGRADED');
+        expect(nonPersistentReady.body.issues).toContain('PAYMENT_SESSION_STORE_UNAVAILABLE');
+        expect(nonPersistentReady.body.checks.paymentSessionStoreReady).toBe(false);
+        expect(nonPersistentReady.body.checks.paymentSandboxReady).toBe(false);
+
+        // Scenario 10 & 11 (Part C1): Store temporary outage + invalid config -> DEGRADED 503, then full recovery -> 200
+        let storeHealthy = false;
+        const recoverableStore = new InMemoryAtomicPaymentSessionStore({ isPersistent: true });
+        process.env.PAYMENT_SANDBOX_SECRET = 'MY_PLACEHOLDER_SECRET_IN_PROD';
+        process.env.LIVE_PSP_ENABLED = 'invalid_bool';
+        const recoveringApp = createApiApp({
+          paymentSessionStore: recoverableStore,
+          healthOptions: {
+            distIndexPath,
+            checkFirestoreDependency: async () => ({ reachable: true, latencyMs: 5, statusCode: 404 }),
+            checkPaymentSessionStore: () => storeHealthy,
+          },
+        });
+
+        const degradedRes = await request(recoveringApp).get('/api/v1/health/ready');
+        expect(degradedRes.status).toBe(503);
+        expect(degradedRes.body.phase).toBe('DEGRADED');
+        expect(degradedRes.body.issues).toContain('PAYMENT_SESSION_STORE_UNAVAILABLE');
+        expect(degradedRes.body.issues).toContain('INVALID_PAYMENT_CONFIG');
+        expect(degradedRes.body.issues).toContain('INVALID_ENV_CONFIG');
+        expect(JSON.stringify(degradedRes.body)).not.toContain('MY_PLACEHOLDER_SECRET_IN_PROD');
+
+        // Restore store & config -> recovers to PRODUCTION_READY 200
+        storeHealthy = true;
+        process.env.PAYMENT_SANDBOX_SECRET = secretSentinel;
+        process.env.LIVE_PSP_ENABLED = 'false';
+        const recoveredRes = await request(recoveringApp).get('/api/v1/health/ready');
+        expect(recoveredRes.status).toBe(200);
+        expect(recoveredRes.body.status).toBe('ready');
+        expect(recoveredRes.body.phase).toBe('PRODUCTION_READY');
+        expect(recoveredRes.body.issues).toEqual([]);
+        expect(recoveredRes.body.checks.paymentSandboxReady).toBe(true);
+        expect(recoveredRes.body.checks.paymentSessionStoreReady).toBe(true);
+      });
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevSecret !== undefined) process.env.PAYMENT_SANDBOX_SECRET = prevSecret;
+      else delete process.env.PAYMENT_SANDBOX_SECRET;
+      if (prevMerchant !== undefined) process.env.LIVE_PSP_MERCHANT_ID = prevMerchant;
+      else delete process.env.LIVE_PSP_MERCHANT_ID;
+      if (prevLiveEnabled !== undefined) process.env.LIVE_PSP_ENABLED = prevLiveEnabled;
+      else delete process.env.LIVE_PSP_ENABLED;
     }
   });
 });

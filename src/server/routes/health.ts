@@ -2,6 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import firebaseConfig from '../../../firebase-applet-config.json' with { type: 'json' };
+import {
+  defaultPaymentGateway,
+  type PaymentCapabilitySnapshot,
+  type PaymentGatewayAdapter,
+  type PaymentSessionStore,
+} from '../lib/paymentGateway.ts';
 import { asyncRouteHandler } from '../middleware/authorizeFirmOperation.ts';
 import type { TracedRequest } from '../middleware/traceId.ts';
 
@@ -19,6 +25,11 @@ export interface HealthRouterOptions {
   firestoreProbeTimeoutMs?: number;
   fetchImpl?: typeof fetch;
   distIndexPath?: string;
+  paymentGateway?: PaymentGatewayAdapter;
+  paymentSessionStore?: PaymentSessionStore;
+  checkPaymentSessionStore?: () => Promise<boolean> | boolean;
+  livePspAdapterImplemented?: boolean;
+  livePspOperational?: boolean;
 }
 
 const VALID_NODE_ENVS = new Set(['development', 'production', 'test']);
@@ -76,7 +87,7 @@ export function createDefaultFirestoreHealthChecker(
   };
 }
 
-function hasInvalidEnvConfiguration(isProduction: boolean, livePspConfigured: boolean): boolean {
+function hasInvalidNonPaymentEnvConfiguration(): boolean {
   const rawNodeEnv = process.env.NODE_ENV;
   if (rawNodeEnv !== undefined && rawNodeEnv.trim() !== '' && !VALID_NODE_ENVS.has(rawNodeEnv.trim())) {
     return true;
@@ -109,31 +120,25 @@ function hasInvalidEnvConfiguration(isProduction: boolean, livePspConfigured: bo
     return true;
   }
 
-  const rawSandboxSecret = process.env.PAYMENT_SANDBOX_SECRET;
-  if (rawSandboxSecret !== undefined && rawSandboxSecret.trim().length > 0) {
-    const trimmed = rawSandboxSecret.trim();
-    const isPlaceholder =
-      trimmed.startsWith('MY_') || trimmed === 'changeme' || trimmed === 'secret';
-    if (trimmed.length < 16 || /\s/.test(trimmed) || (isProduction && isPlaceholder)) {
-      return true;
-    }
-  } else if (
-    isProduction &&
-    !livePspConfigured &&
-    rawSandboxSecret !== undefined &&
-    rawSandboxSecret.length > 0
-  ) {
-    // Whitespace-only secret in production is invalid env config
-    return true;
-  }
-
   return false;
 }
 
 async function evaluateHealthChecks(
   checkFirestore: FirestoreHealthChecker,
-  options: { distIndexPath?: string } = {},
-) {
+  options: HealthRouterOptions = {},
+): Promise<{
+  isProduction: boolean;
+  distBuilt: boolean;
+  aiConfigured: boolean;
+  emailConfigured: boolean;
+  smsConfigured: boolean;
+  payment: PaymentCapabilitySnapshot;
+  envConfigInvalid: boolean;
+  firestoreCheck: FirestoreHealthCheckResult;
+  readinessIssues: string[];
+  ready: boolean;
+  phase: 'DEGRADED' | 'PRODUCTION_READY' | 'DEVELOPMENT_READY';
+}> {
   const rawNodeEnv = process.env.NODE_ENV?.trim();
   const isProduction = rawNodeEnv === 'production';
   const distIndexPath = options.distIndexPath ?? path.resolve(process.cwd(), 'dist', 'index.html');
@@ -149,27 +154,60 @@ async function evaluateHealthChecks(
       process.env.SMS_PROVIDER_WEBHOOK_URL?.trim() &&
       isValidHttpUrl(process.env.SMS_PROVIDER_WEBHOOK_URL.trim()),
   );
-  const paymentSandboxSecretConfigured = Boolean(process.env.PAYMENT_SANDBOX_SECRET?.trim());
-  const livePspConfigured = Boolean(process.env.LIVE_PSP_MERCHANT_ID?.trim());
-  const envConfigInvalid = hasInvalidEnvConfiguration(isProduction, livePspConfigured);
 
   const firestoreCheck = await checkFirestore();
 
-  const readinessIssues: string[] = [];
-  if (!firestoreCheck.reachable) {
-    readinessIssues.push('FIRESTORE_UNREACHABLE');
-  }
-  if (isProduction && !distBuilt) {
-    readinessIssues.push('PRODUCTION_DIST_MISSING');
-  }
-  if (isProduction && !paymentSandboxSecretConfigured && !livePspConfigured) {
-    readinessIssues.push('PAYMENT_SANDBOX_SECRET_MISSING');
-  }
-  if (envConfigInvalid) {
-    readinessIssues.push('INVALID_ENV_CONFIG');
+  const activeGateway = options.paymentGateway ?? defaultPaymentGateway;
+  let sessionStoreAvailable: boolean;
+  let storePersistentFlag: boolean;
+
+  if (options.paymentSessionStore) {
+    storePersistentFlag = options.paymentSessionStore.isPersistent;
+    sessionStoreAvailable = options.checkPaymentSessionStore
+      ? Boolean(await options.checkPaymentSessionStore())
+      : options.paymentSessionStore.isPersistent && options.paymentSessionStore.unavailable !== true;
+  } else {
+    storePersistentFlag = activeGateway.isPersistentStore;
+    if (options.checkPaymentSessionStore) {
+      sessionStoreAvailable = Boolean(await options.checkPaymentSessionStore());
+    } else if (activeGateway.isFirestoreBacked) {
+      sessionStoreAvailable = activeGateway.isPersistentStore && firestoreCheck.reachable;
+    } else {
+      sessionStoreAvailable = activeGateway.isPersistentStore;
+    }
   }
 
-  const ready = readinessIssues.length === 0;
+  const payment = activeGateway.getCapabilities({
+    isProduction,
+    sessionStore: {
+      isPersistent: storePersistentFlag,
+      unavailable: !sessionStoreAvailable,
+    },
+    sessionStoreAvailable,
+    livePspAdapterImplemented: options.livePspAdapterImplemented,
+    livePspOperational: options.livePspOperational,
+  });
+
+  const nonPaymentEnvInvalid = hasInvalidNonPaymentEnvConfiguration();
+  const paymentEnvInvalid = payment.issues.includes('INVALID_PAYMENT_CONFIG');
+  const envConfigInvalid = nonPaymentEnvInvalid || paymentEnvInvalid;
+
+  const readinessIssues = new Set<string>();
+  if (!firestoreCheck.reachable) {
+    readinessIssues.add('FIRESTORE_UNREACHABLE');
+  }
+  if (isProduction && !distBuilt) {
+    readinessIssues.add('PRODUCTION_DIST_MISSING');
+  }
+  for (const issue of payment.issues) {
+    readinessIssues.add(issue);
+  }
+  if (envConfigInvalid) {
+    readinessIssues.add('INVALID_ENV_CONFIG');
+  }
+
+  const issues = Array.from(readinessIssues);
+  const ready = issues.length === 0 && payment.ready;
   const phase = !ready
     ? 'DEGRADED'
     : isProduction
@@ -182,11 +220,10 @@ async function evaluateHealthChecks(
     aiConfigured,
     emailConfigured,
     smsConfigured,
-    paymentSandboxSecretConfigured,
-    livePspConfigured,
+    payment,
     envConfigInvalid,
     firestoreCheck,
-    readinessIssues,
+    readinessIssues: issues,
     ready,
     phase,
   };
@@ -204,9 +241,7 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
   router.get(
     '/health',
     asyncRouteHandler<TracedRequest>(async (req, res) => {
-      const checks = await evaluateHealthChecks(checkFirestore, {
-        distIndexPath: options.distIndexPath,
-      });
+      const checks = await evaluateHealthChecks(checkFirestore, options);
       res.status(200).json({
         status: checks.ready ? 'ok' : 'degraded',
         service: 'sina-legal-automation',
@@ -218,16 +253,16 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
           aiConfigured: checks.aiConfigured,
           emailConfigured: checks.emailConfigured,
           smsConfigured: checks.smsConfigured,
-          paymentGatewayMode: checks.livePspConfigured ? 'LIVE_CONFIGURED' : 'SANDBOX',
+          paymentGatewayMode: checks.payment.activeGatewayMode,
+          payment: checks.payment,
         },
         checks: {
           distBuilt: checks.distBuilt,
           firestoreReachable: checks.firestoreCheck.reachable,
           firestoreLatencyMs: checks.firestoreCheck.latencyMs,
-          paymentSandboxReady: checks.isProduction
-            ? (checks.paymentSandboxSecretConfigured || checks.livePspConfigured) &&
-              !checks.envConfigInvalid
-            : !checks.envConfigInvalid,
+          paymentSandboxReady: checks.payment.sandboxAvailable,
+          paymentLiveReady: checks.payment.livePspAvailable,
+          paymentSessionStoreReady: checks.payment.persistentSessionStoreAvailable,
           envConfigValid: !checks.envConfigInvalid,
           externalEmailWebhook: checks.emailConfigured,
           externalSmsWebhook: checks.smsConfigured,
@@ -252,9 +287,7 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
   router.get(
     '/health/ready',
     asyncRouteHandler<TracedRequest>(async (req, res) => {
-      const checks = await evaluateHealthChecks(checkFirestore, {
-        distIndexPath: options.distIndexPath,
-      });
+      const checks = await evaluateHealthChecks(checkFirestore, options);
       const statusCode = checks.ready ? 200 : 503;
       res.status(statusCode).json({
         status: checks.ready ? 'ready' : 'not_ready',
@@ -262,11 +295,18 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
         service: 'sina-legal-automation',
         environment: checks.isProduction ? 'production' : 'development',
         issues: checks.readinessIssues,
+        capabilities: {
+          paymentGatewayMode: checks.payment.activeGatewayMode,
+          payment: checks.payment,
+        },
         checks: {
           distBuilt: checks.distBuilt,
           firestoreReachable: checks.firestoreCheck.reachable,
           firestoreLatencyMs: checks.firestoreCheck.latencyMs,
-          paymentSandboxSecretConfigured: checks.paymentSandboxSecretConfigured,
+          paymentSandboxSecretConfigured: checks.payment.sandboxSigningKeyConfigured,
+          paymentSandboxReady: checks.payment.sandboxAvailable,
+          paymentLiveReady: checks.payment.livePspAvailable,
+          paymentSessionStoreReady: checks.payment.persistentSessionStoreAvailable,
           envConfigValid: !checks.envConfigInvalid,
           aiConfigured: checks.aiConfigured,
           emailConfigured: checks.emailConfigured,
