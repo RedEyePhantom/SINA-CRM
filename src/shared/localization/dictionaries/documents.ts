@@ -1,0 +1,341 @@
+export const DOCS_FA = {
+  // Header & Filters
+  'docs.titleCount': 'مخزن اسناد و پردازش هوشمند متن ({count})',
+  'docs.subtitle':
+    'نگهداری خصوصی بدون لینک عمومی، تاریخچه نسخه‌ها، کنترل سطح دسترسی پورتال موکل و استخراج متن فارسی (OCR).',
+  'docs.requestPortalBtn': 'درخواست مدرک از موکل',
+  'docs.uploadBtn': 'بارگذاری سند جدید',
+  'docs.searchAria': 'جستجو در اسناد و متن استخراج‌شده',
+  'docs.searchPlaceholder': 'جستجو در عنوان، نام فایل، پرونده یا متن OCR...',
+  'docs.categoryFilterAria': 'فیلتر دسته‌بندی سند',
+  'docs.categoryFilterAll': 'همه دسته‌بندی‌ها',
+  'docs.ocrFilterAria': 'فیلتر وضعیت OCR',
+  'docs.ocrFilterAll': 'همه وضعیت‌های OCR',
+  'docs.requestFilterAria': 'فیلتر درخواست‌های پورتال',
+  'docs.requestFilterAll': 'همه اسناد',
+  'docs.requestFilterOnly': 'درخواست‌های موکل',
+  'docs.emptyTitle': 'هنوز سندی در مخزن ثبت نشده است',
+  'docs.emptyDesc':
+    'اسناد پرونده‌ها، لایحه‌ها و مدارک هویتی را در مخزن خصوصی بارگذاری کنید تا با حفظ محرمانگی نگهداری و پردازش شوند.',
+
+  // Table Columns & Rows
+  'docs.colTitle': 'عنوان سند و فایل',
+  'docs.colCategory': 'دسته‌بندی و محرمانگی',
+  'docs.colVersion': 'نسخه و حجم',
+  'docs.colOcr': 'وضعیت OCR',
+  'docs.colActions': 'عملیات',
+  'docs.internalFirmDoc': 'سند داخلی موسسه',
+  'docs.versionNumberLabel': 'نسخه {num}',
+  'docs.awaitingClientFile': 'منتظر فایل موکل',
+  'docs.downloadBtn': 'دانلود',
+  'docs.manageOcrBtn': 'مدیریت و OCR',
+
+  // Inspector View
+  'docs.backBtn': 'بازگشت به مخزن اسناد',
+  'docs.downloadCurrentBtn': 'دانلود نسخه فعلی',
+  'docs.addVersionBtn': 'افزودن نسخه جدید',
+  'docs.revokePortalBtn': 'لغو دسترسی پورتال موکل',
+  'docs.sharePortalBtn': 'اشتراک‌گذاری در پورتال موکل',
+  'docs.deleteBtn': 'حذف سند',
+  'docs.matterRefLabel': 'پرونده {ref} ({title})',
+  'docs.generalFirmDoc': 'سند عمومی موسسه',
+  'docs.metaLine': '{category} · {matterText} · ثبت‌شده توسط {author}',
+  'docs.portalLinkRequirement':
+    'برای فعال‌سازی مشاهده در پورتال موکل، این سند باید به پرونده‌ای متصل باشد که حساب موکل دارد.',
+
+  // Version History
+  'docs.versionsTitleCount': 'تاریخچه نسخه‌ها ({count})',
+  'docs.versionsImmutableBadge': 'تغییرناپذیر و ممیزی‌شده',
+  'docs.versionsLoading': 'در حال دریافت فهرست نسخه‌ها...',
+  'docs.versionsEmptyTitle': 'هنوز فایلی بارگذاری نشده است',
+  'docs.versionsEmptyRequestDesc':
+    'این سند به‌عنوان درخواست ارسال مدرک از موکل ثبت شده و هنوز فایلی ارسال نشده است.',
+  'docs.versionsEmptyDefaultDesc': 'اولین نسخه فایل را بارگذاری کنید.',
+  'docs.versionItemTitle': 'نسخه {num} — {fileName}',
+  'docs.getFileBtn': 'دریافت',
+  'docs.fileSizeLabel': 'حجم: {size}',
+  'docs.uploadedByMeta': 'بارگذاری توسط {author}',
+
+  // OCR Panel
+  'docs.ocrPanelTitle': 'استخراج متن هوشمند (OCR) — مخصوص تیم موسسه',
+  'docs.ocrPanelSubtitle': 'پردازش سمت سرور با مدل هوش مصنوعی و بدون نمایش خروجی OCR در پورتال موکل',
+  'docs.ocrRerunBtn': 'استخراج مجدد متن نسخه فعلی',
+  'docs.ocrRunBtn': 'استخراج متن با هوش مصنوعی (OCR)',
+  'docs.ocrBannerPrefix': 'خطای سرویس استخراج متن:',
+  'docs.ocrEmptyTitle': 'هنوز متن هوشمند برای این سند استخراج نشده است',
+  'docs.ocrEmptyDescCanRun':
+    'با زدن دکمه «استخراج متن با هوش مصنوعی (OCR)»، متن کامل فارسی/لاتین، تاریخ‌ها و اشخاص مندرج در سند استخراج و قابل جستجو می‌شود.',
+  'docs.ocrEmptyDescNoPerm': 'نقش کاربری شما مجوز اجرای استخراج متن هوشمند را ندارد.',
+  'docs.ocrEmptyDescNoFile': 'ابتدا فایلی برای این سند بارگذاری شود تا امکان پردازش OCR فراهم گردد.',
+  'docs.ocrOutputVersion': 'خروجی نسخه {num}',
+  'docs.confidenceHigh': 'دقت بالا',
+  'docs.confidenceMedium': 'دقت متوسط',
+  'docs.confidenceLow': 'نیازمند بازبینی دقیق',
+  'docs.ocrSummaryTitle': 'خلاصه حقوقی استخراج‌شده',
+  'docs.ocrDatesTitle': 'تاریخ‌های شناسایی‌شده',
+  'docs.ocrPartiesTitle': 'اشخاص و مراجع شناسایی‌شده',
+  'docs.ocrNoneFound': 'موردی یافت نشد',
+  'docs.ocrTextTitle': 'متن استخراج‌شده سند',
+
+  // Upload Dialog
+  'docs.uploadDialogTitle': 'بارگذاری سند جدید در مخزن خصوصی',
+  'docs.uploadDialogDesc':
+    'فایل‌ها بدون لینک عمومی و با اعتبارسنجی فرمت (PDF، PNG، JPG، WEBP، TXT تا ۵ مگابایت) ذخیره می‌شوند.',
+  'docs.uploadSubmitBtn': 'ثبت و ذخیره سند',
+  'docs.fieldDocTitle': 'عنوان سند',
+  'docs.fieldDocTitlePlaceholder': 'مثلاً: دادخواست مطالبه وجه به انضمام قرارداد',
+  'docs.fieldMatterOptional': 'پرونده مرتبط (اختیاری)',
+  'docs.fieldMatterGeneralOption': 'سند عمومی موسسه (بدون پرونده)',
+  'docs.fieldCategory': 'دسته‌بندی حقوقی',
+  'docs.fieldConfidentiality': 'سطح دسترسی و محرمانگی',
+  'docs.confHintLinked':
+    'این پرونده به پورتال موکل متصل است و در صورت انتخاب گزینه پورتال، موکل می‌تواند فایل را دریافت کند.',
+  'docs.confHintUnlinked':
+    'برای فعال‌سازی نمایش در پورتال موکل، پرونده‌ای را انتخاب کنید که حساب موکل به آن متصل باشد.',
+  'docs.confHintNoPerm':
+    'اشتراک‌گذاری سند در پورتال موکل تنها در اختیار مدیر موسسه یا وکیل پایه یک است.',
+  'docs.fieldSelectFile': 'انتخاب فایل سند',
+  'docs.selectedFileSummary': 'فایل انتخاب‌شده: {name} ({size})',
+  'docs.autoRunOcrCheckbox': 'اجرای خودکار استخراج متن هوشمند (OCR) بلافاصله پس از ذخیره',
+  'docs.fieldNotes': 'توضیحات تکمیلی',
+  'docs.fieldNotesPlaceholder': 'شماره نامه، توضیح نسخه یا نکات بررسی...',
+
+  // Portal Request Dialog
+  'docs.reqDialogTitle': 'ثبت درخواست ارسال مدرک از موکل',
+  'docs.reqDialogDesc':
+    'این درخواست در پورتال موکل نمایش داده می‌شود تا فایل مورد نیاز را مستقیماً در پرونده بارگذاری کند.',
+  'docs.reqSubmitBtn': 'ارسال درخواست به پورتال',
+  'docs.reqNoPortalMattersTitle': 'هیچ پرونده‌ای به حساب کاربری پورتال موکل متصل نیست',
+  'docs.reqNoPortalMattersDesc':
+    'ابتدا در بخش پرونده‌ها، حساب کاربری موکل را به پرونده مورد نظر متصل کنید تا امکان درخواست مدرک از پورتال فعال شود.',
+  'docs.reqMatterLabel': 'پرونده متصل به پورتال موکل',
+  'docs.reqTitleLabel': 'عنوان مدرک درخواستی',
+  'docs.reqTitlePlaceholder': 'مثلاً: تصویر اصل مبایعه‌نامه یا وکالت‌نامه رسمی',
+  'docs.reqCategoryLabel': 'دسته‌بندی مدرک',
+  'docs.reqGuidanceLabel': 'راهنمای ارسال برای موکل',
+  'docs.reqGuidancePlaceholder': 'توضیح دهید تصویر تمام صفحات خوانا و در قالب PDF یا JPG ارسال شود...',
+
+  // Toasts & Errors
+  'docs.selectFileErr': 'لطفاً فایل سند را انتخاب کنید',
+  'docs.invalidFileFormErr': 'اطلاعات یا فرمت فایل معتبر نیست',
+  'docs.uploadedToast': 'سند با موفقیت در مخزن خصوصی موسسه ذخیره شد',
+  'docs.ocrSuccessToast': 'استخراج متن هوشمند (OCR) با موفقیت تکمیل شد',
+  'docs.ocrPartialWarnToast': 'سند ذخیره شد اما استخراج متن (OCR) با خطا مواجه گردید',
+  'docs.ocrServiceErrDefault': 'خطا در برقراری ارتباط با سرویس OCR',
+  'docs.uploadErrTitle': 'خطا در بارگذاری سند',
+  'docs.reqNoMatterErr': 'پرونده دارای حساب پورتال موکل انتخاب نشده است',
+  'docs.reqValidationErr': 'اطلاعات درخواست مدرک معتبر نیست',
+  'docs.reqCreatedToast': 'درخواست ارسال مدرک در پورتال موکل ثبت شد',
+  'docs.reqErrTitle': 'خطا در ثبت درخواست مدرک',
+  'docs.downloadErrTitle': 'خطا در دریافت فایل از مخزن خصوصی',
+  'docs.versionAddedToast': 'نسخه {num} با موفقیت ثبت شد',
+  'docs.versionAddErrTitle': 'خطا در افزودن نسخه جدید',
+  'docs.portalSharedToast': 'سند در پورتال موکل قابل مشاهده شد',
+  'docs.portalRevokedToast': 'دسترسی پورتال موکل برای این سند لغو شد',
+  'docs.visibilityErrTitle': 'خطا در تغییر سطح دسترسی موکل',
+  'docs.ocrManualSuccessToast': 'متن و خلاصه سند با موفقیت استخراج شد',
+  'docs.ocrErrTitle': 'خطا در استخراج متن هوشمند (OCR)',
+  'docs.syncErr': 'خطا در همگام‌سازی اسناد',
+  'docs.versionsSyncErr': 'خطا در دریافت نسخه‌های سند',
+
+  // Client Portal Documents
+  'docs.portal.pendingTitleCount': 'درخواست‌های ارسال مدرک از سوی موسسه ({count})',
+  'docs.portal.pendingSubtitle':
+    'مدارک زیر توسط وکیل پرونده درخواست شده‌اند. فایل خوانا (PDF، تصویر یا TXT تا ۵ مگابایت) را ارسال کنید.',
+  'docs.portal.pendingBadge': 'در انتظار ارسال',
+  'docs.portal.uploadRequestedBtn': 'انتخاب و ارسال فایل',
+  'docs.portal.sharedTitleCount': 'اسناد اشتراک‌گذاری‌شده و مدارک ارسالی من ({count})',
+  'docs.portal.sharedSubtitle':
+    'تنها اسنادی که با تایید وکیل پرونده برای مشاهده شما مجاز شده‌اند در این بخش قابل دریافت هستند.',
+  'docs.portal.emptyTitle': 'سندی برای مشاهده در پورتال وجود ندارد',
+  'docs.portal.emptyDesc':
+    'هر مدرکی که وکیل پرونده برای پورتال شما مجاز کند یا از شما درخواست ارسال آن را ثبت نماید اینجا نمایش داده می‌شود.',
+  'docs.portal.colTitle': 'عنوان سند و پرونده',
+  'docs.portal.colCategory': 'نوع سند',
+  'docs.portal.colVersion': 'نسخه و حجم',
+  'docs.portal.colStatus': 'وضعیت',
+  'docs.portal.colDownload': 'دریافت',
+  'docs.portal.firmMatterFallback': 'پرونده موسسه',
+  'docs.portal.availableStatus': 'قابل دریافت توسط موکل',
+  'docs.portal.versionHistoryBtn': 'تاریخچه نسخه‌ها',
+  'docs.portal.backBtn': 'بازگشت به اسناد من',
+  'docs.portal.sharedDocsLabel': 'اسناد اشتراک‌گذاری‌شده',
+  'docs.portal.loadingVersions': 'در حال بارگذاری نسخه‌ها...',
+  'docs.portal.noVersionsTitle': 'فایلی برای نمایش وجود ندارد',
+  'docs.portal.noVersionsDesc': 'هنوز فایلی برای این عنوان در پورتال ثبت نشده است.',
+  'docs.portal.downloadFileBtn': 'دانلود فایل',
+  'docs.portal.downloadErrTitle': 'خطا در دریافت فایل',
+  'docs.portal.uploadSuccessToast': 'مدرک درخواستی با موفقیت بارگذاری و برای وکیل ارسال شد',
+  'docs.portal.uploadErrTitle': 'خطا در ارسال مدرک',
+} as const;
+
+export const DOCS_EN: Record<keyof typeof DOCS_FA, string> = {
+  // Header & Filters
+  'docs.titleCount': 'Private Document Vault & OCR ({count})',
+  'docs.subtitle':
+    'Private chunked storage with zero public links, immutable version history, client portal access controls, and AI OCR extraction.',
+  'docs.requestPortalBtn': 'Request File from Client',
+  'docs.uploadBtn': 'Upload New Document',
+  'docs.searchAria': 'Search documents and extracted OCR text',
+  'docs.searchPlaceholder': 'Search title, file name, matter, or OCR text...',
+  'docs.categoryFilterAria': 'Filter by document category',
+  'docs.categoryFilterAll': 'All Categories',
+  'docs.ocrFilterAria': 'Filter by OCR status',
+  'docs.ocrFilterAll': 'All OCR Statuses',
+  'docs.requestFilterAria': 'Filter by client requests',
+  'docs.requestFilterAll': 'All Documents',
+  'docs.requestFilterOnly': 'Client Requests Only',
+  'docs.emptyTitle': 'No documents uploaded to vault yet',
+  'docs.emptyDesc':
+    'Upload pleadings, evidence, contracts, and KYC records into the firm vault for confidential storage and AI OCR indexing.',
+
+  // Table Columns & Rows
+  'docs.colTitle': 'Document & File',
+  'docs.colCategory': 'Category & Confidentiality',
+  'docs.colVersion': 'Version & Size',
+  'docs.colOcr': 'OCR Status',
+  'docs.colActions': 'Actions',
+  'docs.internalFirmDoc': 'Internal Firm Document',
+  'docs.versionNumberLabel': 'Version {num}',
+  'docs.awaitingClientFile': 'Awaiting client upload',
+  'docs.downloadBtn': 'Download',
+  'docs.manageOcrBtn': 'Manage & OCR',
+
+  // Inspector View
+  'docs.backBtn': 'Back to Vault',
+  'docs.downloadCurrentBtn': 'Download Latest',
+  'docs.addVersionBtn': 'Add New Version',
+  'docs.revokePortalBtn': 'Revoke Portal Access',
+  'docs.sharePortalBtn': 'Share to Client Portal',
+  'docs.deleteBtn': 'Delete Document',
+  'docs.matterRefLabel': 'Matter {ref} ({title})',
+  'docs.generalFirmDoc': 'General Firm Document',
+  'docs.metaLine': '{category} · {matterText} · Uploaded by {author}',
+  'docs.portalLinkRequirement':
+    'To enable Client Portal visibility, bind this document to a matter with a linked client portal account.',
+
+  // Version History
+  'docs.versionsTitleCount': 'Version History ({count})',
+  'docs.versionsImmutableBadge': 'Immutable & Audited',
+  'docs.versionsLoading': 'Loading version history...',
+  'docs.versionsEmptyTitle': 'No file versions uploaded yet',
+  'docs.versionsEmptyRequestDesc':
+    'This record is an open client upload request; no file has been submitted yet.',
+  'docs.versionsEmptyDefaultDesc': 'Upload the first file version.',
+  'docs.versionItemTitle': 'Version {num} — {fileName}',
+  'docs.getFileBtn': 'Download',
+  'docs.fileSizeLabel': 'Size: {size}',
+  'docs.uploadedByMeta': 'Uploaded by {author}',
+
+  // OCR Panel
+  'docs.ocrPanelTitle': 'AI OCR Text Extraction — Firm Staff Only',
+  'docs.ocrPanelSubtitle': 'Server-side AI extraction; OCR output is never exposed in the Client Portal',
+  'docs.ocrRerunBtn': 'Re-run OCR on Current Version',
+  'docs.ocrRunBtn': 'Extract Text with AI OCR',
+  'docs.ocrBannerPrefix': 'OCR Service Error:',
+  'docs.ocrEmptyTitle': 'No OCR text extracted yet',
+  'docs.ocrEmptyDescCanRun':
+    'Click "Extract Text with AI OCR" to extract searchable Persian/Latin text, dates, and mentioned entities.',
+  'docs.ocrEmptyDescNoPerm': 'Your current role does not have permission to run AI OCR extraction.',
+  'docs.ocrEmptyDescNoFile': 'Upload a file version first before running OCR extraction.',
+  'docs.ocrOutputVersion': 'Version {num} Output',
+  'docs.confidenceHigh': 'High Confidence',
+  'docs.confidenceMedium': 'Medium Confidence',
+  'docs.confidenceLow': 'Needs Careful Review',
+  'docs.ocrSummaryTitle': 'Extracted Legal Summary',
+  'docs.ocrDatesTitle': 'Detected Dates',
+  'docs.ocrPartiesTitle': 'Detected Parties & Authorities',
+  'docs.ocrNoneFound': 'None detected',
+  'docs.ocrTextTitle': 'Extracted Document Text',
+
+  // Upload Dialog
+  'docs.uploadDialogTitle': 'Upload Document to Private Vault',
+  'docs.uploadDialogDesc':
+    'Files are stored privately with no public links (PDF, PNG, JPG, WEBP, TXT up to 5 MB).',
+  'docs.uploadSubmitBtn': 'Save Document',
+  'docs.fieldDocTitle': 'Document Title',
+  'docs.fieldDocTitlePlaceholder': 'e.g. Statement of Claim & Contract Exhibit A',
+  'docs.fieldMatterOptional': 'Linked Matter (Optional)',
+  'docs.fieldMatterGeneralOption': 'General Firm Document (No Matter)',
+  'docs.fieldCategory': 'Legal Category',
+  'docs.fieldConfidentiality': 'Access & Confidentiality Level',
+  'docs.confHintLinked':
+    'This matter has an active client portal account; selecting Client Portal lets the client download this file.',
+  'docs.confHintUnlinked':
+    'Select a matter with a linked client portal account to allow sharing in Client Portal.',
+  'docs.confHintNoPerm':
+    'Publishing documents to the Client Portal is restricted to firm managers and lead counsel.',
+  'docs.fieldSelectFile': 'Select Document File',
+  'docs.selectedFileSummary': 'Selected file: {name} ({size})',
+  'docs.autoRunOcrCheckbox': 'Automatically run AI OCR extraction immediately after upload',
+  'docs.fieldNotes': 'Additional Notes',
+  'docs.fieldNotesPlaceholder': 'Letter ref, version note, or review instructions...',
+
+  // Portal Request Dialog
+  'docs.reqDialogTitle': 'Request Document Upload from Client',
+  'docs.reqDialogDesc':
+    'Creates a pending upload checklist item in the Client Portal for direct confidential submission.',
+  'docs.reqSubmitBtn': 'Send Request to Portal',
+  'docs.reqNoPortalMattersTitle': 'No matters linked to a Client Portal account',
+  'docs.reqNoPortalMattersDesc':
+    'Link a client user account inside a matter first before requesting files from the Client Portal.',
+  'docs.reqMatterLabel': 'Portal-Linked Matter',
+  'docs.reqTitleLabel': 'Requested Document Title',
+  'docs.reqTitlePlaceholder': 'e.g. Original Sale Deed Scan or Notarized Power of Attorney',
+  'docs.reqCategoryLabel': 'Document Category',
+  'docs.reqGuidanceLabel': 'Submission Instructions for Client',
+  'docs.reqGuidancePlaceholder': 'Specify clear full-page scan requirements in PDF or JPG format...',
+
+  // Toasts & Errors
+  'docs.selectFileErr': 'Please select a document file',
+  'docs.invalidFileFormErr': 'Invalid document details or file format',
+  'docs.uploadedToast': 'Document saved securely to private vault',
+  'docs.ocrSuccessToast': 'AI OCR extraction completed',
+  'docs.ocrPartialWarnToast': 'Document saved, but AI OCR extraction failed',
+  'docs.ocrServiceErrDefault': 'Error communicating with OCR service',
+  'docs.uploadErrTitle': 'Failed to upload document',
+  'docs.reqNoMatterErr': 'No portal-linked matter selected',
+  'docs.reqValidationErr': 'Invalid document request details',
+  'docs.reqCreatedToast': 'Document upload request sent to Client Portal',
+  'docs.reqErrTitle': 'Failed to create document request',
+  'docs.downloadErrTitle': 'Failed to download file from private vault',
+  'docs.versionAddedToast': 'Version {num} uploaded successfully',
+  'docs.versionAddErrTitle': 'Failed to upload new version',
+  'docs.portalSharedToast': 'Document shared to Client Portal',
+  'docs.portalRevokedToast': 'Client Portal access revoked for this document',
+  'docs.visibilityErrTitle': 'Failed to update client portal access',
+  'docs.ocrManualSuccessToast': 'Document text and summary extracted',
+  'docs.ocrErrTitle': 'AI OCR extraction failed',
+  'docs.syncErr': 'Failed to synchronize documents',
+  'docs.versionsSyncErr': 'Failed to load document versions',
+
+  // Client Portal Documents
+  'docs.portal.pendingTitleCount': 'Requested Documents from Firm ({count})',
+  'docs.portal.pendingSubtitle':
+    'Counsel requested the items below. Upload a legible file (PDF, image, or TXT up to 5 MB).',
+  'docs.portal.pendingBadge': 'Awaiting Upload',
+  'docs.portal.uploadRequestedBtn': 'Choose & Upload File',
+  'docs.portal.sharedTitleCount': 'Shared Documents & My Submissions ({count})',
+  'docs.portal.sharedSubtitle':
+    'Only records authorized for your portal view by your counsel appear here.',
+  'docs.portal.emptyTitle': 'No portal documents available yet',
+  'docs.portal.emptyDesc':
+    'Any file shared by your attorney or upload request assigned to your portal will appear here.',
+  'docs.portal.colTitle': 'Document & Matter',
+  'docs.portal.colCategory': 'Category',
+  'docs.portal.colVersion': 'Version & Size',
+  'docs.portal.colStatus': 'Status',
+  'docs.portal.colDownload': 'Download',
+  'docs.portal.firmMatterFallback': 'Firm Matter',
+  'docs.portal.availableStatus': 'Available for Download',
+  'docs.portal.versionHistoryBtn': 'Versions',
+  'docs.portal.backBtn': 'Back to My Documents',
+  'docs.portal.sharedDocsLabel': 'Shared Documents',
+  'docs.portal.loadingVersions': 'Loading versions...',
+  'docs.portal.noVersionsTitle': 'No files to display',
+  'docs.portal.noVersionsDesc': 'No file version has been uploaded for this item yet.',
+  'docs.portal.downloadFileBtn': 'Download File',
+  'docs.portal.downloadErrTitle': 'Failed to download file',
+  'docs.portal.uploadSuccessToast': 'Requested document uploaded and delivered to counsel',
+  'docs.portal.uploadErrTitle': 'Failed to upload requested file',
+};

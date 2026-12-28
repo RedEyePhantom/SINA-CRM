@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Laptop, ShieldCheck, UserCog } from 'lucide-react';
 import { updateProfileSchema } from '../../../shared/auth/roles.ts';
-import { formatJalaliDateTime } from '../../../shared/localization/jalali.ts';
+import {
+  formatAuditSummaryForLocale,
+  formatDeviceLabelForLocale,
+} from '../../../shared/localization/formatPersistedText.ts';
+import { localizeValidationMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
 import { Input, Select } from '../../design-system/Input.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import {
   revokeServerSession,
   revokeSession,
@@ -25,8 +30,10 @@ export function ProfileSecuritySection() {
     sessions,
     currentSessionId,
     personalAuditLogs,
+    markCurrentSessionRevoked,
   } = useAuth();
   const { notify } = useToast();
+  const { locale, t, formatDateTime } = useI18n();
 
   const [displayName, setDisplayName] = useState('');
   const [workspacePreference, setWorkspacePreference] = useState<'LAWYER' | 'CLIENT'>('LAWYER');
@@ -62,7 +69,7 @@ export function ProfileSecuritySection() {
       const nextErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0] ?? 'displayName');
-        nextErrors[key] = issue.message;
+        nextErrors[key] = localizeValidationMessage(issue.message, locale);
       }
       setErrors(nextErrors);
       return;
@@ -73,13 +80,13 @@ export function ProfileSecuritySection() {
       await updateUserProfileAndPii(user.uid, parsed.data);
       notify({
         tone: 'success',
-        title: 'مشخصات حساب کاربری ذخیره شد',
-        description: 'اطلاعات هویتی خصوصی در مجموعه مجزای مالک ذخیره شد.',
+        title: t('profile.savedTitle'),
+        description: t('profile.savedDesc'),
       });
     } catch {
       notify({
         tone: 'error',
-        title: 'خطا در به‌روزرسانی پروفایل',
+        title: t('profile.saveErrorTitle'),
       });
     } finally {
       setSaving(false);
@@ -89,39 +96,39 @@ export function ProfileSecuritySection() {
   const sessionColumns: ColumnDef<UserSessionDoc>[] = [
     {
       key: 'device',
-      header: 'دستگاه / مرورگر',
+      header: t('profile.sessionDeviceCol'),
       render: (s) => (
         <div className="flex items-center gap-2">
-          <span className="font-medium">{s.deviceLabel}</span>
+          <span className="font-medium">{formatDeviceLabelForLocale(s.deviceLabel, locale)}</span>
           {s.sessionId === currentSessionId && (
-            <StatusBadge tone="info" label="نشست فعلی" />
+            <StatusBadge tone="info" label={t('profile.sessionCurrentBadge')} />
           )}
         </div>
       ),
     },
     {
       key: 'status',
-      header: 'وضعیت',
+      header: t('profile.sessionStatusCol'),
       render: (s) => (
         <StatusBadge
           tone={s.status === 'ACTIVE' ? 'success' : 'neutral'}
-          label={s.status === 'ACTIVE' ? 'فعال' : 'لغوشده'}
+          label={s.status === 'ACTIVE' ? t('profile.sessionActive') : t('profile.sessionRevoked')}
         />
       ),
     },
     {
       key: 'lastActive',
-      header: 'آخرین فعالیت',
+      header: t('profile.sessionLastActiveCol'),
       render: (s) =>
         s.lastActiveAt ? (
-          <span className="text-xs tabular-nums">{formatJalaliDateTime(s.lastActiveAt.toDate())}</span>
+          <span className="text-xs tabular-nums">{formatDateTime(s.lastActiveAt.toDate())}</span>
         ) : (
-          'در حال ثبت'
+          t('settings.recording')
         ),
     },
     {
       key: 'actions',
-      header: 'اقدام',
+      header: t('profile.sessionActionCol'),
       align: 'end',
       render: (s) =>
         s.status === 'ACTIVE' ? (
@@ -131,17 +138,20 @@ export function ProfileSecuritySection() {
             onClick={() => {
               const revokePromise =
                 s.sessionId === currentSessionId
-                  ? Promise.allSettled([
-                      revokeServerSession(user, 'CURRENT_TOKEN'),
-                      revokeSession(user.uid, s.sessionId),
-                    ])
+                  ? (() => {
+                      markCurrentSessionRevoked();
+                      return Promise.allSettled([
+                        revokeServerSession(user, 'CURRENT_TOKEN'),
+                        revokeSession(user.uid, s.sessionId),
+                      ]);
+                    })()
                   : revokeSession(user.uid, s.sessionId);
               void Promise.resolve(revokePromise).then(() => {
-                notify({ tone: 'info', title: 'نشست انتخابی لغو شد' });
+                notify({ tone: 'info', title: t('profile.sessionRevokedToast') });
               });
             }}
           >
-            لغو نشست
+            {t('profile.sessionRevokeBtn')}
           </Button>
         ) : (
           '—'
@@ -152,23 +162,23 @@ export function ProfileSecuritySection() {
   const auditColumns: ColumnDef<AuditLogDoc>[] = [
     {
       key: 'time',
-      header: 'زمان',
+      header: t('profile.auditTimeCol'),
       render: (l) =>
         l.createdAt ? (
-          <span className="text-xs tabular-nums">{formatJalaliDateTime(l.createdAt.toDate())}</span>
+          <span className="text-xs tabular-nums">{formatDateTime(l.createdAt.toDate())}</span>
         ) : (
           '—'
         ),
     },
     {
       key: 'action',
-      header: 'رویداد',
+      header: t('profile.auditEventCol'),
       render: (l) => <span className="font-mono text-xs">{l.action}</span>,
     },
     {
       key: 'summary',
-      header: 'شرح',
-      render: (l) => <span className="text-xs">{l.summary}</span>,
+      header: t('settings.auditColSummary'),
+      render: (l) => <span className="text-xs">{formatAuditSummaryForLocale(l, locale)}</span>,
     },
   ];
 
@@ -180,17 +190,17 @@ export function ProfileSecuritySection() {
             <UserCog className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                پروفایل کاربری و اطلاعات هویتی خصوصی
+                {t('profile.sectionTitle')}
               </h2>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                ایمیل تاییدشده: <span className="font-mono">{user.email}</span>
+                {t('profile.verifiedEmailLabel')} <span className="font-mono">{user.email}</span>
               </p>
             </div>
           </div>
           {serverSession?.verified && (
             <div className="inline-flex items-center gap-1.5 text-xs text-[#14533C] dark:text-[#6EE7B7]">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              <span>توکن توسط سرور تایید شده است</span>
+              <span>{t('profile.serverVerifiedBadge')}</span>
             </div>
           )}
         </div>
@@ -198,7 +208,7 @@ export function ProfileSecuritySection() {
         <form onSubmit={(e) => void handleSaveProfile(e)} className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="min-w-0">
             <Input
-              label="نام و نام خانوادگی نمایشی"
+              label={t('profile.displayNameLabel')}
               required
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
@@ -207,18 +217,18 @@ export function ProfileSecuritySection() {
           </div>
           <div className="min-w-0">
             <Select
-              label="محیط کار پیش‌فرض"
+              label={t('profile.workspacePrefLabel')}
               value={workspacePreference}
               onChange={(e) => setWorkspacePreference(e.target.value as 'LAWYER' | 'CLIENT')}
               options={[
-                { value: 'LAWYER', label: 'میز کار وکیل و موسسه' },
-                { value: 'CLIENT', label: 'پورتال موکل' },
+                { value: 'LAWYER', label: t('profile.workspacePrefLawyer') },
+                { value: 'CLIENT', label: t('profile.workspacePrefClient') },
               ]}
             />
           </div>
           <div className="min-w-0">
             <Input
-              label="شماره موبایل (محرمانه)"
+              label={t('profile.mobileLabel')}
               placeholder="09123456789"
               dir="ltr"
               className="text-end font-mono tabular-nums"
@@ -229,19 +239,19 @@ export function ProfileSecuritySection() {
           </div>
           <div className="min-w-0">
             <Input
-              label="کد ملی (اختیاری - با کنترل رقم کنترلی)"
-              placeholder="۰۰۷۹۴۲۱۷۹۲"
+              label={t('profile.nationalIdLabel')}
+              placeholder="0079421792"
               dir="ltr"
               className="text-end font-mono tabular-nums"
               value={nationalId}
               onChange={(e) => setNationalId(e.target.value)}
               error={errors.nationalId}
-              hint="کد ملی صرفاً برای احراز داده‌های هویتی است و شناسه عمومی پرونده نیست."
+              hint={t('profile.nationalIdHint')}
             />
           </div>
           <div className="md:col-span-2 flex justify-end">
             <Button type="submit" loading={saving}>
-              ذخیره پروفایل و اطلاعات خصوصی
+              {t('profile.saveBtn')}
             </Button>
           </div>
         </form>
@@ -252,7 +262,7 @@ export function ProfileSecuritySection() {
           <div className="flex items-center gap-2">
             <Laptop className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              نشست‌ها و دستگاه‌های متصل
+              {t('profile.sessionsTitle')}
             </h3>
           </div>
           <Button
@@ -261,39 +271,40 @@ export function ProfileSecuritySection() {
             onClick={() => {
               void revokeServerSession(user, 'ALL_SESSIONS')
                 .then(() => {
+                  markCurrentSessionRevoked();
                   notify({
                     tone: 'warning',
-                    title: 'تمام نشست‌های API کاربر در سرور لغو شد',
-                    description: 'برای ادامه درخواست‌های سرور، ورود مجدد لازم خواهد بود.',
+                    title: t('profile.revokeAllTitle'),
+                    description: t('profile.revokeAllDesc'),
                   });
                 })
                 .catch(() => {
-                  notify({ tone: 'error', title: 'خطا در لغو نشست‌های سرور' });
+                  notify({ tone: 'error', title: t('profile.revokeAllErr') });
                 });
             }}
           >
-            لغو تمام نشست‌های سرور
+            {t('profile.revokeAllBtn')}
           </Button>
         </div>
         <DataTable
           columns={sessionColumns}
           rows={sessions}
           rowKey={(s) => s.sessionId}
-          emptyTitle="نشستی ثبت نشده است"
-          emptyDescription="تاریخچه ورود و نشست‌های فعال شما در اینجا نمایش داده می‌شود."
+          emptyTitle={t('profile.sessionsEmptyTitle')}
+          emptyDescription={t('profile.sessionsEmptyDesc')}
         />
       </section>
 
       <section className="flex flex-col gap-3">
         <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-          تاریخچه امنیتی حساب شخصی
+          {t('profile.personalAuditTitle')}
         </h3>
         <DataTable
           columns={auditColumns}
           rows={personalAuditLogs}
           rowKey={(l) => l.logId}
-          emptyTitle="رویدادی ثبت نشده است"
-          emptyDescription="تاریخچه ورود و تغییرات پروفایل در این جدول ثبت می‌شود."
+          emptyTitle={t('profile.personalAuditEmptyTitle')}
+          emptyDescription={t('profile.personalAuditEmptyDesc')}
         />
       </section>
     </div>

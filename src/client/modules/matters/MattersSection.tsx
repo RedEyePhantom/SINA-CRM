@@ -16,28 +16,28 @@ import {
   Users,
 } from 'lucide-react';
 import { hasPermission, isStaffRoleList } from '../../../shared/auth/roles.ts';
-import { formatJalaliDateTime, toLatinDigits, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { toLatinDigits } from '../../../shared/localization/jalali.ts';
 import {
   ALLOWED_MATTER_TRANSITIONS,
   requiresTransitionReason,
 } from '../../../shared/matters/matterStateMachine.ts';
 import {
   MATTER_CATEGORIES,
-  MATTER_CATEGORY_LABELS_FA,
   MATTER_EVENT_TYPES,
-  MATTER_EVENT_TYPE_LABELS_FA,
   MATTER_PARTY_ROLES,
-  MATTER_PARTY_ROLE_LABELS_FA,
   MATTER_PRIORITIES,
-  MATTER_PRIORITY_LABELS_FA,
   MATTER_STATUSES,
-  MATTER_STATUS_LABELS_FA,
   PROCEEDING_STAGES,
-  PROCEEDING_STAGE_LABELS_FA,
   PROCEEDING_STATUSES,
-  PROCEEDING_STATUS_LABELS_FA,
   caseReferenceSchema,
   createMatterSchema,
+  getMatterCategoryLabel,
+  getMatterEventTypeLabel,
+  getMatterPartyRoleLabel,
+  getMatterPriorityLabel,
+  getMatterStatusLabel,
+  getProceedingStageLabel,
+  getProceedingStatusLabel,
   matterEventSchema,
   matterNoteSchema,
   matterPartySchema,
@@ -50,6 +50,7 @@ import {
   type ProceedingStage,
   type ProceedingStatus,
 } from '../../../shared/matters/matterTypes.ts';
+import { localizeValidationMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
@@ -59,6 +60,7 @@ import { EmptyState } from '../../design-system/States.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import { useFirmCrm } from '../crm/useFirmCrm.ts';
 import { useFirmDocuments } from '../documents/useFirmDocuments.ts';
@@ -116,6 +118,7 @@ export function MattersSection({
   const { tasks, deadlines } = useFirmSchedule('staff');
   const { documents } = useFirmDocuments(null, 'staff');
   const { notify } = useToast();
+  const { locale, t, localizeError, formatDateTime, formatDigits } = useI18n();
 
   const [selectedMatterId, setSelectedMatterId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<
@@ -299,7 +302,7 @@ export function MattersSection({
   const canReadNotes = hasPermission(activeMembership.roles, 'matter.notes.read');
   const canWriteNotes = hasPermission(activeMembership.roles, 'matter.notes.write');
   const isAdminRole = activeMembership.roles.some((r) => r === 'FIRM_OWNER' || r === 'FIRM_ADMIN');
-  const actorName = profile?.displayName ?? user.email ?? 'همکار موسسه';
+  const actorName = profile?.displayName ?? user.email ?? t('matters.defaultActor');
 
   const openMatterDetail = (matter: MatterDoc) => {
     setSelectedMatterId(matter.matterId);
@@ -358,8 +361,12 @@ export function MattersSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای اعتبارسنجی فرم پرونده',
-        description: parsed.error.issues[0]?.message ?? 'ورودی‌ها را بررسی کنید.',
+        title: t('matters.createValidationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -376,20 +383,22 @@ export function MattersSection({
           assignedLawyerUids: [parsed.data.leadLawyerUid],
           assignedLawyerNames: [parsed.data.leadLawyerName],
         },
+        undefined,
+        locale,
       );
       setCreateOpen(false);
       notify({
         tone: 'success',
-        title: 'پرونده جدید با موفقیت تشکیل شد',
-        description: `کد داخلی: ${parsed.data.internalRef}`,
+        title: t('matters.createdTitle'),
+        description: t('matters.createdDesc', { ref: parsed.data.internalRef }),
       });
       setSelectedMatterId(createdId);
       setDetailTab('overview');
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ایجاد پرونده',
-        description: err instanceof Error ? err.message : 'ثبت پرونده ناموفق بود.',
+        title: t('matters.createErrTitle'),
+        description: localizeError(err, 'matters.createErrDefault'),
       });
     } finally {
       setCreatingMatter(false);
@@ -419,18 +428,22 @@ export function MattersSection({
         nextStatus,
         transitionReason,
         transitionClientVisible,
+        undefined,
+        locale,
       );
       setTransitionOpen(false);
       notify({
         tone: 'success',
-        title: 'وضعیت پرونده تغییر یافت',
-        description: `وضعیت جدید: ${MATTER_STATUS_LABELS_FA[nextStatus]}`,
+        title: t('matters.transDoneTitle'),
+        description: t('matters.transDoneDesc', {
+          status: getMatterStatusLabel(nextStatus, locale),
+        }),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'انتقال وضعیت نامعتبر',
-        description: err instanceof Error ? err.message : 'خطا در تغییر وضعیت پرونده.',
+        title: t('matters.transErrTitle'),
+        description: localizeError(err, 'matters.transErrDefault'),
       });
     } finally {
       setTransitioning(false);
@@ -441,17 +454,25 @@ export function MattersSection({
     if (!activeMatter || !activeMatter.isTemporary) return;
     setPromoting(true);
     try {
-      await promoteTemporaryMatter(activeFirm, firmMemberships, user.uid, actorName, activeMatter);
+      await promoteTemporaryMatter(
+        activeFirm,
+        firmMemberships,
+        user.uid,
+        actorName,
+        activeMatter,
+        undefined,
+        locale,
+      );
       notify({
         tone: 'success',
-        title: 'پرونده به حالت رسمی ارتقا یافت',
-        description: 'اکنون می‌توانید دادرسی‌ها و شماره‌های رسمی دادگستری را ثبت کنید.',
+        title: t('matters.promoteDoneTitle'),
+        description: t('matters.promoteDoneDesc'),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ارتقای پرونده',
-        description: err instanceof Error ? err.message : 'عملیات ناموفق بود.',
+        title: t('matters.promoteErrTitle'),
+        description: localizeError(err),
       });
     } finally {
       setPromoting(false);
@@ -467,28 +488,39 @@ export function MattersSection({
 
     const combinedUids = Array.from(new Set([lead.uid, ...editAssignedUids])).slice(0, 15);
     const combinedNames = combinedUids.map(
-      (uid) => staffLawyers.find((m) => m.uid === uid)?.memberDisplayName ?? 'وکیل موسسه',
+      (uid) =>
+        staffLawyers.find((m) => m.uid === uid)?.memberDisplayName ??
+        t('matters.defaultLawyerName'),
     );
 
     setSavingTeam(true);
     try {
-      await updateMatterTeamAndPortal(activeFirm, firmMemberships, user.uid, actorName, activeMatter, {
-        priority: editPriority,
-        leadLawyerUid: lead.uid,
-        leadLawyerName: lead.memberDisplayName,
-        assignedLawyerUids: combinedUids,
-        assignedLawyerNames: combinedNames,
-        clientPortalVisible: editPortalVisible,
-        linkedClientPortalUid: editPortalUid || undefined,
-        jurisdiction: editJurisdiction,
-        departmentName: editDept,
-      });
-      notify({ tone: 'success', title: 'انتساب تیم و تنظیمات پورتال ذخیره شد' });
+      await updateMatterTeamAndPortal(
+        activeFirm,
+        firmMemberships,
+        user.uid,
+        actorName,
+        activeMatter,
+        {
+          priority: editPriority,
+          leadLawyerUid: lead.uid,
+          leadLawyerName: lead.memberDisplayName,
+          assignedLawyerUids: combinedUids,
+          assignedLawyerNames: combinedNames,
+          clientPortalVisible: editPortalVisible,
+          linkedClientPortalUid: editPortalUid || undefined,
+          jurisdiction: editJurisdiction,
+          departmentName: editDept,
+        },
+        undefined,
+        locale,
+      );
+      notify({ tone: 'success', title: t('matters.teamSavedToast') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ذخیره تنظیمات پرونده',
-        description: err instanceof Error ? err.message : 'عملیات ناموفق بود.',
+        title: t('matters.teamErrTitle'),
+        description: localizeError(err),
       });
     } finally {
       setSavingTeam(false);
@@ -511,8 +543,12 @@ export function MattersSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای اعتبارسنجی دادرسی',
-        description: parsed.error.issues[0]?.message ?? 'ورودی‌ها را بررسی کنید.',
+        title: t('matters.procValidationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -526,18 +562,20 @@ export function MattersSection({
         actorName,
         activeMatter,
         parsed.data,
+        undefined,
+        locale,
       );
       setProcTitle('');
       setProcCourt('');
       setProcBranch('');
       setProcCity('');
       setRefProceedingId(pid);
-      notify({ tone: 'success', title: 'مرحله دادرسی جدید ثبت شد' });
+      notify({ tone: 'success', title: t('matters.procAddedToast') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ثبت دادرسی',
-        description: err instanceof Error ? err.message : 'عملیات ناموفق بود.',
+        title: t('matters.procErrTitle'),
+        description: localizeError(err),
       });
     } finally {
       setSavingProc(false);
@@ -562,8 +600,12 @@ export function MattersSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای اعتبارسنجی شماره رسمی',
-        description: parsed.error.issues[0]?.message ?? 'لطفاً ابتدا یک دادرسی انتخاب و شماره رسمی معتبر وارد کنید.',
+        title: t('matters.refValidationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('matters.refValidationDefault'),
+        ),
       });
       return;
     }
@@ -577,18 +619,20 @@ export function MattersSection({
         actorName,
         activeMatter,
         parsed.data,
+        undefined,
+        locale,
       );
       setRefOfficialNo('');
       setRefArchiveNo('');
       setRefTrackingCode('');
       setRefCourt('');
       setRefBranch('');
-      notify({ tone: 'success', title: 'شماره پرونده رسمی با موفقیت ثبت شد' });
+      notify({ tone: 'success', title: t('matters.refAddedToast') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ثبت شماره رسمی',
-        description: err instanceof Error ? err.message : 'عملیات ناموفق بود.',
+        title: t('matters.refErrTitle'),
+        description: localizeError(err),
       });
     } finally {
       setSavingRef(false);
@@ -608,8 +652,12 @@ export function MattersSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای اعتبارسنجی اصحاب دعوا',
-        description: parsed.error.issues[0]?.message ?? 'ورودی‌ها را بررسی کنید.',
+        title: t('matters.partyValidationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -620,12 +668,12 @@ export function MattersSection({
       setPartyName('');
       setPartyNationalId('');
       setPartyNotes('');
-      notify({ tone: 'success', title: 'شخص جدید به پرونده افزوده شد' });
+      notify({ tone: 'success', title: t('matters.partyAddedToast') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ثبت طرف دعوا',
-        description: err instanceof Error ? err.message : 'عملیات ناموفق بود.',
+        title: t('matters.partyErrTitle'),
+        description: localizeError(err),
       });
     } finally {
       setSavingParty(false);
@@ -646,8 +694,12 @@ export function MattersSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای اعتبارسنجی رویداد',
-        description: parsed.error.issues[0]?.message ?? 'ورودی‌ها را بررسی کنید.',
+        title: t('matters.eventValidationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -664,12 +716,12 @@ export function MattersSection({
       );
       setEvtTitle('');
       setEvtDescription('');
-      notify({ tone: 'success', title: 'رویداد در خط زمانی پرونده ثبت شد' });
+      notify({ tone: 'success', title: t('matters.eventAddedToast') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ثبت رویداد',
-        description: err instanceof Error ? err.message : 'عملیات ناموفق بود.',
+        title: t('matters.eventErrTitle'),
+        description: localizeError(err),
       });
     } finally {
       setSavingEvent(false);
@@ -688,8 +740,12 @@ export function MattersSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای اعتبارسنجی یادداشت داخلی',
-        description: parsed.error.issues[0]?.message ?? 'ورودی‌ها را بررسی کنید.',
+        title: t('matters.noteValidationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -707,12 +763,12 @@ export function MattersSection({
       setNoteTitle('');
       setNoteContent('');
       setNotePinned(false);
-      notify({ tone: 'success', title: 'یادداشت محرمانه داخلی ذخیره شد' });
+      notify({ tone: 'success', title: t('matters.noteAddedToast') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ذخیره یادداشت',
-        description: err instanceof Error ? err.message : 'عملیات ناموفق بود.',
+        title: t('matters.noteErrTitle'),
+        description: localizeError(err),
       });
     } finally {
       setSavingNote(false);
@@ -722,7 +778,7 @@ export function MattersSection({
   const columns: ColumnDef<MatterDoc>[] = [
     {
       key: 'ref',
-      header: 'کد داخلی / نوع',
+      header: t('matters.colRef'),
       sortValue: (row) => row.internalRef,
       render: (row) => (
         <div className="flex flex-col gap-1">
@@ -731,14 +787,14 @@ export function MattersSection({
           </span>
           <StatusBadge
             tone={row.isTemporary ? 'warning' : 'success'}
-            label={row.isTemporary ? 'پرونده موقت' : 'پرونده رسمی'}
+            label={row.isTemporary ? t('matters.typeTemp') : t('matters.typeFormal')}
           />
         </div>
       ),
     },
     {
       key: 'title',
-      header: 'عنوان پرونده و موکل',
+      header: t('matters.colTitle'),
       sortValue: (row) => row.title,
       render: (row) => (
         <div>
@@ -747,52 +803,58 @@ export function MattersSection({
             <TestDataBadge id={row.matterId} />
           </div>
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-            موکل: {row.primaryClientName} · {MATTER_CATEGORY_LABELS_FA[row.category]}
+            {t('matters.clientLabel', {
+              name: row.primaryClientName,
+              category: getMatterCategoryLabel(row.category, locale),
+            })}
           </p>
         </div>
       ),
     },
     {
       key: 'status',
-      header: 'وضعیت و اولویت',
+      header: t('matters.colStatus'),
       sortValue: (row) => row.status,
       render: (row) => (
         <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge tone={matterStatusTone(row.status)} label={MATTER_STATUS_LABELS_FA[row.status]} />
+          <StatusBadge
+            tone={matterStatusTone(row.status)}
+            label={getMatterStatusLabel(row.status, locale)}
+          />
           <StatusBadge
             tone={matterPriorityTone(row.priority)}
-            label={MATTER_PRIORITY_LABELS_FA[row.priority]}
+            label={getMatterPriorityLabel(row.priority, locale)}
           />
         </div>
       ),
     },
     {
       key: 'lawyer',
-      header: 'وکیل مسئول',
+      header: t('matters.colLawyer'),
       sortValue: (row) => row.leadLawyerName,
       render: (row) => (
         <div className="text-xs">
           <p className="text-[#0F172A] dark:text-[#F4EFE6]">{row.leadLawyerName}</p>
           <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-            {row.clientPortalVisible ? 'قابل مشاهده در پورتال موکل' : 'محدود به تیم داخلی'}
+            {row.clientPortalVisible ? t('matters.portalVisibleYes') : t('matters.portalVisibleNo')}
           </p>
         </div>
       ),
     },
     {
       key: 'actions',
-      header: 'عملیات',
+      header: t('matters.colActions'),
       align: 'end',
       render: (row) => (
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           <Button size="sm" variant="outline" onClick={() => openMatterDetail(row)}>
-            گشودن پرونده
+            {t('matters.openMatterBtn')}
           </Button>
           {canWrite && (row.createdByUid === user.uid || isAdminRole) && (
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`حذف پرونده ${row.title}`}
+              aria-label={t('matters.deleteMatterAria', { title: row.title })}
               className="text-[#991B1B] dark:text-[#FCA5A5]"
               icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() =>
@@ -806,7 +868,7 @@ export function MattersSection({
                 })
               }
             >
-              حذف
+              {t('common.delete')}
             </Button>
           )}
         </div>
@@ -828,21 +890,21 @@ export function MattersSection({
                 <Button
                   size="sm"
                   variant="ghost"
-                  icon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
+                  icon={<ArrowRight className="h-4 w-4 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />}
                   onClick={() => setSelectedMatterId(null)}
                 >
-                  بازگشت به فهرست پرونده‌ها
+                  {t('matters.backToList')}
                 </Button>
                 <span className="font-mono text-xs px-2.5 py-0.5 rounded-sm border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-[#0F172A] dark:text-[#F4EFE6]">
-                  کد داخلی: {activeMatter.internalRef}
+                  {t('matters.internalRefLabel', { ref: activeMatter.internalRef })}
                 </span>
                 <StatusBadge
                   tone={activeMatter.isTemporary ? 'warning' : 'success'}
-                  label={activeMatter.isTemporary ? 'پرونده موقت داخلی' : 'پرونده رسمی ثبت‌شده'}
+                  label={activeMatter.isTemporary ? t('matters.typeTempLong') : t('matters.typeFormalLong')}
                 />
                 <StatusBadge
                   tone={matterStatusTone(activeMatter.status)}
-                  label={MATTER_STATUS_LABELS_FA[activeMatter.status]}
+                  label={getMatterStatusLabel(activeMatter.status, locale)}
                 />
               </div>
 
@@ -853,9 +915,11 @@ export function MattersSection({
                 <TestDataBadge id={activeMatter.matterId} />
               </div>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                موکل اصلی: {activeMatter.primaryClientName} · دسته‌بندی:{' '}
-                {MATTER_CATEGORY_LABELS_FA[activeMatter.category]} · وکیل مسئول:{' '}
-                {activeMatter.leadLawyerName}
+                {t('matters.detailMeta', {
+                  client: activeMatter.primaryClientName,
+                  category: getMatterCategoryLabel(activeMatter.category, locale),
+                  lawyer: activeMatter.leadLawyerName,
+                })}
               </p>
             </div>
 
@@ -868,7 +932,7 @@ export function MattersSection({
                   icon={<FileCheck2 className="h-4 w-4" aria-hidden="true" />}
                   onClick={() => void handlePromoteFormal()}
                 >
-                  تبدیل به پرونده رسمی
+                  {t('matters.promoteBtn')}
                 </Button>
               )}
               {canTransition && allowedTransitions.length > 0 && (
@@ -877,7 +941,7 @@ export function MattersSection({
                   icon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
                   onClick={() => openTransitionDialog(activeMatter)}
                 >
-                  تغییر وضعیت حقوقی
+                  {t('matters.transitionBtn')}
                 </Button>
               )}
               {canWrite && (activeMatter.createdByUid === user.uid || isAdminRole) && (
@@ -896,7 +960,7 @@ export function MattersSection({
                     })
                   }
                 >
-                  حذف پرونده
+                  {t('matters.deleteBtn')}
                 </Button>
               )}
             </div>
@@ -904,24 +968,27 @@ export function MattersSection({
 
           {activeMatter.isTemporary && (
             <div className="mt-4 rounded-md border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] px-4 py-3 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
-              این پرونده در وضعیت <strong>موقت</strong> قرار دارد و هنوز به شماره پرونده رسمی دادگستری متصل نشده است. کد{' '}
-              <span className="font-mono font-semibold">{activeMatter.internalRef}</span> صرفاً شناسه ارجاع داخلی موسسه است.
+              {t('matters.tempBannerPrefix')}
+              <strong>{t('matters.tempBannerStrong')}</strong>
+              {t('matters.tempBannerMid')}
+              <span className="font-mono font-semibold">{activeMatter.internalRef}</span>
+              {t('matters.tempBannerSuffix')}
             </div>
           )}
 
           {/* Hairline Tab Strip */}
           <div
             role="tablist"
-            aria-label="بخش‌های پرونده"
+            aria-label={t('matters.tabsAria')}
             className="mt-6 flex flex-wrap items-center gap-6 border-b border-[#DFD9CB] dark:border-[#222E42]"
           >
             {(
               [
-                ['overview', 'مشخصات و تیم وکلا', <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />],
-                ['proceedings', `دادرسی و شماره‌های رسمی (${toPersianDigits(proceedings.length)})`, <Gavel className="h-3.5 w-3.5" aria-hidden="true" />],
-                ['parties', `اصحاب دعوا (${toPersianDigits(parties.length)})`, <Users className="h-3.5 w-3.5" aria-hidden="true" />],
-                ['timeline', `خط زمانی و سابقه وضعیت (${toPersianDigits(events.length)})`, <History className="h-3.5 w-3.5" aria-hidden="true" />],
-                ['notes', `یادداشت‌های محرمانه داخلی (${toPersianDigits(notes.length)})`, <Lock className="h-3.5 w-3.5" aria-hidden="true" />],
+                ['overview', t('matters.tabOverview'), <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />],
+                ['proceedings', t('matters.tabProceedings', { count: proceedings.length }), <Gavel className="h-3.5 w-3.5" aria-hidden="true" />],
+                ['parties', t('matters.tabParties', { count: parties.length }), <Users className="h-3.5 w-3.5" aria-hidden="true" />],
+                ['timeline', t('matters.tabTimeline', { count: events.length }), <History className="h-3.5 w-3.5" aria-hidden="true" />],
+                ['notes', t('matters.tabNotes', { count: notes.length }), <Lock className="h-3.5 w-3.5" aria-hidden="true" />],
               ] as const
             ).map(([tabKey, label, icon]) => (
               <button
@@ -947,10 +1014,10 @@ export function MattersSection({
         {detailTab === 'overview' && (
           <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
             <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-1">
-              ساختار مدیریتی، وکلای منتسب و تنظیمات پورتال موکل
+              {t('matters.overviewTitle')}
             </h3>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mb-5">
-              تفکیک دقیق موکل، پرونده داخلی، تیم وکلا و مجوز نمایش خلاصه پرونده برای حساب کاربری موکل.
+              {t('matters.overviewDesc')}
             </p>
 
             {activeMatter.description && (
@@ -961,23 +1028,23 @@ export function MattersSection({
 
             {activeMatter.lastTransitionReason && (
               <div className="mb-5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] px-4 py-3 text-xs text-[#475569] dark:text-[#CBD5E1]">
-                <strong>آخرین دلیل ثبت‌شده برای تغییر وضعیت:</strong> {activeMatter.lastTransitionReason}
+                <strong>{t('matters.lastReasonPrefix')}</strong> {activeMatter.lastTransitionReason}
               </div>
             )}
 
             <form onSubmit={handleSaveTeamAndPortal} className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Select
-                label="اولویت پرونده"
+                label={t('matters.fieldPriority')}
                 value={editPriority}
                 disabled={!canWrite}
                 onChange={(e) => setEditPriority(e.target.value as MatterPriority)}
                 options={MATTER_PRIORITIES.map((p) => ({
                   value: p,
-                  label: MATTER_PRIORITY_LABELS_FA[p],
+                  label: getMatterPriorityLabel(p, locale),
                 }))}
               />
               <Select
-                label="وکیل مسئول پرونده"
+                label={t('matters.fieldLeadLawyer')}
                 value={editLeadUid}
                 disabled={!canWrite}
                 onChange={(e) => setEditLeadUid(e.target.value)}
@@ -987,23 +1054,23 @@ export function MattersSection({
                 }))}
               />
               <Input
-                label="حوزه قضایی / شهر"
+                label={t('matters.fieldJurisdiction')}
                 value={editJurisdiction}
                 disabled={!canWrite}
                 onChange={(e) => setEditJurisdiction(e.target.value)}
-                placeholder="مثلاً: دادگستری استان تهران"
+                placeholder={t('matters.fieldJurisdictionPlaceholder')}
               />
               <Input
-                label="دپارتمان تخصصی"
+                label={t('matters.fieldDept')}
                 value={editDept}
                 disabled={!canWrite}
                 onChange={(e) => setEditDept(e.target.value)}
-                placeholder="مثلاً: دعاوی تجاری و قراردادها"
+                placeholder={t('matters.fieldDeptPlaceholder')}
               />
 
               <div className="md:col-span-2 flex flex-col gap-2 pt-2">
                 <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                  اعضای تیم حقوقی منتسب به این پرونده
+                  {t('matters.assignedTeamLabel')}
                 </span>
                 <div className="flex flex-wrap gap-3">
                   {staffLawyers.map((member) => {
@@ -1042,15 +1109,15 @@ export function MattersSection({
                     onChange={(e) => setEditPortalVisible(e.target.checked)}
                     className="accent-[#8C6623] dark:accent-[#D1AA63]"
                   />
-                  <span>نمایش وضعیت کلی و رویدادهای عمومی پرونده در پورتال موکل</span>
+                  <span>{t('matters.portalToggleLabel')}</span>
                 </label>
                 <Select
-                  label="حساب کاربری موکل متصل در پورتال (اختیاری)"
+                  label={t('matters.portalAccountLabel')}
                   value={editPortalUid}
                   disabled={!canWrite}
                   onChange={(e) => setEditPortalUid(e.target.value)}
                   options={[
-                    { value: '', label: 'بدون اتصال به حساب کاربری موکل' },
+                    { value: '', label: t('matters.portalAccountNone') },
                     ...portalClientMembers.map((m) => ({
                       value: m.uid,
                       label: `${m.memberDisplayName} (${m.memberEmail})`,
@@ -1058,14 +1125,14 @@ export function MattersSection({
                   ]}
                 />
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  یادداشت‌های محرمانه داخلی و فهرست اصحاب دعوای داخلی هرگز در پورتال موکل نمایش داده نمی‌شوند.
+                  {t('matters.portalIsolationNote')}
                 </p>
               </div>
 
               {canWrite && (
                 <div className="md:col-span-2 flex justify-end">
                   <Button type="submit" loading={savingTeam}>
-                    ذخیره تنظیمات تیم و پورتال
+                    {t('matters.saveTeamBtn')}
                   </Button>
                 </div>
               )}
@@ -1079,18 +1146,18 @@ export function MattersSection({
             <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
               <div>
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  مراحل دادرسی و مراجع رسیدگی (Proceeding)
+                  {t('matters.procTitle')}
                 </h3>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                  هر پرونده حقوقی می‌تواند هم‌زمان یا متوالی دارای چند مرحله دادرسی (دادسرا، بدوی، تجدیدنظر، اجرای احکام) باشد.
+                  {t('matters.procDesc')}
                 </p>
               </div>
 
               {proceedings.length === 0 ? (
                 <EmptyState
                   icon={<Gavel className="h-5 w-5" aria-hidden="true" />}
-                  title="مرحله دادرسی ثبت نشده است"
-                  description="برای ثبت شماره پرونده رسمی دادگاه، ابتدا حداقل یک مرحله دادرسی ایجاد کنید."
+                  title={t('matters.procEmptyTitle')}
+                  description={t('matters.procEmptyDesc')}
                 />
               ) : (
                 <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -1106,13 +1173,13 @@ export function MattersSection({
                         <div className="flex items-center gap-2">
                           <StatusBadge
                             tone={proceedingStatusTone(proc.status)}
-                            label={PROCEEDING_STATUS_LABELS_FA[proc.status]}
+                            label={getProceedingStatusLabel(proc.status, locale)}
                           />
                           {canWrite && (
                             <Button
                               size="sm"
                               variant="ghost"
-                              aria-label={`حذف مرحله دادرسی ${proc.title}`}
+                              aria-label={t('matters.procDeleteAria', { title: proc.title })}
                               className="text-[#991B1B] dark:text-[#FCA5A5]"
                               icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                               onClick={() =>
@@ -1126,14 +1193,17 @@ export function MattersSection({
                                 })
                               }
                             >
-                              حذف
+                              {t('common.delete')}
                             </Button>
                           )}
                         </div>
                       </div>
                       <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                        مرحله: {PROCEEDING_STAGE_LABELS_FA[proc.stage]} · مرجع: {proc.courtName}
-                        {proc.branchName ? ` — شعبه ${proc.branchName}` : ''}
+                        {t('matters.procMeta', {
+                          stage: getProceedingStageLabel(proc.stage, locale),
+                          court: proc.courtName,
+                        })}
+                        {proc.branchName ? t('matters.procBranchSuffix', { branch: proc.branchName }) : ''}
                         {proc.city ? ` (${proc.city})` : ''}
                       </p>
                     </div>
@@ -1147,53 +1217,53 @@ export function MattersSection({
                   className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                 >
                   <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                    افزودن مرحله دادرسی جدید
+                    {t('matters.procAddTitle')}
                   </p>
                   <Select
-                    label="مرحله رسیدگی"
+                    label={t('matters.procStageLabel')}
                     value={procStage}
                     onChange={(e) => setProcStage(e.target.value as ProceedingStage)}
                     options={PROCEEDING_STAGES.map((s) => ({
                       value: s,
-                      label: PROCEEDING_STAGE_LABELS_FA[s],
+                      label: getProceedingStageLabel(s, locale),
                     }))}
                   />
                   <Input
-                    label="عنوان دادرسی"
+                    label={t('matters.procTitleLabel')}
                     required
                     value={procTitle}
                     onChange={(e) => setProcTitle(e.target.value)}
-                    placeholder="مثلاً: رسیدگی بدوی مطالبه وجه قرارداد"
+                    placeholder={t('matters.procTitlePlaceholder')}
                   />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Input
-                      label="نام دادگاه / مرجع"
+                      label={t('matters.procCourtLabel')}
                       required
                       value={procCourt}
                       onChange={(e) => setProcCourt(e.target.value)}
-                      placeholder="مجتمع قضایی شهید بهشتی"
+                      placeholder={t('matters.procCourtPlaceholder')}
                     />
                     <Input
-                      label="شعبه"
+                      label={t('matters.procBranchLabel')}
                       value={procBranch}
                       onChange={(e) => setProcBranch(e.target.value)}
-                      placeholder="شعبه ۱۲ حقوقی"
+                      placeholder={t('matters.procBranchPlaceholder')}
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Input
-                      label="شهر"
+                      label={t('matters.procCityLabel')}
                       value={procCity}
                       onChange={(e) => setProcCity(e.target.value)}
-                      placeholder="تهران"
+                      placeholder={t('matters.procCityPlaceholder')}
                     />
                     <Select
-                      label="وضعیت دادرسی"
+                      label={t('matters.procStatusLabel')}
                       value={procStatus}
                       onChange={(e) => setProcStatus(e.target.value as ProceedingStatus)}
                       options={PROCEEDING_STATUSES.map((st) => ({
                         value: st,
-                        label: PROCEEDING_STATUS_LABELS_FA[st],
+                        label: getProceedingStatusLabel(st, locale),
                       }))}
                     />
                   </div>
@@ -1204,11 +1274,11 @@ export function MattersSection({
                       onChange={(e) => setProcClientVisible(e.target.checked)}
                       className="accent-[#8C6623] dark:accent-[#D1AA63]"
                     />
-                    <span>قابل مشاهده برای موکل در پورتال</span>
+                    <span>{t('matters.procClientVisible')}</span>
                   </label>
                   <div className="flex justify-end">
                     <Button type="submit" size="sm" loading={savingProc}>
-                      ثبت مرحله دادرسی
+                      {t('matters.procSubmitBtn')}
                     </Button>
                   </div>
                 </form>
@@ -1218,18 +1288,18 @@ export function MattersSection({
             <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
               <div>
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  شماره‌های رسمی پرونده دادگستری (CaseReference)
+                  {t('matters.refTitle')}
                 </h3>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                  متمایز از کد ارجاع داخلی موسسه ({activeMatter.internalRef})؛ شامل شماره پرونده ۱۶ رقمی، شماره بایگانی و کد رهگیری ثنا.
+                  {t('matters.refDesc', { internalRef: activeMatter.internalRef })}
                 </p>
               </div>
 
               {caseReferences.length === 0 ? (
                 <EmptyState
                   icon={<Scale className="h-5 w-5" aria-hidden="true" />}
-                  title="شماره رسمی ثبت نشده است"
-                  description="پس از تشکیل پرونده در مرجع قضایی، شماره کلاسه و بایگانی را به دادرسی مربوط متصل کنید."
+                  title={t('matters.refEmptyTitle')}
+                  description={t('matters.refEmptyDesc')}
                 />
               ) : (
                 <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -1243,12 +1313,14 @@ export function MattersSection({
                           <TestDataBadge id={refItem.referenceId} />
                         </div>
                         <div className="flex items-center gap-2">
-                          {refItem.isPrimary && <StatusBadge tone="success" label="شماره اصلی" />}
+                          {refItem.isPrimary && (
+                            <StatusBadge tone="success" label={t('matters.refPrimaryBadge')} />
+                          )}
                           {canWrite && (
                             <Button
                               size="sm"
                               variant="ghost"
-                              aria-label={`حذف شماره پرونده ${refItem.officialCaseNumber}`}
+                              aria-label={t('matters.refDeleteAria', { num: refItem.officialCaseNumber })}
                               className="text-[#991B1B] dark:text-[#FCA5A5]"
                               icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                               onClick={() =>
@@ -1261,7 +1333,7 @@ export function MattersSection({
                                 })
                               }
                             >
-                              حذف
+                              {t('common.delete')}
                             </Button>
                           )}
                         </div>
@@ -1269,8 +1341,12 @@ export function MattersSection({
                       <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                         {refItem.courtName}
                         {refItem.branchName ? ` — ${refItem.branchName}` : ''}
-                        {refItem.courtArchiveNumber ? ` · بایگانی: ${refItem.courtArchiveNumber}` : ''}
-                        {refItem.cmsTrackingCode ? ` · رهگیری: ${refItem.cmsTrackingCode}` : ''}
+                        {refItem.courtArchiveNumber
+                          ? t('matters.refArchiveSuffix', { archive: refItem.courtArchiveNumber })
+                          : ''}
+                        {refItem.cmsTrackingCode
+                          ? t('matters.refTrackingSuffix', { tracking: refItem.cmsTrackingCode })
+                          : ''}
                       </p>
                     </div>
                   ))}
@@ -1283,10 +1359,10 @@ export function MattersSection({
                   className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                 >
                   <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                    ثبت شماره رسمی جدید
+                    {t('matters.refAddTitle')}
                   </p>
                   <Select
-                    label="دادرسی مرتبط"
+                    label={t('matters.refProcLabel')}
                     value={refProceedingId || proceedings[0]?.proceedingId || ''}
                     onChange={(e) => setRefProceedingId(e.target.value)}
                     options={
@@ -1295,11 +1371,11 @@ export function MattersSection({
                             value: p.proceedingId,
                             label: `${p.title} (${p.courtName})`,
                           }))
-                        : [{ value: '', label: 'ابتدا یک مرحله دادرسی ایجاد کنید' }]
+                        : [{ value: '', label: t('matters.refProcEmptyOption') }]
                     }
                   />
                   <Input
-                    label="شماره پرونده دادگستری"
+                    label={t('matters.refOfficialLabel')}
                     required
                     dir="ltr"
                     className="text-end font-mono tabular-nums"
@@ -1309,7 +1385,7 @@ export function MattersSection({
                   />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Input
-                      label="شماره بایگانی شعبه"
+                      label={t('matters.refArchiveLabel')}
                       dir="ltr"
                       className="text-end font-mono tabular-nums"
                       value={refArchiveNo}
@@ -1317,7 +1393,7 @@ export function MattersSection({
                       placeholder="050142"
                     />
                     <Input
-                      label="کد رهگیری ثنا"
+                      label={t('matters.refTrackingLabel')}
                       dir="ltr"
                       className="text-end font-mono tabular-nums"
                       value={refTrackingCode}
@@ -1327,17 +1403,17 @@ export function MattersSection({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Input
-                      label="نام مرجع صادرکننده"
+                      label={t('matters.refCourtLabel')}
                       required
                       value={refCourt}
                       onChange={(e) => setRefCourt(e.target.value)}
-                      placeholder="دادگاه عمومی حقوقی تهران"
+                      placeholder={t('matters.refCourtPlaceholder')}
                     />
                     <Input
-                      label="شعبه"
+                      label={t('matters.refBranchLabel')}
                       value={refBranch}
                       onChange={(e) => setRefBranch(e.target.value)}
-                      placeholder="شعبه ۱۲"
+                      placeholder={t('matters.refBranchPlaceholder')}
                     />
                   </div>
                   <div className="flex flex-wrap gap-4 text-xs text-[#334155] dark:text-[#CBD5E1]">
@@ -1348,7 +1424,7 @@ export function MattersSection({
                         onChange={(e) => setRefIsPrimary(e.target.checked)}
                         className="accent-[#8C6623] dark:accent-[#D1AA63]"
                       />
-                      <span>شماره ارجاع اصلی</span>
+                      <span>{t('matters.refIsPrimaryLabel')}</span>
                     </label>
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
@@ -1357,7 +1433,7 @@ export function MattersSection({
                         onChange={(e) => setRefClientVisible(e.target.checked)}
                         className="accent-[#8C6623] dark:accent-[#D1AA63]"
                       />
-                      <span>نمایش برای موکل در پورتال</span>
+                      <span>{t('matters.refClientVisibleLabel')}</span>
                     </label>
                   </div>
                   <div className="flex justify-end">
@@ -1367,7 +1443,7 @@ export function MattersSection({
                       loading={savingRef}
                       disabled={proceedings.length === 0}
                     >
-                      ثبت شماره رسمی دادگستری
+                      {t('matters.refSubmitBtn')}
                     </Button>
                   </div>
                 </form>
@@ -1381,15 +1457,15 @@ export function MattersSection({
           <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
             <div>
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                اصحاب دعوا، طرف‌های مقابل و اشخاص مرتبط (محدود به تیم موسسه)
+                {t('matters.partiesTitle')}
               </h3>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                شناسه‌های ملی و یادداشت‌های طرفین دعوا صرفاً برای کارکنان مجاز موسسه نمایش داده می‌شود.
+                {t('matters.partiesDesc')}
               </p>
             </div>
 
             {parties.length === 0 ? (
-              <EmptyState title="شخصی ثبت نشده است" description="طرفین دعوا و گواهان پرونده را در فرم زیر ثبت کنید." />
+              <EmptyState title={t('matters.partiesEmptyTitle')} description={t('matters.partiesEmptyDesc')} />
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {parties.map((p) => (
@@ -1402,20 +1478,22 @@ export function MattersSection({
                         <TestDataBadge id={p.partyId} />
                       </div>
                       <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                        {p.nationalId ? `شناسه ملی: ${toPersianDigits(p.nationalId)}` : 'بدون شناسه ملی'}
+                        {p.nationalId
+                          ? t('matters.partyNationalId', { nid: formatDigits(p.nationalId) })
+                          : t('matters.partyNoNationalId')}
                         {p.notes ? ` · ${p.notes}` : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge
                         tone={p.partyRole === 'OPPOSING_PARTY' ? 'danger' : 'info'}
-                        label={MATTER_PARTY_ROLE_LABELS_FA[p.partyRole]}
+                        label={getMatterPartyRoleLabel(p.partyRole, locale)}
                       />
                       {canWrite && (
                         <Button
                           size="sm"
                           variant="ghost"
-                          aria-label={`حذف ${p.fullName}`}
+                          aria-label={t('matters.partyDeleteAria', { name: p.fullName })}
                           className="text-[#991B1B] dark:text-[#FCA5A5]"
                           icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                           onClick={() =>
@@ -1428,7 +1506,7 @@ export function MattersSection({
                             })
                           }
                         >
-                          حذف
+                          {t('common.delete')}
                         </Button>
                       )}
                     </div>
@@ -1443,38 +1521,38 @@ export function MattersSection({
                 className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] grid grid-cols-1 md:grid-cols-2 gap-4"
               >
                 <Input
-                  label="نام شخص یا نهاد"
+                  label={t('matters.partyNameLabel')}
                   required
                   value={partyName}
                   onChange={(e) => setPartyName(e.target.value)}
-                  placeholder="نام کامل طرف دعوا یا سازمان"
+                  placeholder={t('matters.partyNamePlaceholder')}
                 />
                 <Select
-                  label="نقش در پرونده"
+                  label={t('matters.partyRoleLabel')}
                   value={partyRole}
                   onChange={(e) => setPartyRole(e.target.value as MatterPartyRole)}
                   options={MATTER_PARTY_ROLES.map((r) => ({
                     value: r,
-                    label: MATTER_PARTY_ROLE_LABELS_FA[r],
+                    label: getMatterPartyRoleLabel(r, locale),
                   }))}
                 />
                 <Input
-                  label="شناسه ملی (اختیاری)"
+                  label={t('matters.partyNidLabel')}
                   dir="ltr"
                   className="text-end font-mono tabular-nums"
                   value={partyNationalId}
                   onChange={(e) => setPartyNationalId(e.target.value)}
-                  placeholder="۱۰ رقمی"
+                  placeholder={t('matters.partyNidPlaceholder')}
                 />
                 <Input
-                  label="یادداشت حقوقی طرف دعوا (اختیاری)"
+                  label={t('matters.partyNotesLabel')}
                   value={partyNotes}
                   onChange={(e) => setPartyNotes(e.target.value)}
-                  placeholder="مثلاً: دارای وکیل معارض یا نماینده قانونی"
+                  placeholder={t('matters.partyNotesPlaceholder')}
                 />
                 <div className="md:col-span-2 flex justify-end">
                   <Button type="submit" size="sm" loading={savingParty}>
-                    افزودن به اصحاب دعوا
+                    {t('matters.partySubmitBtn')}
                   </Button>
                 </div>
               </form>
@@ -1487,17 +1565,17 @@ export function MattersSection({
           <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
             <div>
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                خط زمانی وقایع و تاریخچه تغییر وضعیت (تغییرناپذیر)
+                {t('matters.timelineTitle')}
               </h3>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                تمام تغییرات وضعیت پرونده به همراه دلیل مستند و رویدادهای قضایی به‌صورت ثبت‌قطعی و زمان‌بندی جلالی نگهداری می‌شوند.
+                {t('matters.timelineDesc')}
               </p>
             </div>
 
             {loadingDetails && events.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال بارگذاری رویدادها...</p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('matters.timelineLoading')}</p>
             ) : events.length === 0 ? (
-              <EmptyState title="رویدادی ثبت نشده است" description="اولین اقدام حقوقی یا لایحه پرونده را در فرم زیر ثبت کنید." />
+              <EmptyState title={t('matters.timelineEmptyTitle')} description={t('matters.timelineEmptyDesc')} />
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {events.map((evt) => (
@@ -1509,19 +1587,22 @@ export function MattersSection({
                         </span>
                         <StatusBadge
                           tone={evt.clientVisible ? 'success' : 'neutral'}
-                          label={evt.clientVisible ? 'قابل رویت برای موکل' : 'داخلی'}
+                          label={evt.clientVisible ? t('matters.eventVisibleClient') : t('matters.eventInternalOnly')}
                         />
                       </div>
                       <span className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8]">
-                        {toPersianDigits(evt.occurredDateJalali)}
+                        {formatDigits(evt.occurredDateJalali)}
                       </span>
                     </div>
                     <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
                       {evt.description}
                     </p>
                     <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                      نوع رویداد: {MATTER_EVENT_TYPE_LABELS_FA[evt.eventType]} · ثبت‌کننده: {evt.actorName}
-                      {evt.createdAt ? ` · ${formatJalaliDateTime(evt.createdAt.toDate())}` : ''}
+                      {t('matters.eventMeta', {
+                        type: getMatterEventTypeLabel(evt.eventType, locale),
+                        actor: evt.actorName,
+                      })}
+                      {evt.createdAt ? ` · ${formatDateTime(evt.createdAt.toDate())}` : ''}
                     </p>
                   </div>
                 ))}
@@ -1534,16 +1615,16 @@ export function MattersSection({
                 className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] grid grid-cols-1 md:grid-cols-2 gap-4"
               >
                 <Select
-                  label="نوع رویداد خط زمانی"
+                  label={t('matters.eventTypeLabel')}
                   value={evtType}
                   onChange={(e) => setEvtType(e.target.value as MatterEventType)}
-                  options={MATTER_EVENT_TYPES.filter((t) => t !== 'STATUS_CHANGE').map((t) => ({
-                    value: t,
-                    label: MATTER_EVENT_TYPE_LABELS_FA[t],
+                  options={MATTER_EVENT_TYPES.filter((et) => et !== 'STATUS_CHANGE').map((et) => ({
+                    value: et,
+                    label: getMatterEventTypeLabel(et, locale),
                   }))}
                 />
                 <Input
-                  label="تاریخ وقوع (شمسی YYYY/MM/DD)"
+                  label={t('matters.eventDateLabel')}
                   dir="ltr"
                   className="text-end font-mono tabular-nums"
                   required
@@ -1551,11 +1632,11 @@ export function MattersSection({
                   onChange={(e) => setEvtDateJalali(e.target.value)}
                 />
                 <Input
-                  label="عنوان رویداد"
+                  label={t('matters.eventTitleLabel')}
                   required
                   value={evtTitle}
                   onChange={(e) => setEvtTitle(e.target.value)}
-                  placeholder="مثلاً: تقدیم لایحه دفاعیه مرحله بدوی"
+                  placeholder={t('matters.eventTitlePlaceholder')}
                 />
                 <div className="flex items-end pb-2">
                   <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
@@ -1565,21 +1646,21 @@ export function MattersSection({
                       onChange={(e) => setEvtClientVisible(e.target.checked)}
                       className="accent-[#8C6623] dark:accent-[#D1AA63]"
                     />
-                    <span>نمایش این رویداد در پورتال موکل</span>
+                    <span>{t('matters.eventClientVisibleLabel')}</span>
                   </label>
                 </div>
                 <div className="md:col-span-2">
                   <Textarea
-                    label="شرح رویداد"
+                    label={t('matters.eventDescLabel')}
                     required
                     value={evtDescription}
                     onChange={(e) => setEvtDescription(e.target.value)}
-                    placeholder="جزئیات اقدام انجام‌شده یا نتیجه ابلاغ..."
+                    placeholder={t('matters.eventDescPlaceholder')}
                   />
                 </div>
                 <div className="md:col-span-2 flex justify-end">
                   <Button type="submit" size="sm" loading={savingEvent}>
-                    ثبت در خط زمانی پرونده
+                    {t('matters.eventSubmitBtn')}
                   </Button>
                 </div>
               </form>
@@ -1593,22 +1674,22 @@ export function MattersSection({
             <div className="rounded-md border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] px-4 py-3 flex items-start gap-2.5 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
               <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                <strong>منطقه محرمانه داخلی (`INTERNAL_STAFF_ONLY`):</strong> تمام یادداشت‌های استراتژیک و داخلی این بخش با قواعد سخت‌گیرانه پایگاه داده از دسترس نقش موکل (Client Portal) ایزوله شده‌اند.
+                <strong>{t('matters.notesConfidentialTitle')}</strong> {t('matters.notesConfidentialDesc')}
               </span>
             </div>
 
             {!canReadNotes ? (
               <EmptyState
                 icon={<Lock className="h-5 w-5" aria-hidden="true" />}
-                title="دسترسی به یادداشت‌های داخلی محدود است"
-                description="نقش کاربری شما مجوز مطالعه یادداشت‌های محرمانه پرونده را ندارد."
+                title={t('matters.notesRestrictedTitle')}
+                description={t('matters.notesRestrictedDesc')}
               />
             ) : (
               <>
                 {notes.length === 0 ? (
                   <EmptyState
-                    title="یادداشت محرمانه‌ای ثبت نشده است"
-                    description="تحلیل حقوقی، نقاط ضعف و قوت یا ریسک‌های استراتژیک پرونده را برای همکاران تیم ثبت کنید."
+                    title={t('matters.notesEmptyTitle')}
+                    description={t('matters.notesEmptyDesc')}
                   />
                 ) : (
                   <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -1620,7 +1701,9 @@ export function MattersSection({
                               {note.title}
                             </span>
                             <TestDataBadge id={note.noteId} />
-                            {note.isPinned && <StatusBadge tone="warning" label="سنجاق‌شده" />}
+                            {note.isPinned && (
+                              <StatusBadge tone="warning" label={t('matters.notePinnedBadge')} />
+                            )}
                           </div>
                           <div className="flex items-center gap-1.5">
                             {canWriteNotes && (
@@ -1636,14 +1719,14 @@ export function MattersSection({
                                   )
                                 }
                               >
-                                {note.isPinned ? 'برداشتن سنجاق' : 'سنجاق'}
+                                {note.isPinned ? t('matters.noteUnpin') : t('matters.notePin')}
                               </Button>
                             )}
                             {canWrite && (note.authorUid === user.uid || isAdminRole) && (
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                aria-label={`حذف یادداشت ${note.title}`}
+                                aria-label={t('matters.noteDeleteAria', { title: note.title })}
                                 className="text-[#991B1B] dark:text-[#FCA5A5]"
                                 icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                                 onClick={() =>
@@ -1656,7 +1739,7 @@ export function MattersSection({
                                   })
                                 }
                               >
-                                حذف
+                                {t('common.delete')}
                               </Button>
                             )}
                           </div>
@@ -1665,8 +1748,8 @@ export function MattersSection({
                           {note.content}
                         </p>
                         <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                          نویسنده: {note.authorName}
-                          {note.createdAt ? ` · ${formatJalaliDateTime(note.createdAt.toDate())}` : ''}
+                          {t('matters.noteAuthor', { author: note.authorName })}
+                          {note.createdAt ? ` · ${formatDateTime(note.createdAt.toDate())}` : ''}
                         </p>
                       </div>
                     ))}
@@ -1679,21 +1762,21 @@ export function MattersSection({
                     className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                   >
                     <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                      ثبت یادداشت محرمانه داخلی جدید
+                      {t('matters.noteAddTitle')}
                     </p>
                     <Input
-                      label="موضوع یادداشت"
+                      label={t('matters.noteTitleLabel')}
                       required
                       value={noteTitle}
                       onChange={(e) => setNoteTitle(e.target.value)}
-                      placeholder="مثلاً: تحلیل دفاع شکلی ماده ۸۴ ق.آ.د.م"
+                      placeholder={t('matters.noteTitlePlaceholder')}
                     />
                     <Textarea
-                      label="متن یادداشت داخلی"
+                      label={t('matters.noteContentLabel')}
                       required
                       value={noteContent}
                       onChange={(e) => setNoteContent(e.target.value)}
-                      placeholder="یادداشت استراتژیک تیم وکلا..."
+                      placeholder={t('matters.noteContentPlaceholder')}
                     />
                     <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
                       <input
@@ -1702,11 +1785,11 @@ export function MattersSection({
                         onChange={(e) => setNotePinned(e.target.checked)}
                         className="accent-[#8C6623] dark:accent-[#D1AA63]"
                       />
-                      <span>سنجاق در بالای یادداشت‌های پرونده</span>
+                      <span>{t('matters.notePinCheckbox')}</span>
                     </label>
                     <div className="flex justify-end">
                       <Button type="submit" size="sm" loading={savingNote}>
-                        ثبت یادداشت محرمانه
+                        {t('matters.noteSubmitBtn')}
                       </Button>
                     </div>
                   </form>
@@ -1720,35 +1803,37 @@ export function MattersSection({
         <Dialog
           open={transitionOpen}
           onClose={() => setTransitionOpen(false)}
-          title="تغییر وضعیت حقوقی پرونده (ماشین ۱۰ وضعیتی)"
-          description={`وضعیت فعلی: ${MATTER_STATUS_LABELS_FA[activeMatter.status]}`}
+          title={t('matters.transDialogTitle')}
+          description={t('matters.transDialogDesc', {
+            status: getMatterStatusLabel(activeMatter.status, locale),
+          })}
           footer={
             <>
               <Button variant="ghost" onClick={() => setTransitionOpen(false)}>
-                انصراف
+                {t('common.cancel')}
               </Button>
               <Button type="submit" form="matter-transition-form" loading={transitioning}>
-                ثبت تغییر وضعیت
+                {t('matters.transSubmitBtn')}
               </Button>
             </>
           }
         >
           <form id="matter-transition-form" onSubmit={handleConfirmTransition} className="flex flex-col gap-4">
             <Select
-              label="وضعیت مقصد مجاز"
+              label={t('matters.transNextLabel')}
               value={nextStatus}
               onChange={(e) => setNextStatus(e.target.value as MatterStatus)}
               options={allowedTransitions.map((st) => ({
                 value: st,
-                label: MATTER_STATUS_LABELS_FA[st],
+                label: getMatterStatusLabel(st, locale),
               }))}
             />
             <Textarea
-              label={reasonRequired ? 'دلیل تغییر وضعیت (اجباری — حداقل ۵ کاراکتر)' : 'توضیحات تغییر وضعیت (اختیاری)'}
+              label={reasonRequired ? t('matters.transReasonRequired') : t('matters.transReasonOptional')}
               required={reasonRequired}
               value={transitionReason}
               onChange={(e) => setTransitionReason(e.target.value)}
-              placeholder="علت حقوقی تعلیق، مختومه‌شدن، بایگانی یا بازگشایی مجدد را بنویسید..."
+              placeholder={t('matters.transReasonPlaceholder')}
             />
             <label className="inline-flex items-center gap-2 text-xs text-[#334155] dark:text-[#CBD5E1] cursor-pointer">
               <input
@@ -1757,7 +1842,7 @@ export function MattersSection({
                 onChange={(e) => setTransitionClientVisible(e.target.checked)}
                 className="accent-[#8C6623] dark:accent-[#D1AA63]"
               />
-              <span>نمایش این تغییر وضعیت در پورتال موکل</span>
+              <span>{t('matters.transClientVisible')}</span>
             </label>
           </form>
         </Dialog>
@@ -1773,10 +1858,10 @@ export function MattersSection({
         <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div>
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              مدیریت پرونده‌های حقوقی ({toPersianDigits(matters.length)})
+              {t('matters.titleCount', { count: matters.length })}
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              تفکیک ساختاریافته موکل، پرونده موقت یا رسمی، مراحل دادرسی، شماره‌های دادگستری و یادداشت‌های محرمانه داخلی.
+              {t('matters.subtitle')}
             </p>
           </div>
           {canWrite && (
@@ -1785,7 +1870,7 @@ export function MattersSection({
               icon={<Plus className="h-4 w-4" aria-hidden="true" />}
               onClick={openCreateModal}
             >
-              تشکیل پرونده جدید
+              {t('matters.newBtn')}
             </Button>
           )}
         </div>
@@ -1798,48 +1883,48 @@ export function MattersSection({
             />
             <input
               type="search"
-              aria-label="جستجو در پرونده‌ها"
+              aria-label={t('matters.searchAria')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جستجو در عنوان، کد داخلی یا موکل..."
+              placeholder={t('matters.searchPlaceholder')}
               className="w-full min-h-[42px] ps-9 pe-3 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-sm text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#64748B]/70 focus:outline-none focus:border-[#8C6623] focus:ring-2 focus:ring-[#8C6623]/20"
             />
           </div>
           <Select
             label=""
-            aria-label="فیلتر وضعیت"
+            aria-label={t('matters.statusFilterAria')}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'ALL' | MatterStatus)}
             options={[
-              { value: 'ALL', label: 'همه وضعیت‌ها (۱۰ وضعیت)' },
+              { value: 'ALL', label: t('matters.statusFilterAll') },
               ...MATTER_STATUSES.map((st) => ({
                 value: st,
-                label: MATTER_STATUS_LABELS_FA[st],
+                label: getMatterStatusLabel(st, locale),
               })),
             ]}
           />
           <Select
             label=""
-            aria-label="فیلتر موضوع"
+            aria-label={t('matters.categoryFilterAria')}
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as 'ALL' | MatterCategory)}
             options={[
-              { value: 'ALL', label: 'همه موضوعات حقوقی' },
+              { value: 'ALL', label: t('matters.categoryFilterAll') },
               ...MATTER_CATEGORIES.map((cat) => ({
                 value: cat,
-                label: MATTER_CATEGORY_LABELS_FA[cat],
+                label: getMatterCategoryLabel(cat, locale),
               })),
             ]}
           />
           <Select
             label=""
-            aria-label="نوع ثبت پرونده"
+            aria-label={t('matters.tempFilterAria')}
             value={tempFilter}
             onChange={(e) => setTempFilter(e.target.value as 'ALL' | 'TEMP' | 'FORMAL')}
             options={[
-              { value: 'ALL', label: 'همه (موقت و رسمی)' },
-              { value: 'TEMP', label: 'فقط پرونده‌های موقت' },
-              { value: 'FORMAL', label: 'فقط پرونده‌های رسمی' },
+              { value: 'ALL', label: t('matters.tempFilterAll') },
+              { value: 'TEMP', label: t('matters.tempFilterTemp') },
+              { value: 'FORMAL', label: t('matters.tempFilterFormal') },
             ]}
           />
         </div>
@@ -1849,8 +1934,8 @@ export function MattersSection({
           rows={filteredMatters}
           rowKey={(row) => row.matterId}
           loading={loadingMatters}
-          emptyTitle="هنوز پرونده‌ای در این موسسه ثبت نشده است"
-          emptyDescription="برای شروع رسیدگی یا تشکیل پرونده موقت، از دکمه «تشکیل پرونده جدید» استفاده کنید."
+          emptyTitle={t('matters.emptyTitle')}
+          emptyDescription={t('matters.emptyDesc')}
         />
       </section>
 
@@ -1859,15 +1944,15 @@ export function MattersSection({
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         size="lg"
-        title="تشکیل پرونده حقوقی جدید"
-        description="کد ارجاع داخلی مجزا از شماره‌های رسمی دادگستری ایجاد می‌شود."
+        title={t('matters.createDialogTitle')}
+        description={t('matters.createDialogDesc')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setCreateOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="create-matter-form" loading={creatingMatter}>
-              ایجاد پرونده
+              {t('matters.createSubmitBtn')}
             </Button>
           </>
         }
@@ -1875,24 +1960,24 @@ export function MattersSection({
         <form id="create-matter-form" onSubmit={handleCreateMatter} className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="md:col-span-2">
             <Input
-              label="عنوان پرونده"
+              label={t('matters.createTitleLabel')}
               required
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="مثلاً: دعوای الزام به تنظیم سند رسمی ملک تجاری"
+              placeholder={t('matters.createTitlePlaceholder')}
             />
           </div>
           <Select
-            label="موضوع پرونده"
+            label={t('matters.createCategoryLabel')}
             value={newCategory}
             onChange={(e) => setNewCategory(e.target.value as MatterCategory)}
             options={MATTER_CATEGORIES.map((cat) => ({
               value: cat,
-              label: MATTER_CATEGORY_LABELS_FA[cat],
+              label: getMatterCategoryLabel(cat, locale),
             }))}
           />
           <Select
-            label="نوع پرونده"
+            label={t('matters.createKindLabel')}
             value={newIsTemporary ? 'TEMP' : 'FORMAL'}
             onChange={(e) => {
               const temp = e.target.value === 'TEMP';
@@ -1900,12 +1985,12 @@ export function MattersSection({
               setNewInternalRef(generateDefaultInternalRef(temp));
             }}
             options={[
-              { value: 'TEMP', label: 'پرونده موقت داخلی (پیش از طرح دعوا)' },
-              { value: 'FORMAL', label: 'پرونده رسمی دادگاهی' },
+              { value: 'TEMP', label: t('matters.createKindTemp') },
+              { value: 'FORMAL', label: t('matters.createKindFormal') },
             ]}
           />
           <Input
-            label="کد ارجاع داخلی موسسه"
+            label={t('matters.createInternalRefLabel')}
             dir="ltr"
             className="text-end font-mono tabular-nums"
             required
@@ -1913,7 +1998,7 @@ export function MattersSection({
             onChange={(e) => setNewInternalRef(e.target.value.toUpperCase())}
           />
           <Select
-            label="وضعیت اولیه"
+            label={t('matters.createInitialStatusLabel')}
             value={newInitialStatus}
             onChange={(e) =>
               setNewInitialStatus(
@@ -1921,14 +2006,14 @@ export function MattersSection({
               )
             }
             options={[
-              { value: 'DRAFT', label: MATTER_STATUS_LABELS_FA.DRAFT },
-              { value: 'INTAKE', label: MATTER_STATUS_LABELS_FA.INTAKE },
-              { value: 'UNDER_REVIEW', label: MATTER_STATUS_LABELS_FA.UNDER_REVIEW },
-              { value: 'ACTIVE', label: MATTER_STATUS_LABELS_FA.ACTIVE },
+              { value: 'DRAFT', label: getMatterStatusLabel('DRAFT', locale) },
+              { value: 'INTAKE', label: getMatterStatusLabel('INTAKE', locale) },
+              { value: 'UNDER_REVIEW', label: getMatterStatusLabel('UNDER_REVIEW', locale) },
+              { value: 'ACTIVE', label: getMatterStatusLabel('ACTIVE', locale) },
             ]}
           />
           <Select
-            label="موکل از فهرست CRM (اختیاری)"
+            label={t('matters.createCrmClientLabel')}
             value={newClientId}
             onChange={(e) => {
               const cid = e.target.value;
@@ -1939,7 +2024,7 @@ export function MattersSection({
               }
             }}
             options={[
-              { value: '', label: 'انتخاب از موکلین ثبت‌شده یا ورود دستی نام' },
+              { value: '', label: t('matters.createCrmClientPlaceholder') },
               ...clients.map((c) => ({
                 value: c.clientId,
                 label: `${c.fullName} (${c.category})`,
@@ -1947,14 +2032,14 @@ export function MattersSection({
             ]}
           />
           <Input
-            label="نام موکل اصلی"
+            label={t('matters.createClientNameLabel')}
             required
             value={newClientName}
             onChange={(e) => setNewClientName(e.target.value)}
-            placeholder="نام کامل موکل یا شرکت"
+            placeholder={t('matters.createClientNamePlaceholder')}
           />
           <Select
-            label="وکیل مسئول پرونده"
+            label={t('matters.fieldLeadLawyer')}
             value={newLeadLawyerUid}
             onChange={(e) => setNewLeadLawyerUid(e.target.value)}
             options={staffLawyers.map((m) => ({
@@ -1963,32 +2048,32 @@ export function MattersSection({
             }))}
           />
           <Select
-            label="اولویت"
+            label={t('matters.createPriorityLabel')}
             value={newPriority}
             onChange={(e) => setNewPriority(e.target.value as MatterPriority)}
             options={MATTER_PRIORITIES.map((p) => ({
               value: p,
-              label: MATTER_PRIORITY_LABELS_FA[p],
+              label: getMatterPriorityLabel(p, locale),
             }))}
           />
           <Input
-            label="حوزه قضایی (اختیاری)"
+            label={t('matters.createJurisdictionOptional')}
             value={newJurisdiction}
             onChange={(e) => setNewJurisdiction(e.target.value)}
-            placeholder="مثلاً: تهران"
+            placeholder={t('matters.createJurisdictionPlaceholder')}
           />
           <Input
-            label="دپارتمان (اختیاری)"
+            label={t('matters.createDeptOptional')}
             value={newDepartmentName}
             onChange={(e) => setNewDepartmentName(e.target.value)}
-            placeholder="مثلاً: دعاوی ملکی"
+            placeholder={t('matters.createDeptPlaceholder')}
           />
           <div className="md:col-span-2">
             <Textarea
-              label="خلاصه پرونده و موضوع دعوا"
+              label={t('matters.createDescLabel')}
               value={newDescription}
               onChange={(e) => setNewDescription(e.target.value)}
-              placeholder="شرح مختصر وقایع، خواسته و مستندات اولیه..."
+              placeholder={t('matters.createDescPlaceholder')}
             />
           </div>
           <div className="md:col-span-2 flex flex-col gap-2 pt-1">
@@ -1999,15 +2084,15 @@ export function MattersSection({
                 onChange={(e) => setNewPortalVisible(e.target.checked)}
                 className="accent-[#8C6623] dark:accent-[#D1AA63]"
               />
-              <span>مجوز نمایش خلاصه پرونده در پورتال موکل</span>
+              <span>{t('matters.createPortalVisibleLabel')}</span>
             </label>
             {newPortalVisible && (
               <Select
-                label="حساب کاربری موکل متصل"
+                label={t('matters.createPortalAccountLabel')}
                 value={newPortalClientUid}
                 onChange={(e) => setNewPortalClientUid(e.target.value)}
                 options={[
-                  { value: '', label: 'انتخاب حساب عضویت موکل (در صورت دعوت)' },
+                  { value: '', label: t('matters.createPortalAccountPlaceholder') },
                   ...portalClientMembers.map((m) => ({
                     value: m.uid,
                     label: `${m.memberDisplayName} (${m.memberEmail})`,

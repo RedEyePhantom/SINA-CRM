@@ -10,15 +10,17 @@ import {
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import {
   DEFAULT_FIRM_SPECIALTIES,
+  DEFAULT_FIRM_SPECIALTIES_EN,
   departmentSchema,
+  getDefaultFirmSpecialties,
+  getWeekdayLabel,
   holidaySchema,
   practiceConfigSchema,
   WEEKDAY_CODES,
-  WEEKDAY_LABELS_FA,
   type WeekdayCode,
 } from '../../../shared/crm/crmTypes.ts';
-import { formatMoney, getCurrencyLabel } from '../../../shared/localization/currency.ts';
-import { toLatinDigits, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { toLatinDigits } from '../../../shared/localization/jalali.ts';
+import { localizeValidationMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
@@ -26,6 +28,7 @@ import { Input, Select } from '../../design-system/Input.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import { useFirmMatters } from '../matters/useFirmMatters.ts';
 import {
@@ -43,9 +46,19 @@ export function PracticeSetupSection() {
   const { practiceConfig, departments, holidays } = useFirmCrm();
   const { matters } = useFirmMatters(null, 'staff');
   const { notify } = useToast();
+  const {
+    locale,
+    t,
+    localizeError,
+    formatMoney,
+    formatDigits,
+    getCurrencyLabel,
+  } = useI18n();
   const { requestDelete, DeleteConfirmModal } = useTrashableDelete();
 
-  const [specialties, setSpecialties] = useState<string[]>([...DEFAULT_FIRM_SPECIALTIES]);
+  const [specialties, setSpecialties] = useState<string[]>(() => [
+    ...getDefaultFirmSpecialties(locale),
+  ]);
   const [newSpecialty, setNewSpecialty] = useState('');
   const [startHour, setStartHour] = useState('09:00');
   const [endHour, setEndHour] = useState('17:00');
@@ -75,6 +88,19 @@ export function PracticeSetupSection() {
     }
   }, [practiceConfig]);
 
+  useEffect(() => {
+    if (practiceConfig) return;
+    setSpecialties((prev) => {
+      const faJoined = DEFAULT_FIRM_SPECIALTIES.join('|');
+      const enJoined = DEFAULT_FIRM_SPECIALTIES_EN.join('|');
+      const curJoined = prev.join('|');
+      if (curJoined === faJoined || curJoined === enJoined) {
+        return [...getDefaultFirmSpecialties(locale)];
+      }
+      return prev;
+    });
+  }, [locale, practiceConfig]);
+
   if (!user || !activeFirm || !activeMembership) {
     return null;
   }
@@ -82,10 +108,10 @@ export function PracticeSetupSection() {
   const canManage = hasPermission(activeMembership.roles, 'firm.settings.manage');
 
   const checklistItems = [
-    { label: 'هویت و واحد پولی موسسه', done: Boolean(activeFirm.name && activeFirm.currencyUnit) },
-    { label: 'دپارتمان‌های تخصصی', done: departments.some((d) => d.status === 'ACTIVE') },
-    { label: 'ساعات کاری، حق‌المشاوره و تخصص‌ها', done: Boolean(practiceConfig) },
-    { label: 'تقویم تعطیلات رسمی جلالی', done: holidays.length > 0 },
+    { label: t('crm.practice.checkIdentity'), done: Boolean(activeFirm.name && activeFirm.currencyUnit) },
+    { label: t('crm.practice.checkDepts'), done: departments.some((d) => d.status === 'ACTIVE') },
+    { label: t('crm.practice.checkHours'), done: Boolean(practiceConfig) },
+    { label: t('crm.practice.checkHolidays'), done: holidays.length > 0 },
   ];
   const completedSteps = checklistItems.filter((c) => c.done).length;
 
@@ -117,8 +143,12 @@ export function PracticeSetupSection() {
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطا در پیکربندی عملیاتی',
-        description: parsed.error.issues[0]?.message ?? 'ورودی‌ها را بررسی کنید.',
+        title: t('crm.practice.configValidationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -135,9 +165,13 @@ export function PracticeSetupSection() {
           onboardingCompleted: departments.length > 0,
         },
       );
-      notify({ tone: 'success', title: 'پیکربندی تخصصی و عملیاتی موسسه ذخیره شد' });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در ذخیره پیکربندی عملیاتی' });
+      notify({ tone: 'success', title: t('crm.practice.configSavedToast') });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.practice.configSaveErr'),
+        description: localizeError(err),
+      });
     } finally {
       setSavingConfig(false);
     }
@@ -149,19 +183,34 @@ export function PracticeSetupSection() {
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای فرم دپارتمان',
-        description: parsed.error.issues[0]?.message,
+        title: t('crm.dept.validationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
     setAddingDept(true);
     try {
-      await createFirmDepartment(activeFirm, firmMemberships, user.uid, parsed.data);
+      await createFirmDepartment(
+        activeFirm,
+        firmMemberships,
+        user.uid,
+        parsed.data,
+        undefined,
+        locale,
+      );
       setDeptName('');
       setDeptCode('');
-      notify({ tone: 'success', title: 'دپارتمان جدید اضافه شد' });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در ثبت دپارتمان' });
+      notify({ tone: 'success', title: t('crm.dept.addedToast') });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.dept.addErr'),
+        description: localizeError(err),
+      });
     } finally {
       setAddingDept(false);
     }
@@ -178,8 +227,12 @@ export function PracticeSetupSection() {
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای فرم تعطیلات',
-        description: parsed.error.issues[0]?.message,
+        title: t('crm.holiday.validationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -187,9 +240,13 @@ export function PracticeSetupSection() {
     try {
       await createFirmHoliday(activeFirm, firmMemberships, user.uid, parsed.data);
       setHolidayTitle('');
-      notify({ tone: 'success', title: 'تعطیل رسمی در تقویم موسسه ثبت شد' });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در ثبت تعطیلات' });
+      notify({ tone: 'success', title: t('crm.holiday.addedToast') });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.holiday.addErr'),
+        description: localizeError(err),
+      });
     } finally {
       setAddingHoliday(false);
     }
@@ -198,7 +255,7 @@ export function PracticeSetupSection() {
   const deptColumns: ColumnDef<FirmDepartmentDoc>[] = [
     {
       key: 'name',
-      header: 'عنوان دپارتمان',
+      header: t('crm.dept.colName'),
       render: (d) => (
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{d.name}</span>
@@ -206,17 +263,20 @@ export function PracticeSetupSection() {
         </div>
       ),
     },
-    { key: 'code', header: 'کد یکتا', render: (d) => <span className="font-mono text-xs">{d.code}</span> },
+    { key: 'code', header: t('crm.dept.colCode'), render: (d) => <span className="font-mono text-xs">{d.code}</span> },
     {
       key: 'status',
-      header: 'وضعیت',
+      header: t('crm.dept.colStatus'),
       render: (d) => (
-        <StatusBadge tone={d.status === 'ACTIVE' ? 'success' : 'neutral'} label={d.status === 'ACTIVE' ? 'فعال' : 'بایگانی'} />
+        <StatusBadge
+          tone={d.status === 'ACTIVE' ? 'success' : 'neutral'}
+          label={d.status === 'ACTIVE' ? t('crm.dept.statusActive') : t('crm.dept.statusArchived')}
+        />
       ),
     },
     {
       key: 'actions',
-      header: 'اقدام',
+      header: t('crm.dept.colAction'),
       align: 'end',
       render: (d) =>
         canManage ? (
@@ -226,7 +286,7 @@ export function PracticeSetupSection() {
               variant="ghost"
               onClick={() => void toggleFirmDepartmentStatus(activeFirm, user.uid, d)}
             >
-              {d.status === 'ACTIVE' ? 'بایگانی' : 'فعال‌سازی'}
+              {d.status === 'ACTIVE' ? t('crm.dept.actionArchive') : t('crm.dept.actionActivate')}
             </Button>
             <Button
               size="sm"
@@ -237,15 +297,15 @@ export function PracticeSetupSection() {
                   collectionPath: `firms/${activeFirm.firmId}/departments`,
                   docId: d.departmentId,
                   title: d.name,
-                  subtitle: `کد: ${d.code}`,
+                  subtitle: t('crm.dept.codeSubtitle', { code: d.code }),
                   record: d as unknown as Record<string, unknown>,
                   dependencyContext: { matters },
                 })
               }
               icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />}
-              aria-label={`حذف دپارتمان ${d.name}`}
+              aria-label={t('crm.dept.deleteAria', { name: d.name })}
             >
-              حذف
+              {t('common.delete')}
             </Button>
           </div>
         ) : (
@@ -257,7 +317,7 @@ export function PracticeSetupSection() {
   const holidayColumns: ColumnDef<FirmHolidayDoc>[] = [
     {
       key: 'title',
-      header: 'مناسبت / عنوان',
+      header: t('crm.holiday.colTitle'),
       render: (h) => (
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{h.title}</span>
@@ -265,36 +325,49 @@ export function PracticeSetupSection() {
         </div>
       ),
     },
-    { key: 'jalali', header: 'تاریخ جلالی', render: (h) => <span className="font-mono text-xs tabular-nums">{toPersianDigits(h.jalaliDate)}</span> },
-    { key: 'gregorian', header: 'معادل میلادی', render: (h) => <span className="font-mono text-xs tabular-nums">{h.gregorianDate}</span> },
+    {
+      key: 'jalali',
+      header: t('crm.holiday.colJalali'),
+      render: (h) => <span className="font-mono text-xs tabular-nums">{formatDigits(h.jalaliDate)}</span>,
+    },
+    {
+      key: 'gregorian',
+      header: t('crm.holiday.colGregorian'),
+      render: (h) => <span className="font-mono text-xs tabular-nums">{h.gregorianDate}</span>,
+    },
     {
       key: 'recurring',
-      header: 'تکرار',
-      render: (h) => <StatusBadge tone={h.isRecurringAnnual ? 'info' : 'neutral'} label={h.isRecurringAnnual ? 'سالانه' : 'مقطعی'} />,
+      header: t('crm.holiday.colRecurring'),
+      render: (h) => (
+        <StatusBadge
+          tone={h.isRecurringAnnual ? 'info' : 'neutral'}
+          label={h.isRecurringAnnual ? t('crm.holiday.recurringAnnual') : t('crm.holiday.recurringOnce')}
+        />
+      ),
     },
     {
       key: 'actions',
-      header: 'حذف',
+      header: t('common.delete'),
       align: 'end',
       render: (h) =>
         canManage ? (
           <button
             type="button"
-            aria-label={`حذف ${h.title}`}
+            aria-label={t('crm.holiday.deleteAria', { title: h.title })}
             onClick={() =>
               requestDelete({
                 resourceType: 'HOLIDAY',
                 collectionPath: `firms/${activeFirm.firmId}/holidays`,
                 docId: h.holidayId,
                 title: h.title,
-                subtitle: toPersianDigits(h.jalaliDate),
+                subtitle: formatDigits(h.jalaliDate),
                 record: h as unknown as Record<string, unknown>,
               })
             }
             className="text-[#991B1B] dark:text-[#FCA5A5] hover:underline inline-flex items-center gap-1 text-xs cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            حذف
+            {t('common.delete')}
           </button>
         ) : (
           '—'
@@ -309,15 +382,15 @@ export function PracticeSetupSection() {
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              راهنمای راه‌اندازی گام‌به‌گام موسسه ({toPersianDigits(completedSteps)} از ۴ تکمیل)
+              {t('crm.practice.bannerTitle', { done: completedSteps })}
             </h3>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              پیش از پذیرش موکل و زمان‌بندی مشاوره، دپارتمان‌ها، ساعات کاری، تعرفه و حساسیت تعارض منافع را تنظیم کنید.
+              {t('crm.practice.bannerDesc')}
             </p>
           </div>
           <StatusBadge
             tone={completedSteps === 4 ? 'success' : 'info'}
-            label={completedSteps === 4 ? 'آماده بهره‌برداری کامل' : 'در حال تکمیل راه‌اندازی'}
+            label={completedSteps === 4 ? t('crm.practice.statusReady') : t('crm.practice.statusInProgress')}
           />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] overflow-hidden">
@@ -343,7 +416,7 @@ export function PracticeSetupSection() {
         <div className="flex items-center gap-2 mb-5">
           <Clock className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-            ساعات کاری، تخصص‌ها و حساسیت پایش تعارض منافع
+            {t('crm.practice.hoursTitle')}
           </h3>
         </div>
 
@@ -351,7 +424,7 @@ export function PracticeSetupSection() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="min-w-0">
               <Input
-                label="شروع ساعت کاری"
+                label={t('crm.practice.startHourLabel')}
                 type="time"
                 dir="ltr"
                 className="text-end font-mono"
@@ -362,7 +435,7 @@ export function PracticeSetupSection() {
             </div>
             <div className="min-w-0">
               <Input
-                label="پایان ساعت کاری"
+                label={t('crm.practice.endHourLabel')}
                 type="time"
                 dir="ltr"
                 className="text-end font-mono"
@@ -373,27 +446,29 @@ export function PracticeSetupSection() {
             </div>
             <div className="min-w-0">
               <Input
-                label={`حق‌المشاوره پیش‌فرض (${getCurrencyLabel(activeFirm.currencyUnit)})`}
+                label={t('crm.practice.defaultFeeLabel', { currency: getCurrencyLabel(activeFirm.currencyUnit) })}
                 type="number"
                 dir="ltr"
                 className="text-end font-mono tabular-nums"
                 disabled={!canManage}
                 value={defaultFee}
                 onChange={(e) => setDefaultFee(e.target.value)}
-                hint={`نمایش: ${formatMoney(Number(defaultFee || 0), activeFirm.currencyUnit)}`}
+                hint={t('crm.practice.defaultFeeHint', {
+                  amount: formatMoney(Number(defaultFee || 0), activeFirm.currencyUnit),
+                })}
               />
             </div>
             <div className="min-w-0">
               <Select
-                label="آستانه تشابه اسمی تعارض منافع"
+                label={t('crm.practice.thresholdLabel')}
                 disabled={!canManage}
                 value={threshold}
                 onChange={(e) => setThreshold(e.target.value)}
                 options={[
-                  { value: '55', label: '۵۵٪ (حساسیت بالا - هشدار بیشتر)' },
-                  { value: '65', label: '۶۵٪ (استاندارد پیشنهادی)' },
-                  { value: '75', label: '۷۵٪ (متوسط)' },
-                  { value: '85', label: '۸۵٪ (سخت‌گیرانه نزدیک به دقیق)' },
+                  { value: '55', label: t('crm.practice.threshold55') },
+                  { value: '65', label: t('crm.practice.threshold65') },
+                  { value: '75', label: t('crm.practice.threshold75') },
+                  { value: '85', label: t('crm.practice.threshold85') },
                 ]}
               />
             </div>
@@ -401,7 +476,7 @@ export function PracticeSetupSection() {
 
           <div>
             <p className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1] mb-2">
-              روزهای کاری هفته موسسه
+              {t('crm.practice.workingDaysLabel')}
             </p>
             <div className="flex flex-wrap gap-2">
               {WEEKDAY_CODES.map((code) => {
@@ -418,7 +493,7 @@ export function PracticeSetupSection() {
                         : 'bg-[#F7F4EC] dark:bg-[#0D1420] text-[#475569] dark:text-[#CBD5E1] border-[#DFD9CB] dark:border-[#222E42] hover:border-[#8C6623]'
                     }`}
                   >
-                    {WEEKDAY_LABELS_FA[code]}
+                    {getWeekdayLabel(code, locale)}
                   </button>
                 );
               })}
@@ -427,7 +502,7 @@ export function PracticeSetupSection() {
 
           <div>
             <p className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1] mb-2">
-              حوزه‌های تخصصی فعال ({toPersianDigits(specialties.length)})
+              {t('crm.practice.specialtiesLabel', { count: specialties.length })}
             </p>
             <div className="flex flex-wrap gap-2 mb-3">
               {specialties.map((spec) => (
@@ -439,7 +514,7 @@ export function PracticeSetupSection() {
                   {canManage && specialties.length > 1 && (
                     <button
                       type="button"
-                      aria-label={`حذف تخصص ${spec}`}
+                      aria-label={t('crm.practice.removeSpecAria', { spec })}
                       onClick={() => setSpecialties((prev) => prev.filter((s) => s !== spec))}
                       className="text-[#64748B] hover:text-[#991B1B] dark:hover:text-[#FCA5A5] cursor-pointer"
                     >
@@ -453,8 +528,8 @@ export function PracticeSetupSection() {
               <div className="flex flex-wrap items-end gap-2 max-w-md">
                 <div className="min-w-0 w-full sm:flex-1">
                   <Input
-                    label="افزودن تخصص جدید"
-                    placeholder="مثلاً: مالکیت فکری و استارتاپ‌ها"
+                    label={t('crm.practice.addSpecLabel')}
+                    placeholder={t('crm.practice.addSpecPlaceholder')}
                     value={newSpecialty}
                     onChange={(e) => setNewSpecialty(e.target.value)}
                   />
@@ -465,7 +540,7 @@ export function PracticeSetupSection() {
                   onClick={handleAddSpecialty}
                   icon={<Plus className="h-4 w-4" aria-hidden="true" />}
                 >
-                  افزودن
+                  {t('common.add')}
                 </Button>
               </div>
             )}
@@ -474,7 +549,7 @@ export function PracticeSetupSection() {
           {canManage && (
             <div className="flex justify-end">
               <Button type="submit" loading={savingConfig}>
-                ذخیره تنظیمات عملیاتی موسسه
+                {t('crm.practice.saveConfigBtn')}
               </Button>
             </div>
           )}
@@ -486,22 +561,22 @@ export function PracticeSetupSection() {
         <div className="flex items-center gap-2">
           <Building className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-            دپارتمان‌های حقوقی موسسه
+            {t('crm.dept.sectionTitle')}
           </h3>
         </div>
         {canManage && (
           <form onSubmit={(e) => void handleAddDepartment(e)} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
             <div className="min-w-0">
               <Input
-                label="نام دپارتمان"
-                placeholder="مثلاً: دعاوی تجاری و داوری"
+                label={t('crm.dept.nameLabel')}
+                placeholder={t('crm.dept.namePlaceholder')}
                 value={deptName}
                 onChange={(e) => setDeptName(e.target.value)}
               />
             </div>
             <div className="min-w-0">
               <Input
-                label="کد انگلیسی"
+                label={t('crm.dept.codeLabel')}
                 dir="ltr"
                 className="text-end font-mono"
                 placeholder="CORP-ARB"
@@ -510,7 +585,7 @@ export function PracticeSetupSection() {
               />
             </div>
             <Button type="submit" loading={addingDept}>
-              ثبت دپارتمان
+              {t('crm.dept.addBtn')}
             </Button>
           </form>
         )}
@@ -518,8 +593,8 @@ export function PracticeSetupSection() {
           columns={deptColumns}
           rows={departments}
           rowKey={(d) => d.departmentId}
-          emptyTitle="هنوز دپارتمانی تعریف نشده است"
-          emptyDescription="تعریف دپارتمان‌ها به دسته‌بندی پرونده‌ها و ارجاع تخصصی مشاوره‌ها کمک می‌کند."
+          emptyTitle={t('crm.dept.emptyTitle')}
+          emptyDescription={t('crm.dept.emptyDesc')}
         />
       </section>
 
@@ -528,22 +603,22 @@ export function PracticeSetupSection() {
         <div className="flex items-center gap-2">
           <CalendarOff className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-            تعطیلات رسمی و غیرکاری موسسه (تقویم جلالی)
+            {t('crm.holiday.sectionTitle')}
           </h3>
         </div>
         {canManage && (
           <form onSubmit={(e) => void handleAddHoliday(e)} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
             <div className="min-w-0">
               <Input
-                label="عنوان تعطیلی"
-                placeholder="مثلاً: عید نوروز"
+                label={t('crm.holiday.titleLabel')}
+                placeholder={t('crm.holiday.titlePlaceholder')}
                 value={holidayTitle}
                 onChange={(e) => setHolidayTitle(e.target.value)}
               />
             </div>
             <div className="min-w-0">
               <Input
-                label="تاریخ جلالی"
+                label={t('crm.holiday.jalaliLabel')}
                 dir="ltr"
                 className="text-end font-mono tabular-nums"
                 placeholder="1405/01/01"
@@ -553,7 +628,7 @@ export function PracticeSetupSection() {
             </div>
             <div className="min-w-0">
               <Input
-                label="معادل میلادی"
+                label={t('crm.holiday.gregorianLabel')}
                 type="date"
                 dir="ltr"
                 className="text-end font-mono tabular-nums"
@@ -568,10 +643,10 @@ export function PracticeSetupSection() {
                   checked={holidayRecurring}
                   onChange={(e) => setHolidayRecurring(e.target.checked)}
                 />
-                <span>تکرار سالانه</span>
+                <span>{t('crm.holiday.recurringLabel')}</span>
               </label>
               <Button type="submit" loading={addingHoliday}>
-                افزودن تعطیل
+                {t('crm.holiday.addBtn')}
               </Button>
             </div>
           </form>
@@ -580,8 +655,8 @@ export function PracticeSetupSection() {
           columns={holidayColumns}
           rows={holidays}
           rowKey={(h) => h.holidayId}
-          emptyTitle="تعطیل اختصاصی ثبت نشده است"
-          emptyDescription="ثبت تعطیلات رسمی در محاسبه زمان‌بندی مشاوره و مهلت‌های فازهای بعدی لحاظ می‌شود."
+          emptyTitle={t('crm.holiday.emptyTitle')}
+          emptyDescription={t('crm.holiday.emptyDesc')}
         />
       </section>
       {DeleteConfirmModal}

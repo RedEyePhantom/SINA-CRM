@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { isStaffRoleList } from '../../../shared/auth/roles.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
+import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { db } from '../../lib/firebase.ts';
+import { useOptionalI18n } from '../../theme/ThemeProvider.tsx';
 import type {
   CalendarEventDoc,
   LegalDeadlineDoc,
@@ -19,6 +22,8 @@ export interface FirmScheduleState {
 
 export function useFirmSchedule(audience: 'staff' | 'portal' = 'staff'): FirmScheduleState {
   const { authReady, user, activeFirm, activeMembership } = useAuth();
+  const i18n = useOptionalI18n();
+  const locale: LocaleMode = i18n?.locale ?? 'fa';
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +80,7 @@ export function useFirmSchedule(audience: 'staff' | 'portal' = 'staff'): FirmSch
 
     const onScheduleErr = (sub: string) => (err: unknown) => {
       console.error(`[useFirmSchedule] listener error on ${sub}`, err);
-      setError(err instanceof Error ? err.message : 'خطا در همگام‌سازی تقویم و وظایف');
+      setError(localizeErrorMessage(err, locale, 'schedule.syncErr'));
       setLoading(false);
     };
 
@@ -132,7 +137,7 @@ export function useFirmSchedule(audience: 'staff' | 'portal' = 'staff'): FirmSch
       unsubDeadlines();
       unsubCalendar();
     };
-  }, [authReady, user, activeFirm, isActiveMember, isStaff, audience]);
+  }, [authReady, user, activeFirm, isActiveMember, isStaff, audience, locale]);
 
   return {
     loading,

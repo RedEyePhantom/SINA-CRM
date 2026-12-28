@@ -3,14 +3,14 @@ import { Shield, Trash2, UserPlus, Users } from 'lucide-react';
 import {
   ASSIGNABLE_FIRM_ROLES,
   createInvitationSchema,
+  getRoleLabel,
   getRolePermissions,
   hasPermission,
-  ROLE_LABELS_FA,
   SYSTEM_ROLES,
   type AssignableFirmRole,
   type SystemRole,
 } from '../../../shared/auth/roles.ts';
-import { formatJalaliDateTime } from '../../../shared/localization/jalali.ts';
+import { localizeValidationMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
@@ -19,6 +19,7 @@ import { Input, Select } from '../../design-system/Input.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import {
   revokeFirmInvitation,
@@ -37,6 +38,7 @@ export function TeamSection() {
     firmInvitations,
   } = useAuth();
   const { notify } = useToast();
+  const { locale, t, formatDateTime } = useI18n();
   const { requestDelete, DeleteConfirmModal } = useTrashableDelete();
 
   const [inviteEmail, setInviteEmail] = useState('');
@@ -55,6 +57,7 @@ export function TeamSection() {
   }
 
   const canManageTeam = hasPermission(activeMembership.roles, 'firm.members.manage');
+  const separator = t('common.listSeparator');
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,7 +66,11 @@ export function TeamSection() {
       role: inviteRole,
     });
     if (!parsed.success) {
-      setInviteError(parsed.error.issues[0]?.message ?? 'اطلاعات دعوت‌نامه معتبر نیست.');
+      setInviteError(
+        parsed.error.issues[0]?.message
+          ? localizeValidationMessage(parsed.error.issues[0].message, locale)
+          : t('team.invalidInvite'),
+      );
       return;
     }
     setInviteError(undefined);
@@ -72,15 +79,15 @@ export function TeamSection() {
       await sendFirmInvitation(activeFirm, user.uid, parsed.data);
       notify({
         tone: 'success',
-        title: 'دعوت‌نامه ثبت شد',
-        description: `کاربر با ایمیل ${parsed.data.inviteeEmail} پس از ورود می‌تواند دعوت را بپذیرد.`,
+        title: t('team.inviteSentTitle'),
+        description: t('team.inviteSentDesc', { email: parsed.data.inviteeEmail }),
       });
       setInviteEmail('');
     } catch {
       notify({
         tone: 'error',
-        title: 'خطا در ارسال دعوت‌نامه',
-        description: 'سطح دسترسی مدیریت اعضا در سرور تایید نشد.',
+        title: t('team.inviteErrorTitle'),
+        description: t('team.inviteErrorDesc'),
       });
     } finally {
       setSending(false);
@@ -102,14 +109,14 @@ export function TeamSection() {
       );
       notify({
         tone: 'success',
-        title: 'سطح دسترسی عضو به‌روزرسانی شد',
+        title: t('team.memberUpdatedTitle'),
       });
       setEditingMember(null);
     } catch {
       notify({
         tone: 'error',
-        title: 'خطا در ویرایش دسترسی',
-        description: 'تغییر وضعیت مالک موسسه یا عملیات غیرمجاز مسدود شد.',
+        title: t('team.memberUpdateErrorTitle'),
+        description: t('team.memberUpdateErrorDesc'),
       });
     } finally {
       setSavingMember(false);
@@ -119,7 +126,7 @@ export function TeamSection() {
   const memberColumns: ColumnDef<FirmMembershipDoc>[] = [
     {
       key: 'name',
-      header: 'عضو',
+      header: t('team.colMember'),
       sortValue: (m) => m.memberDisplayName,
       render: (m) => (
         <div>
@@ -130,36 +137,36 @@ export function TeamSection() {
     },
     {
       key: 'roles',
-      header: 'نقش‌ها',
+      header: t('team.colRoles'),
       render: (m) => (
         <span className="text-xs">
-          {m.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، ')}
+          {m.roles.map((r) => getRoleLabel(r, locale)).join(separator)}
         </span>
       ),
     },
     {
       key: 'status',
-      header: 'وضعیت',
+      header: t('team.colStatus'),
       render: (m) => (
         <StatusBadge
           tone={m.status === 'ACTIVE' ? 'success' : 'danger'}
-          label={m.status === 'ACTIVE' ? 'فعال' : 'معلق'}
+          label={m.status === 'ACTIVE' ? t('team.statusActive') : t('team.statusSuspended')}
         />
       ),
     },
     {
       key: 'joined',
-      header: 'تاریخ عضویت',
+      header: t('team.colJoined'),
       render: (m) =>
         m.joinedAt ? (
-          <span className="text-xs tabular-nums">{formatJalaliDateTime(m.joinedAt.toDate())}</span>
+          <span className="text-xs tabular-nums">{formatDateTime(m.joinedAt.toDate())}</span>
         ) : (
           '—'
         ),
     },
     {
       key: 'actions',
-      header: 'عملیات',
+      header: t('team.colActions'),
       align: 'end',
       render: (m) =>
         canManageTeam && m.uid !== activeFirm.ownerUid ? (
@@ -172,7 +179,7 @@ export function TeamSection() {
               setNextStatus(m.status);
             }}
           >
-            تنظیم نقش
+            {t('team.editRoleBtn')}
           </Button>
         ) : (
           <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">—</span>
@@ -183,7 +190,7 @@ export function TeamSection() {
   const inviteColumns: ColumnDef<InvitationDoc>[] = [
     {
       key: 'email',
-      header: 'ایمیل دعوت‌شده',
+      header: t('team.colInvitedEmail'),
       render: (inv) => (
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-xs">{inv.inviteeEmail}</span>
@@ -193,16 +200,16 @@ export function TeamSection() {
     },
     {
       key: 'roles',
-      header: 'نقش پیشنهادی',
+      header: t('team.colProposedRole'),
       render: (inv) => (
         <span className="text-xs">
-          {inv.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، ')}
+          {inv.roles.map((r) => getRoleLabel(r, locale)).join(separator)}
         </span>
       ),
     },
     {
       key: 'status',
-      header: 'وضعیت',
+      header: t('team.colStatus'),
       render: (inv) => (
         <StatusBadge
           tone={
@@ -214,17 +221,17 @@ export function TeamSection() {
           }
           label={
             inv.status === 'ACCEPTED'
-              ? 'پذیرفته‌شده'
+              ? t('team.inviteAccepted')
               : inv.status === 'REVOKED'
-                ? 'لغوشده'
-                : 'در انتظار تایید'
+                ? t('team.inviteRevoked')
+                : t('team.invitePending')
           }
         />
       ),
     },
     {
       key: 'actions',
-      header: 'اقدام',
+      header: t('team.colAction'),
       align: 'end',
       render: (inv) =>
         canManageTeam && inv.status !== 'ACCEPTED' ? (
@@ -235,11 +242,11 @@ export function TeamSection() {
                 variant="ghost"
                 onClick={() => {
                   void revokeFirmInvitation(activeFirm, user.uid, inv.invitationId).then(() => {
-                    notify({ tone: 'info', title: 'دعوت‌نامه لغو شد' });
+                    notify({ tone: 'info', title: t('team.inviteRevokedToast') });
                   });
                 }}
               >
-                لغو دعوت
+                {t('team.revokeInviteBtn')}
               </Button>
             )}
             <Button
@@ -251,14 +258,14 @@ export function TeamSection() {
                   collectionPath: 'invitations',
                   docId: inv.invitationId,
                   title: inv.inviteeEmail,
-                  subtitle: inv.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، '),
+                  subtitle: inv.roles.map((r) => getRoleLabel(r, locale)).join(separator),
                   record: inv as unknown as Record<string, unknown>,
                 })
               }
               icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />}
-              aria-label={`حذف دعوت‌نامه ${inv.inviteeEmail}`}
+              aria-label={t('team.deleteInviteAria', { email: inv.inviteeEmail })}
             >
-              حذف
+              {t('common.delete')}
             </Button>
           </div>
         ) : (
@@ -274,10 +281,11 @@ export function TeamSection() {
           <Users className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              مدیریت تیم، نقش‌ها و دعوت‌نامه‌های موسسه «{activeFirm.name}»
+              {t('team.headerTitle', { firm: activeFirm.name })}
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-              نقش فعلی شما: {activeMembership.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، ')}
+              {t('team.currentRoleLabel')}{' '}
+              {activeMembership.roles.map((r) => getRoleLabel(r, locale)).join(separator)}
             </p>
           </div>
         </div>
@@ -287,14 +295,14 @@ export function TeamSection() {
           onClick={() => setShowMatrix((prev) => !prev)}
           icon={<Shield className="h-4 w-4" aria-hidden="true" />}
         >
-          {showMatrix ? 'بستن ماتریس مجوزها' : 'مشاهده ماتریس نقش‌ها'}
+          {showMatrix ? t('team.closeMatrixBtn') : t('team.openMatrixBtn')}
         </Button>
       </div>
 
       {showMatrix && (
         <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6">
           <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-3">
-            نقش‌های پایه و مجوزهای کنترل‌شده در سامانه
+            {t('team.matrixTitle')}
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {SYSTEM_ROLES.map((role) => (
@@ -303,13 +311,13 @@ export function TeamSection() {
                 className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3.5 text-xs min-w-0"
               >
                 <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  {ROLE_LABELS_FA[role]}
+                  {getRoleLabel(role, locale)}
                 </p>
                 <p className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                   {role}
                 </p>
                 <p className="mt-2 text-[#334155] dark:text-[#CBD5E1]">
-                  {getRolePermissions(role).join(' · ') || 'محدود'}
+                  {getRolePermissions(role).join(' · ') || t('team.matrixRestricted')}
                 </p>
               </div>
             ))}
@@ -322,13 +330,13 @@ export function TeamSection() {
           <div className="flex items-center gap-2 mb-4">
             <UserPlus className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              دعوت همکار یا موکل جدید
+              {t('team.inviteSectionTitle')}
             </h3>
           </div>
           <form onSubmit={(e) => void handleSendInvite(e)} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
             <div className="min-w-0">
               <Input
-                label="ایمیل کاربر دعوت‌شونده"
+                label={t('team.inviteEmailLabel')}
                 type="email"
                 dir="ltr"
                 className="text-end"
@@ -341,17 +349,17 @@ export function TeamSection() {
             </div>
             <div className="min-w-0">
               <Select
-                label="نقش در موسسه"
+                label={t('team.inviteRoleLabel')}
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value as AssignableFirmRole)}
                 options={ASSIGNABLE_FIRM_ROLES.map((r) => ({
                   value: r,
-                  label: ROLE_LABELS_FA[r],
+                  label: getRoleLabel(r, locale),
                 }))}
               />
             </div>
             <Button type="submit" loading={sending}>
-              ارسال دعوت‌نامه
+              {t('team.sendInviteBtn')}
             </Button>
           </form>
         </section>
@@ -359,62 +367,62 @@ export function TeamSection() {
 
       <section className="flex flex-col gap-3">
         <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-          اعضای ثبت‌شده موسسه
+          {t('team.membersTableTitle')}
         </h3>
         <DataTable
           columns={memberColumns}
           rows={firmMemberships}
           rowKey={(m) => m.uid}
-          emptyTitle="عضوی یافت نشد"
-          emptyDescription="در صورت داشتن نقش غیرمالک، صرفاً عضویت اختصاصی خودتان نمایش داده می‌شود."
+          emptyTitle={t('team.membersEmptyTitle')}
+          emptyDescription={t('team.membersEmptyDesc')}
         />
       </section>
 
       <section className="flex flex-col gap-3">
         <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-          دعوت‌نامه‌های ارسالی موسسه
+          {t('team.invitesTableTitle')}
         </h3>
         <DataTable
           columns={inviteColumns}
           rows={firmInvitations}
           rowKey={(inv) => inv.invitationId}
-          emptyTitle="دعوت‌نامه‌ای ثبت نشده است"
-          emptyDescription="دعوت‌نامه‌های ارسالی به همکاران و موکلین در این جدول نمایش داده می‌شوند."
+          emptyTitle={t('team.invitesEmptyTitle')}
+          emptyDescription={t('team.invitesEmptyDesc')}
         />
       </section>
 
       <Dialog
         open={Boolean(editingMember)}
         onClose={() => setEditingMember(null)}
-        title={`تنظیم دسترسی: ${editingMember?.memberDisplayName ?? ''}`}
+        title={t('team.editMemberTitle', { name: editingMember?.memberDisplayName ?? '' })}
         footer={
           <>
             <Button variant="ghost" onClick={() => setEditingMember(null)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button loading={savingMember} onClick={() => void handleSaveMember()}>
-              ذخیره تغییرات
+              {t('common.save')}
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-4">
           <Select
-            label="نقش جدید"
+            label={t('team.newRoleLabel')}
             value={nextRole}
             onChange={(e) => setNextRole(e.target.value as SystemRole)}
             options={ASSIGNABLE_FIRM_ROLES.map((r) => ({
               value: r,
-              label: ROLE_LABELS_FA[r],
+              label: getRoleLabel(r, locale),
             }))}
           />
           <Select
-            label="وضعیت عضویت"
+            label={t('team.membershipStatusLabel')}
             value={nextStatus}
             onChange={(e) => setNextStatus(e.target.value as 'ACTIVE' | 'SUSPENDED')}
             options={[
-              { value: 'ACTIVE', label: 'فعال (مجاز به دسترسی)' },
-              { value: 'SUSPENDED', label: 'معلق (قطع فوری دسترسی)' },
+              { value: 'ACTIVE', label: t('team.membershipActiveOpt') },
+              { value: 'SUSPENDED', label: t('team.membershipSuspendedOpt') },
             ]}
           />
         </div>

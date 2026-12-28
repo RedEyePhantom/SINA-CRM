@@ -1,12 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, FolderKanban, Gavel, History, Scale } from 'lucide-react';
-import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
 import {
-  MATTER_CATEGORY_LABELS_FA,
-  MATTER_EVENT_TYPE_LABELS_FA,
-  MATTER_STATUS_LABELS_FA,
-  PROCEEDING_STAGE_LABELS_FA,
-  PROCEEDING_STATUS_LABELS_FA,
+  getMatterCategoryLabel,
+  getMatterEventTypeLabel,
+  getMatterStatusLabel,
+  getProceedingStageLabel,
+  getProceedingStatusLabel,
   type MatterStatus,
 } from '../../../shared/matters/matterTypes.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
@@ -15,6 +14,7 @@ import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
 import { EmptyState } from '../../design-system/States.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import type { MatterDoc } from './matterService.ts';
 import { useFirmMatters } from './useFirmMatters.ts';
 
@@ -30,6 +30,7 @@ function portalStatusTone(status: MatterStatus): StatusTone {
 
 export function PortalMattersSection() {
   const { user, activeFirm, activeMembership } = useAuth();
+  const { locale, t, formatDateTime, formatDigits } = useI18n();
   const [selectedMatterId, setSelectedMatterId] = useState<string | null>(null);
 
   const {
@@ -53,7 +54,7 @@ export function PortalMattersSection() {
   const columns: ColumnDef<MatterDoc>[] = [
     {
       key: 'ref',
-      header: 'کد پیگیری',
+      header: t('matters.portal.colRef'),
       sortValue: (row) => row.internalRef,
       render: (row) => (
         <span className="font-mono text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
@@ -63,7 +64,7 @@ export function PortalMattersSection() {
     },
     {
       key: 'title',
-      header: 'عنوان پرونده',
+      header: t('matters.portal.colTitle'),
       sortValue: (row) => row.title,
       render: (row) => (
         <div>
@@ -72,25 +73,31 @@ export function PortalMattersSection() {
             <TestDataBadge id={row.matterId} />
           </div>
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-            {MATTER_CATEGORY_LABELS_FA[row.category]} · وکیل مسئول: {row.leadLawyerName}
+            {t('matters.portal.lawyerMeta', {
+              category: getMatterCategoryLabel(row.category, locale),
+              lawyer: row.leadLawyerName,
+            })}
           </p>
         </div>
       ),
     },
     {
       key: 'status',
-      header: 'وضعیت فعلی',
+      header: t('matters.portal.colStatus'),
       render: (row) => (
-        <StatusBadge tone={portalStatusTone(row.status)} label={MATTER_STATUS_LABELS_FA[row.status]} />
+        <StatusBadge
+          tone={portalStatusTone(row.status)}
+          label={getMatterStatusLabel(row.status, locale)}
+        />
       ),
     },
     {
       key: 'actions',
-      header: 'مشاهده',
+      header: t('matters.portal.colView'),
       align: 'end',
       render: (row) => (
         <Button size="sm" variant="outline" onClick={() => setSelectedMatterId(row.matterId)}>
-          مشاهده جزئیات مجاز
+          {t('matters.portal.viewDetailsBtn')}
         </Button>
       ),
     },
@@ -105,17 +112,17 @@ export function PortalMattersSection() {
               <Button
                 size="sm"
                 variant="ghost"
-                icon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
+                icon={<ArrowRight className="h-4 w-4 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />}
                 onClick={() => setSelectedMatterId(null)}
               >
-                بازگشت به پرونده‌های من
+                {t('matters.portal.backBtn')}
               </Button>
               <span className="font-mono text-xs px-2 py-0.5 rounded-sm bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42] text-[#0F172A] dark:text-[#F4EFE6]">
                 {activeMatter.internalRef}
               </span>
               <StatusBadge
                 tone={portalStatusTone(activeMatter.status)}
-                label={MATTER_STATUS_LABELS_FA[activeMatter.status]}
+                label={getMatterStatusLabel(activeMatter.status, locale)}
               />
             </div>
           </div>
@@ -128,8 +135,10 @@ export function PortalMattersSection() {
               <TestDataBadge id={activeMatter.matterId} />
             </div>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              موضوع: {MATTER_CATEGORY_LABELS_FA[activeMatter.category]} · وکیل مسئول:{' '}
-              {activeMatter.leadLawyerName}
+              {t('matters.portal.detailMeta', {
+                category: getMatterCategoryLabel(activeMatter.category, locale),
+                lawyer: activeMatter.leadLawyerName,
+              })}
             </p>
             {activeMatter.description && (
               <p className="mt-3 text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
@@ -144,38 +153,36 @@ export function PortalMattersSection() {
             <div className="flex items-center gap-2 pb-3 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <Gavel className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                مراحل دادرسی و شماره‌های رسمی
+                {t('matters.portal.procCardTitle')}
               </h3>
             </div>
             {proceedings.length === 0 && caseReferences.length === 0 ? (
               <EmptyState
                 icon={<Scale className="h-5 w-5" aria-hidden="true" />}
-                title="اطلاعات دادگاهی عمومی ثبت نشده است"
-                description="پس از ثبت رسمی در مرجع قضایی و تایید نمایش توسط وکیل، مشخصات شعبه در این بخش نمایش داده می‌شود."
+                title={t('matters.portal.procEmptyTitle')}
+                description={t('matters.portal.procEmptyDesc')}
               />
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                 {proceedings.map((p) => (
-                  <div
-                    key={p.proceedingId}
-                    className="py-3 first:pt-1 last:pb-1"
-                  >
+                  <div key={p.proceedingId} className="py-3 first:pt-1 last:pb-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] min-w-0 truncate">
                         {p.title}
                       </span>
-                      <StatusBadge tone="info" label={PROCEEDING_STATUS_LABELS_FA[p.status]} />
+                      <StatusBadge tone="info" label={getProceedingStatusLabel(p.status, locale)} />
                     </div>
                     <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                      {PROCEEDING_STAGE_LABELS_FA[p.stage]} · {p.courtName}
-                      {p.branchName ? ` — شعبه ${p.branchName}` : ''}
+                      {getProceedingStageLabel(p.stage, locale)} · {p.courtName}
+                      {p.branchName ? t('matters.procBranchSuffix', { branch: p.branchName }) : ''}
                     </p>
                   </div>
                 ))}
 
                 {caseReferences.map((refItem) => (
                   <div key={refItem.referenceId} className="pt-3 text-xs text-[#475569] dark:text-[#CBD5E1]">
-                    شماره پرونده رسمی: <span className="font-mono font-semibold">{refItem.officialCaseNumber}</span> ({refItem.courtName})
+                    {t('matters.portal.officialCaseNoPrefix')}{' '}
+                    <span className="font-mono font-semibold">{refItem.officialCaseNumber}</span> ({refItem.courtName})
                   </div>
                 ))}
               </div>
@@ -186,15 +193,15 @@ export function PortalMattersSection() {
             <div className="flex items-center gap-2 pb-3 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <History className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                گزارش پیشرفت و رویدادهای پرونده
+                {t('matters.portal.timelineCardTitle')}
               </h3>
             </div>
             {loadingDetails && events.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال بارگذاری...</p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('common.loading')}</p>
             ) : events.length === 0 ? (
               <EmptyState
-                title="رویدادی برای نمایش وجود ندارد"
-                description="رویدادهای عمومی تاییدشده توسط وکیل پرونده در این بخش نمایش داده می‌شوند."
+                title={t('matters.portal.timelineEmptyTitle')}
+                description={t('matters.portal.timelineEmptyDesc')}
               />
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -205,15 +212,15 @@ export function PortalMattersSection() {
                         {evt.title}
                       </span>
                       <span className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8] shrink-0">
-                        {toPersianDigits(evt.occurredDateJalali)}
+                        {formatDigits(evt.occurredDateJalali)}
                       </span>
                     </div>
                     <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
                       {evt.description}
                     </p>
                     <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                      {MATTER_EVENT_TYPE_LABELS_FA[evt.eventType]}
-                      {evt.createdAt ? ` · ${formatJalaliDateTime(evt.createdAt.toDate())}` : ''}
+                      {getMatterEventTypeLabel(evt.eventType, locale)}
+                      {evt.createdAt ? ` · ${formatDateTime(evt.createdAt.toDate())}` : ''}
                     </p>
                   </div>
                 ))}
@@ -230,10 +237,10 @@ export function PortalMattersSection() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-            پرونده‌های من در موسسه ({toPersianDigits(matters.length)})
+            {t('matters.portal.titleCount', { count: matters.length })}
           </h2>
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-            تنها پرونده‌ها و رویدادهایی که توسط وکیل پرونده برای نمایش در پورتال موکل مجاز شده‌اند در این فهرست قرار می‌گیرند.
+            {t('matters.portal.subtitle')}
           </p>
         </div>
         <FolderKanban className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
@@ -244,8 +251,8 @@ export function PortalMattersSection() {
         rows={matters}
         rowKey={(row) => row.matterId}
         loading={loadingMatters}
-        emptyTitle="پرونده فعالی برای پورتال شما متصل نشده است"
-        emptyDescription="در صورت تشکیل پرونده در موسسه، پس از اتصال حساب کاربری شما توسط وکیل، وضعیت و مراحل دادرسی اینجا نمایش داده می‌شود."
+        emptyTitle={t('matters.portal.emptyTitle')}
+        emptyDescription={t('matters.portal.emptyDesc')}
       />
     </section>
   );

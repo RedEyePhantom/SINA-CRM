@@ -10,17 +10,18 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { hasPermission, isStaffRoleList } from '../../../shared/auth/roles.ts';
+import { getConflictMatchReason } from '../../../shared/crm/conflictMatcher.ts';
 import {
-  CONFLICT_REVIEW_LABELS_FA,
-  CONSULTATION_STAGE_LABELS_FA,
   CONSULTATION_STAGES,
-  CONSULTATION_STATUS_LABELS_FA,
   CONSULTATION_STATUSES,
-  CONSULTATION_TYPE_LABELS_FA,
   CONSULTATION_TYPES,
-  INQUIRY_STATUS_LABELS_FA,
   clientInquirySchema,
   consultationSchema,
+  getConflictReviewLabel,
+  getConsultationStageLabel,
+  getConsultationStatusLabel,
+  getConsultationTypeLabel,
+  getInquiryStatusLabel,
   opposingPartySchema,
   type ConflictReviewStatus,
   type ConsultationStage,
@@ -28,8 +29,8 @@ import {
   type ConsultationType,
   type InquiryStatus,
 } from '../../../shared/crm/crmTypes.ts';
-import { formatMoney, getCurrencyLabel } from '../../../shared/localization/currency.ts';
-import { formatJalaliDateTime, toLatinDigits, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { toLatinDigits } from '../../../shared/localization/jalali.ts';
+import { localizeValidationMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
@@ -38,6 +39,7 @@ import { Input, Select, Textarea } from '../../design-system/Input.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import {
   convertConsultationToClient,
@@ -91,6 +93,15 @@ export function IntakeAndConsultationsSection({
     consultations,
   } = useFirmCrm();
   const { notify } = useToast();
+  const {
+    locale,
+    t,
+    localizeError,
+    formatMoney,
+    formatDateTime,
+    formatDigits,
+    getCurrencyLabel,
+  } = useI18n();
 
   const [tab, setTab] = useState<'inquiries' | 'conflicts' | 'consultations'>(initialTab);
 
@@ -193,8 +204,12 @@ export function IntakeAndConsultationsSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای ثبت تقاضای مشاوره',
-        description: parsed.error.issues[0]?.message,
+        title: t('crm.inq.validationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -211,9 +226,13 @@ export function IntakeAndConsultationsSection({
       setInqOpposingParty('');
       setInqRelatedOrg('');
       setInqSummary('');
-      notify({ tone: 'success', title: 'تقاضای مشاوره ثبت شد' });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در ثبت تقاضا' });
+      notify({ tone: 'success', title: t('crm.inq.createdToast') });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.inq.createErr'),
+        description: localizeError(err),
+      });
     } finally {
       setCreatingInquiry(false);
     }
@@ -242,18 +261,22 @@ export function IntakeAndConsultationsSection({
       setTab('conflicts');
       notify({
         tone: result.matchCount > 0 ? 'warning' : 'info',
-        title: 'پایش تعارض منافع اجرا شد',
-        description: `${toPersianDigits(result.matchCount)} مورد تشابه یافت شد (در انتظار تصمیم انسانی).`,
+        title: t('crm.conflict.ranToastTitle'),
+        description: t('crm.conflict.ranToastDesc', { count: result.matchCount }),
       });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در اجرای پایش تعارض' });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.clients.conflictRunErr'),
+        description: localizeError(err),
+      });
     }
   };
 
   const handleRunStandaloneConflict = async (e: React.FormEvent) => {
     e.preventDefault();
     if (probeName.trim().length < 2) {
-      notify({ tone: 'error', title: 'نام سوژه استعلام را وارد کنید' });
+      notify({ tone: 'error', title: t('crm.conflict.probeNameRequired') });
       return;
     }
     setRunningProbe(true);
@@ -280,11 +303,15 @@ export function IntakeAndConsultationsSection({
       setProbeOpposing('');
       notify({
         tone: res.matchCount > 0 ? 'warning' : 'info',
-        title: 'استعلام تعارض ثبت شد',
-        description: `${toPersianDigits(res.matchCount)} مورد تطابق احتمالی نیازمند بررسی انسانی.`,
+        title: t('crm.conflict.probeDoneTitle'),
+        description: t('crm.conflict.probeDoneDesc', { count: res.matchCount }),
       });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در اجرای استعلام' });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.conflict.probeErr'),
+        description: localizeError(err),
+      });
     } finally {
       setRunningProbe(false);
     }
@@ -303,8 +330,12 @@ export function IntakeAndConsultationsSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای فرم طرف مقابل',
-        description: parsed.error.issues[0]?.message,
+        title: t('crm.party.validationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -316,9 +347,13 @@ export function IntakeAndConsultationsSection({
       setPartyNid('');
       setPartyMobile('');
       setPartyCaseTitle('');
-      notify({ tone: 'success', title: 'طرف مقابل در پایگاه تعارض منافع ثبت شد' });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در ثبت طرف مقابل' });
+      notify({ tone: 'success', title: t('crm.party.addedToast') });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.party.addErr'),
+        description: localizeError(err),
+      });
     } finally {
       setCreatingParty(false);
     }
@@ -331,7 +366,7 @@ export function IntakeAndConsultationsSection({
       await reviewConflictCheckDecision(
         activeFirm,
         user.uid,
-        profile?.displayName ?? user.email ?? 'وکیل بررسی‌کننده',
+        profile?.displayName ?? user.email ?? t('crm.conflict.defaultReviewer'),
         reviewingCheck,
         decision,
         reviewNotes,
@@ -342,14 +377,14 @@ export function IntakeAndConsultationsSection({
         tone: decision === 'CLEARED' ? 'success' : 'warning',
         title:
           decision === 'CLEARED'
-            ? 'تایید انسانی عدم تعارض ثبت شد'
-            : 'تعارض منافع قطعی ثبت و منع وکالت اعمال شد',
+            ? t('crm.conflict.clearedToast')
+            : t('crm.conflict.confirmedToast'),
       });
-    } catch {
+    } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ثبت تصمیم تعارض',
-        description: 'تنها وکیل پایه یک، وکیل ارشد یا مدیر موسسه مجاز به تصمیم‌گیری نهایی تعارض است.',
+        title: t('crm.conflict.decisionErrTitle'),
+        description: localizeError(err, 'crm.conflict.decisionErrDesc'),
       });
     } finally {
       setSubmittingReview(false);
@@ -382,8 +417,12 @@ export function IntakeAndConsultationsSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای زمان‌بندی مشاوره',
-        description: parsed.error.issues[0]?.message,
+        title: t('crm.consult.validationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -395,13 +434,17 @@ export function IntakeAndConsultationsSection({
         ...parsed.data,
         inquiryId: consultInquiryId,
         assignedLawyerUid: lawyer?.uid ?? user.uid,
-        assignedLawyerName: lawyer?.memberDisplayName ?? profile?.displayName ?? 'وکیل موسسه',
+        assignedLawyerName: lawyer?.memberDisplayName ?? profile?.displayName ?? t('crm.clients.defaultLawyerActor'),
       });
       setConsultOpen(false);
       setTab('consultations');
-      notify({ tone: 'success', title: 'وقت مشاوره حقوقی با موفقیت ثبت شد' });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در ثبت وقت مشاوره' });
+      notify({ tone: 'success', title: t('crm.consult.scheduledToast') });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.consult.scheduleErr'),
+        description: localizeError(err),
+      });
     } finally {
       setSchedulingConsult(false);
     }
@@ -417,9 +460,13 @@ export function IntakeAndConsultationsSection({
         notes: editConsultNotes,
       });
       setEditingConsult(null);
-      notify({ tone: 'success', title: 'وضعیت و یادداشت مشاوره ثبت شد' });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در به‌روزرسانی مشاوره' });
+      notify({ tone: 'success', title: t('crm.consult.updatedToast') });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.consult.updateErr'),
+        description: localizeError(err),
+      });
     } finally {
       setUpdatingConsult(false);
     }
@@ -438,23 +485,29 @@ export function IntakeAndConsultationsSection({
         con,
         linkedInq,
         action,
+        undefined,
+        locale,
       );
       notify({
         tone: 'success',
         title:
           action === 'MATTER_PREP_READY'
-            ? 'مشاوره به موکل فعال و آماده تشکیل پرونده تبدیل شد'
-            : 'مشاوره به موکل در انتظار قرارداد تبدیل شد',
+            ? t('crm.consult.convertedReadyToast')
+            : t('crm.consult.convertedPendingToast'),
       });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در تبدیل مشاوره به موکل' });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.consult.convertErr'),
+        description: localizeError(err),
+      });
     }
   };
 
   const inquiryColumns: ColumnDef<ClientInquiryDoc>[] = [
     {
       key: 'applicant',
-      header: 'متقاضی',
+      header: t('crm.inq.colApplicant'),
       render: (inq) => (
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -462,20 +515,20 @@ export function IntakeAndConsultationsSection({
             <TestDataBadge id={inq.inquiryId} />
           </div>
           <p className="text-xs font-mono text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-            {toPersianDigits(inq.applicantMobile)}
+            {formatDigits(inq.applicantMobile)}
           </p>
         </div>
       ),
     },
     {
       key: 'subject',
-      header: 'موضوع و طرف مقابل',
+      header: t('crm.inq.colSubject'),
       render: (inq) => (
         <div className="text-xs">
           <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{inq.subject}</p>
           {inq.opposingPartyName && (
             <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-              طرف مقابل: {inq.opposingPartyName}
+              {t('crm.inq.opposingPrefix', { name: inq.opposingPartyName })}
             </p>
           )}
         </div>
@@ -483,14 +536,17 @@ export function IntakeAndConsultationsSection({
     },
     {
       key: 'status',
-      header: 'وضعیت',
+      header: t('designLab.colStatus'),
       render: (inq) => (
-        <StatusBadge tone={inquiryTone(inq.status)} label={INQUIRY_STATUS_LABELS_FA[inq.status]} />
+        <StatusBadge
+          tone={inquiryTone(inq.status)}
+          label={getInquiryStatusLabel(inq.status, locale)}
+        />
       ),
     },
     {
       key: 'actions',
-      header: 'گردش پذیرش',
+      header: t('crm.inq.colWorkflow'),
       align: 'end',
       render: (inq) => (
         <div className="flex flex-wrap justify-end gap-2">
@@ -500,19 +556,19 @@ export function IntakeAndConsultationsSection({
               variant="outline"
               onClick={() => void handleRunConflictOnInquiry(inq)}
             >
-              پایش تعارض
+              {t('crm.inq.runConflictBtn')}
             </Button>
           )}
           {canWriteConsult && inq.status !== 'DECLINED' && inq.status !== 'CONVERTED' && (
             <Button size="sm" onClick={() => openScheduleDialog(inq)}>
-              وقت مشاوره
+              {t('crm.inq.scheduleBtn')}
             </Button>
           )}
           {canWriteCrm && (
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`حذف تقاضای ${inq.applicantName}`}
+              aria-label={t('crm.inq.deleteAria', { name: inq.applicantName })}
               icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
               onClick={() =>
                 requestDelete({
@@ -524,7 +580,7 @@ export function IntakeAndConsultationsSection({
                 })
               }
             >
-              حذف
+              {t('common.delete')}
             </Button>
           )}
         </div>
@@ -535,7 +591,7 @@ export function IntakeAndConsultationsSection({
   const conflictColumns: ColumnDef<ConflictCheckDoc>[] = [
     {
       key: 'subject',
-      header: 'سوژه بررسی و طرف مقابل',
+      header: t('crm.conflict.colSubject'),
       render: (chk) => (
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -543,22 +599,27 @@ export function IntakeAndConsultationsSection({
             <TestDataBadge id={chk.checkId} />
           </div>
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-            {chk.opposingPartyName ? `طرف مقابل: ${chk.opposingPartyName}` : 'پایش عمومی'}
+            {chk.opposingPartyName
+              ? t('crm.inq.opposingPrefix', { name: chk.opposingPartyName })
+              : t('crm.conflict.generalProbe')}
           </p>
         </div>
       ),
     },
     {
       key: 'matches',
-      header: 'تشابه‌های یافت‌شده',
+      header: t('crm.conflict.colMatches'),
       render: (chk) => (
         <div className="text-xs">
           <p className="font-medium tabular-nums">
-            {toPersianDigits(chk.matches.length)} مورد (بیشترین: {toPersianDigits(chk.highestScore)}٪)
+            {t('crm.conflict.matchesSummary', {
+              count: chk.matches.length,
+              score: chk.highestScore,
+            })}
           </p>
           {chk.matches[0] && (
             <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5 truncate max-w-[260px]">
-              {chk.matches[0].targetName} — {chk.matches[0].matchReason}
+              {chk.matches[0].targetName} — {getConflictMatchReason(chk.matches[0], locale)}
             </p>
           )}
         </div>
@@ -566,17 +627,17 @@ export function IntakeAndConsultationsSection({
     },
     {
       key: 'status',
-      header: 'وضعیت تصمیم انسانی',
+      header: t('crm.conflict.colStatus'),
       render: (chk) => (
         <StatusBadge
           tone={conflictTone(chk.reviewStatus)}
-          label={CONFLICT_REVIEW_LABELS_FA[chk.reviewStatus]}
+          label={getConflictReviewLabel(chk.reviewStatus, locale)}
         />
       ),
     },
     {
       key: 'actions',
-      header: 'تصمیم وکیل',
+      header: t('crm.conflict.colDecision'),
       align: 'end',
       render: (chk) => (
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -588,18 +649,20 @@ export function IntakeAndConsultationsSection({
                 setReviewNotes('');
               }}
             >
-              بررسی و تصمیم نهایی
+              {t('crm.conflict.reviewBtn')}
             </Button>
           ) : (
             <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-              {chk.reviewedByName ? `تایید: ${chk.reviewedByName}` : 'در انتظار وکیل'}
+              {chk.reviewedByName
+                ? t('crm.conflict.reviewedBy', { name: chk.reviewedByName })
+                : t('crm.conflict.awaitingLawyer')}
             </span>
           )}
           {canWriteCrm && (isAdminRole || chk.reviewStatus === 'PENDING_HUMAN_REVIEW') && (
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`حذف استعلام تعارض ${chk.subjectName}`}
+              aria-label={t('crm.conflict.deleteAria', { name: chk.subjectName })}
               icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
               onClick={() =>
                 requestDelete({
@@ -611,7 +674,7 @@ export function IntakeAndConsultationsSection({
                 })
               }
             >
-              حذف
+              {t('common.delete')}
             </Button>
           )}
         </div>
@@ -622,7 +685,7 @@ export function IntakeAndConsultationsSection({
   const partyColumns: ColumnDef<OpposingPartyDoc>[] = [
     {
       key: 'name',
-      header: 'نام شخص / سازمان',
+      header: t('crm.party.colName'),
       render: (p) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-medium">{p.fullName}</span>
@@ -632,37 +695,37 @@ export function IntakeAndConsultationsSection({
     },
     {
       key: 'role',
-      header: 'نقش در فهرست',
+      header: t('crm.party.colRole'),
       render: (p) => (
         <span className="text-xs">
           {p.partyRole === 'OPPOSING_PARTY'
-            ? 'طرف مقابل دعوا'
+            ? t('crm.party.roleOpposing')
             : p.partyRole === 'RELATED_ORGANIZATION'
-              ? 'سازمان مرتبط'
-              : 'شخص مرتبط'}
+              ? t('crm.party.roleRelatedOrg')
+              : t('crm.party.roleRelatedPerson')}
         </span>
       ),
     },
     {
       key: 'id',
-      header: 'شناسه / موبایل',
+      header: t('crm.party.colId'),
       render: (p) => (
         <span className="text-xs font-mono tabular-nums">
-          {p.nationalId ? toPersianDigits(p.nationalId) : p.mobile ? toPersianDigits(p.mobile) : '—'}
+          {p.nationalId ? formatDigits(p.nationalId) : p.mobile ? formatDigits(p.mobile) : '—'}
         </span>
       ),
     },
-    { key: 'case', header: 'عنوان مرتبط', render: (p) => <span className="text-xs">{p.relatedCaseTitle || '—'}</span> },
+    { key: 'case', header: t('crm.party.colCase'), render: (p) => <span className="text-xs">{p.relatedCaseTitle || '—'}</span> },
     {
       key: 'actions',
-      header: 'عملیات',
+      header: t('matters.colActions'),
       align: 'end',
       render: (p) =>
         canWriteCrm ? (
           <Button
             size="sm"
             variant="ghost"
-            aria-label={`حذف ${p.fullName}`}
+            aria-label={t('crm.party.deleteAria', { name: p.fullName })}
             icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
             onClick={() =>
               requestDelete({
@@ -674,7 +737,7 @@ export function IntakeAndConsultationsSection({
               })
             }
           >
-            حذف
+            {t('common.delete')}
           </Button>
         ) : (
           <span className="text-xs text-[#64748B]">—</span>
@@ -685,7 +748,7 @@ export function IntakeAndConsultationsSection({
   const consultColumns: ColumnDef<ConsultationDoc>[] = [
     {
       key: 'client',
-      header: 'متقاضی / موکل',
+      header: t('crm.consult.colClient'),
       render: (con) => (
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -693,52 +756,52 @@ export function IntakeAndConsultationsSection({
             <TestDataBadge id={con.consultationId} />
           </div>
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-            {CONSULTATION_TYPE_LABELS_FA[con.consultationType]} · {CONSULTATION_STAGE_LABELS_FA[con.consultationStage]}
+            {getConsultationTypeLabel(con.consultationType, locale)} · {getConsultationStageLabel(con.consultationStage, locale)}
           </p>
         </div>
       ),
     },
     {
       key: 'time',
-      header: 'زمان و وکیل مسئول',
+      header: t('crm.consult.colTime'),
       render: (con) => (
         <div className="text-xs">
-          <p className="tabular-nums font-medium">{formatJalaliDateTime(con.scheduledAtIso)}</p>
+          <p className="tabular-nums font-medium">{formatDateTime(con.scheduledAtIso)}</p>
           <p className="text-[#64748B] dark:text-[#94A3B8]">{con.assignedLawyerName}</p>
         </div>
       ),
     },
     {
       key: 'fee',
-      header: 'حق‌المشاوره',
+      header: t('crm.consult.colFee'),
       numeric: true,
       render: (con) => (
         <div className="text-xs">
           <p className="tabular-nums font-medium">{formatMoney(con.feeAmount, con.currencyUnit)}</p>
           <p className="text-[#64748B] dark:text-[#94A3B8]">
             {con.paymentStatus === 'PAID'
-              ? 'پرداخت‌شده'
+              ? t('crm.consult.payPaid')
               : con.paymentStatus === 'WAIVED'
-                ? 'معاف/رایگان'
-                : 'در انتظار پرداخت'}
+                ? t('crm.consult.payWaived')
+                : t('crm.consult.payUnpaid')}
           </p>
         </div>
       ),
     },
     {
       key: 'status',
-      header: 'وضعیت',
+      header: t('designLab.colStatus'),
       render: (con) => (
         <div className="flex flex-col gap-1 items-start">
           <StatusBadge
             tone={consultationTone(con.status)}
-            label={CONSULTATION_STATUS_LABELS_FA[con.status]}
+            label={getConsultationStatusLabel(con.status, locale)}
           />
           {con.postConsultationAction !== 'NONE' && (
             <span className="text-[11px] text-[#14533C] dark:text-[#6EE7B7]">
               {con.postConsultationAction === 'MATTER_PREP_READY'
-                ? 'آماده تشکیل پرونده'
-                : 'تبدیل‌شده به موکل'}
+                ? t('crm.consult.actionMatterPrep')
+                : t('crm.consult.actionConverted')}
             </span>
           )}
         </div>
@@ -746,7 +809,7 @@ export function IntakeAndConsultationsSection({
     },
     {
       key: 'actions',
-      header: 'اقدامات',
+      header: t('matters.colActions'),
       align: 'end',
       render: (con) => (
         <div className="flex flex-wrap justify-end gap-2">
@@ -761,7 +824,7 @@ export function IntakeAndConsultationsSection({
                 setEditConsultNotes(con.notes ?? '');
               }}
             >
-              یادداشت و وضعیت
+              {t('crm.consult.editOutcomeBtn')}
             </Button>
           )}
           {canWriteCrm && con.postConsultationAction === 'NONE' && (
@@ -769,26 +832,26 @@ export function IntakeAndConsultationsSection({
               size="sm"
               onClick={() => void handleConvertConsultation(con, 'MATTER_PREP_READY')}
             >
-              تبدیل به موکل فعال
+              {t('crm.consult.convertActiveBtn')}
             </Button>
           )}
           {canWriteCrm && (
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`حذف مشاوره ${con.clientName}`}
+              aria-label={t('crm.consult.deleteAria', { name: con.clientName })}
               icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
               onClick={() =>
                 requestDelete({
                   resourceType: 'CONSULTATION',
                   collectionPath: `firms/${activeFirm.firmId}/consultations`,
                   docId: con.consultationId,
-                  title: `مشاوره ${con.clientName}`,
+                  title: t('crm.consult.deleteTitle', { name: con.clientName }),
                   record: con as unknown as Record<string, unknown>,
                 })
               }
             >
-              حذف
+              {t('common.delete')}
             </Button>
           )}
         </div>
@@ -807,10 +870,13 @@ export function IntakeAndConsultationsSection({
           <Scale className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           <div>
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              پذیرش موکل، پایش تعارض منافع و مدیریت مشاوره‌ها
+              {t('crm.intake.title')}
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-              آستانه حساسیت تشابه اسمی فعلی: {toPersianDigits(thresholdPercent)}٪ · موارد نیازمند بررسی انسانی: {toPersianDigits(pendingConflictsCount)}
+              {t('crm.intake.subtitle', {
+                threshold: thresholdPercent,
+                pending: pendingConflictsCount,
+              })}
             </p>
           </div>
         </div>
@@ -818,29 +884,29 @@ export function IntakeAndConsultationsSection({
         <div className="flex flex-wrap items-center gap-2">
           {canWriteCrm && (
             <Button size="sm" onClick={() => setInquiryDialogOpen(true)} icon={<ClipboardList className="h-4 w-4" />}>
-              ثبت تقاضای جدید
+              {t('crm.intake.newInquiryBtn')}
             </Button>
           )}
           {canRunConflict && (
             <Button size="sm" variant="outline" onClick={() => setStandaloneConflictOpen(true)} icon={<ShieldAlert className="h-4 w-4" />}>
-              استعلام مستقیم تعارض
+              {t('crm.intake.directConflictBtn')}
             </Button>
           )}
           {canWriteConsult && (
             <Button size="sm" variant="secondary" onClick={() => openScheduleDialog()} icon={<CalendarPlus className="h-4 w-4" />}>
-              تعیین وقت مشاوره
+              {t('crm.intake.scheduleConsultBtn')}
             </Button>
           )}
         </div>
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-6 border-b border-[#DFD9CB] dark:border-[#222E42]" role="tablist" aria-label="تب‌های پذیرش و تعارض منافع">
+      <div className="flex flex-wrap items-center gap-6 border-b border-[#DFD9CB] dark:border-[#222E42]" role="tablist" aria-label={t('crm.intake.tabsAria')}>
         {(
           [
-            ['inquiries', `تقاضاهای پذیرش (${toPersianDigits(inquiries.length)})`],
-            ['conflicts', `پایش تعارض منافع (${toPersianDigits(conflictChecks.length)})`],
-            ['consultations', `مشاوره‌ها و تبدیل (${toPersianDigits(consultations.length)})`],
+            ['inquiries', t('crm.intake.tabInquiries', { count: inquiries.length })],
+            ['conflicts', t('crm.intake.tabConflicts', { count: conflictChecks.length })],
+            ['consultations', t('crm.intake.tabConsultations', { count: consultations.length })],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -866,8 +932,8 @@ export function IntakeAndConsultationsSection({
           rows={inquiries}
           rowKey={(i) => i.inquiryId}
           loading={loading}
-          emptyTitle="هنوز تقاضای مشاوره‌ای ثبت نشده است"
-          emptyDescription="تقاضاهای تلفنی، حضوری یا ارجاعی را ثبت کرده و پیش از پذیرش وکالت وارد پایش تعارض منافع کنید."
+          emptyTitle={t('crm.inq.emptyTitle')}
+          emptyDescription={t('crm.inq.emptyDesc')}
         />
       )}
 
@@ -876,7 +942,7 @@ export function IntakeAndConsultationsSection({
           <div className="rounded-lg border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] p-4 flex items-start gap-3 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <p className="leading-relaxed">
-              <strong>قاعده غیرقابل نقض تعارض منافع:</strong> سامانه به‌صورت خودکار هیچ تعارض حقوقی قطعی اعلام نمی‌کند؛ تمامی تطابق‌های شناسه یا تشابه اسمی صرفاً برای بررسی و تصمیم صریح انسانی وکیل ثبت می‌شوند.
+              <strong>{t('crm.conflict.bannerStrong')}</strong> {t('crm.conflict.bannerBody')}
             </p>
           </div>
 
@@ -885,18 +951,18 @@ export function IntakeAndConsultationsSection({
             rows={conflictChecks}
             rowKey={(c) => c.checkId}
             loading={loading}
-            emptyTitle="سابقه‌ای از پایش تعارض منافع وجود ندارد"
-            emptyDescription="می‌توانید از فهرست تقاضاها یا دکمه «استعلام مستقیم تعارض» یک بررسی جدید اجرا کنید."
+            emptyTitle={t('crm.conflict.emptyTitle')}
+            emptyDescription={t('crm.conflict.emptyDesc')}
           />
 
           <section className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                فهرست طرف‌های مقابل و اشخاص/سازمان‌های مرتبط ({toPersianDigits(opposingParties.length)})
+                {t('crm.party.sectionTitle', { count: opposingParties.length })}
               </h3>
               {canWriteCrm && (
                 <Button size="sm" variant="outline" onClick={() => setPartyDialogOpen(true)}>
-                  افزودن طرف مقابل به پایگاه تعارض
+                  {t('crm.party.addBtn')}
                 </Button>
               )}
             </div>
@@ -904,8 +970,8 @@ export function IntakeAndConsultationsSection({
               columns={partyColumns}
               rows={opposingParties}
               rowKey={(p) => p.partyId}
-              emptyTitle="طرف مقابلی ثبت نشده است"
-              emptyDescription="ثبت طرف‌های مقابل دعاوی و سازمان‌های مرتبط دقت پایش تعارض منافع را افزایش می‌دهد."
+              emptyTitle={t('crm.party.emptyTitle')}
+              emptyDescription={t('crm.party.emptyDesc')}
             />
           </section>
         </div>
@@ -917,8 +983,8 @@ export function IntakeAndConsultationsSection({
           rows={consultations}
           rowKey={(c) => c.consultationId}
           loading={loading}
-          emptyTitle="مشاوره‌ای زمان‌بندی نشده است"
-          emptyDescription="پس از تایید نبود تعارض منافع، وقت مشاوره حضوری، تلفنی یا آنلاین را تنظیم و پس از انجام به موکل رسمی تبدیل کنید."
+          emptyTitle={t('crm.consult.emptyTitle')}
+          emptyDescription={t('crm.consult.emptyDesc')}
         />
       )}
 
@@ -927,22 +993,22 @@ export function IntakeAndConsultationsSection({
         open={inquiryDialogOpen}
         onClose={() => setInquiryDialogOpen(false)}
         size="lg"
-        title="ثبت تقاضای پذیرش / مشاوره"
+        title={t('crm.inq.dialogTitle')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setInquiryDialogOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="create-inquiry-form" loading={creatingInquiry}>
-              ثبت تقاضا
+              {t('crm.inq.submitBtn')}
             </Button>
           </>
         }
       >
         <form id="create-inquiry-form" onSubmit={(e) => void handleCreateInquiry(e)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Input label="نام متقاضی" required value={applicantName} onChange={(e) => setApplicantName(e.target.value)} />
+          <Input label={t('crm.inq.fieldName')} required value={applicantName} onChange={(e) => setApplicantName(e.target.value)} />
           <Input
-            label="شماره موبایل"
+            label={t('crm.inq.fieldMobile')}
             required
             dir="ltr"
             className="text-end font-mono tabular-nums"
@@ -951,14 +1017,14 @@ export function IntakeAndConsultationsSection({
             onChange={(e) => setApplicantMobile(e.target.value)}
           />
           <Input
-            label="شناسه ملی (اختیاری)"
+            label={t('crm.inq.fieldNidOptional')}
             dir="ltr"
             className="text-end font-mono tabular-nums"
             value={applicantNationalId}
             onChange={(e) => setApplicantNationalId(e.target.value)}
           />
           <Input
-            label="ایمیل (اختیاری)"
+            label={t('crm.inq.fieldEmailOptional')}
             type="email"
             dir="ltr"
             className="text-end"
@@ -966,12 +1032,12 @@ export function IntakeAndConsultationsSection({
             onChange={(e) => setApplicantEmail(e.target.value)}
           />
           <div className="sm:col-span-2">
-            <Input label="موضوع درخواست" required value={inqSubject} onChange={(e) => setInqSubject(e.target.value)} />
+            <Input label={t('crm.inq.fieldSubject')} required value={inqSubject} onChange={(e) => setInqSubject(e.target.value)} />
           </div>
-          <Input label="طرف مقابل احتمالی" value={inqOpposingParty} onChange={(e) => setInqOpposingParty(e.target.value)} />
-          <Input label="سازمان / شرکت مرتبط" value={inqRelatedOrg} onChange={(e) => setInqRelatedOrg(e.target.value)} />
+          <Input label={t('crm.inq.fieldOpposing')} value={inqOpposingParty} onChange={(e) => setInqOpposingParty(e.target.value)} />
+          <Input label={t('crm.inq.fieldRelatedOrg')} value={inqRelatedOrg} onChange={(e) => setInqRelatedOrg(e.target.value)} />
           <div className="sm:col-span-2">
-            <Textarea label="خلاصه شرح ماوقع" required value={inqSummary} onChange={(e) => setInqSummary(e.target.value)} />
+            <Textarea label={t('crm.inq.fieldSummary')} required value={inqSummary} onChange={(e) => setInqSummary(e.target.value)} />
           </div>
         </form>
       </Dialog>
@@ -980,24 +1046,24 @@ export function IntakeAndConsultationsSection({
       <Dialog
         open={standaloneConflictOpen}
         onClose={() => setStandaloneConflictOpen(false)}
-        title="استعلام مستقیم تعارض منافع"
-        description="تطابق با موکلین، طرف‌های مقابل، سازمان‌ها و تقاضاهای ثبت‌شده موسسه بررسی می‌شود."
+        title={t('crm.conflict.directDialogTitle')}
+        description={t('crm.conflict.directDialogDesc')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setStandaloneConflictOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="standalone-conflict-form" loading={runningProbe}>
-              اجرای پایش
+              {t('crm.conflict.directSubmitBtn')}
             </Button>
           </>
         }
       >
         <form id="standalone-conflict-form" onSubmit={(e) => void handleRunStandaloneConflict(e)} className="flex flex-col gap-4">
-          <Input label="نام کامل شخص یا سازمان متقاضی" required value={probeName} onChange={(e) => setProbeName(e.target.value)} />
-          <Input label="شناسه ملی / ثبتی (اختیاری)" dir="ltr" className="text-end font-mono" value={probeNid} onChange={(e) => setProbeNid(e.target.value)} />
-          <Input label="موبایل (اختیاری)" dir="ltr" className="text-end font-mono" value={probeMobile} onChange={(e) => setProbeMobile(e.target.value)} />
-          <Input label="نام طرف مقابل (اختیاری)" value={probeOpposing} onChange={(e) => setProbeOpposing(e.target.value)} />
+          <Input label={t('crm.conflict.probeNameLabel')} required value={probeName} onChange={(e) => setProbeName(e.target.value)} />
+          <Input label={t('crm.conflict.probeNidLabel')} dir="ltr" className="text-end font-mono" value={probeNid} onChange={(e) => setProbeNid(e.target.value)} />
+          <Input label={t('crm.conflict.probeMobileLabel')} dir="ltr" className="text-end font-mono" value={probeMobile} onChange={(e) => setProbeMobile(e.target.value)} />
+          <Input label={t('crm.conflict.probeOpposingLabel')} value={probeOpposing} onChange={(e) => setProbeOpposing(e.target.value)} />
         </form>
       </Dialog>
 
@@ -1005,33 +1071,33 @@ export function IntakeAndConsultationsSection({
       <Dialog
         open={partyDialogOpen}
         onClose={() => setPartyDialogOpen(false)}
-        title="ثبت طرف مقابل یا سازمان مرتبط در پایگاه تعارض"
+        title={t('crm.party.dialogTitle')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setPartyDialogOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="create-party-form" loading={creatingParty}>
-              ثبت رکورد
+              {t('crm.party.submitBtn')}
             </Button>
           </>
         }
       >
         <form id="create-party-form" onSubmit={(e) => void handleCreateOpposingParty(e)} className="flex flex-col gap-4">
-          <Input label="نام کامل شخص / شرکت" required value={partyName} onChange={(e) => setPartyName(e.target.value)} />
+          <Input label={t('crm.party.fieldName')} required value={partyName} onChange={(e) => setPartyName(e.target.value)} />
           <Select
-            label="نوع نقش"
+            label={t('crm.party.fieldRole')}
             value={partyRole}
             onChange={(e) => setPartyRole(e.target.value as 'OPPOSING_PARTY' | 'RELATED_PERSON' | 'RELATED_ORGANIZATION')}
             options={[
-              { value: 'OPPOSING_PARTY', label: 'طرف مقابل دعوا' },
-              { value: 'RELATED_PERSON', label: 'شخص مرتبط' },
-              { value: 'RELATED_ORGANIZATION', label: 'سازمان / شرکت مرتبط' },
+              { value: 'OPPOSING_PARTY', label: t('crm.party.roleOpposing') },
+              { value: 'RELATED_PERSON', label: t('crm.party.roleRelatedPerson') },
+              { value: 'RELATED_ORGANIZATION', label: t('crm.party.roleRelatedOrgFull') },
             ]}
           />
-          <Input label="شناسه ملی / ثبتی (اختیاری)" dir="ltr" className="text-end font-mono" value={partyNid} onChange={(e) => setPartyNid(e.target.value)} />
-          <Input label="شماره تماس (اختیاری)" dir="ltr" className="text-end font-mono" value={partyMobile} onChange={(e) => setPartyMobile(e.target.value)} />
-          <Input label="عنوان دعوا یا موضوع مرتبط" value={partyCaseTitle} onChange={(e) => setPartyCaseTitle(e.target.value)} />
+          <Input label={t('crm.party.fieldIdOptional')} dir="ltr" className="text-end font-mono" value={partyNid} onChange={(e) => setPartyNid(e.target.value)} />
+          <Input label={t('crm.party.fieldPhoneOptional')} dir="ltr" className="text-end font-mono" value={partyMobile} onChange={(e) => setPartyMobile(e.target.value)} />
+          <Input label={t('crm.party.fieldCaseTitle')} value={partyCaseTitle} onChange={(e) => setPartyCaseTitle(e.target.value)} />
         </form>
       </Dialog>
 
@@ -1039,25 +1105,25 @@ export function IntakeAndConsultationsSection({
       <Dialog
         open={Boolean(reviewingCheck)}
         onClose={() => setReviewingCheck(null)}
-        title={`بررسی انسانی تعارض منافع: ${reviewingCheck?.subjectName ?? ''}`}
+        title={t('crm.conflict.reviewDialogTitle', { name: reviewingCheck?.subjectName ?? '' })}
         footer={
           <>
             <Button variant="ghost" onClick={() => setReviewingCheck(null)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button
               variant="danger"
               loading={submittingReview}
               onClick={() => void handleSubmitConflictDecision('CONFIRMED_CONFLICT')}
             >
-              تایید تعارض قطعی (منع وکالت)
+              {t('crm.conflict.confirmConflictBtn')}
             </Button>
             <Button
               loading={submittingReview}
               onClick={() => void handleSubmitConflictDecision('CLEARED')}
               icon={<CheckCircle2 className="h-4 w-4" />}
             >
-              تایید عدم تعارض (مجاز به ادامه)
+              {t('crm.conflict.clearConflictBtn')}
             </Button>
           </>
         }
@@ -1066,7 +1132,7 @@ export function IntakeAndConsultationsSection({
           <div className="flex flex-col gap-4">
             {reviewingCheck.matches.length === 0 ? (
               <div className="rounded-md border border-[#BFE0D0] dark:border-[#1E543D] bg-[#ECF7F2] dark:bg-[#0D261D] p-3 text-xs text-[#14533C] dark:text-[#6EE7B7]">
-                هیچ تشابه بالاتر از آستانه ({toPersianDigits(reviewingCheck.thresholdPercent)}٪) یافت نشد. برای ادامه لطفاً تصمیم انسانی خود را تایید کنید.
+                {t('crm.conflict.noMatchesOverThreshold', { threshold: reviewingCheck.thresholdPercent })}
               </div>
             ) : (
               <div className="flex flex-col gap-2 max-h-60 overflow-y-auto">
@@ -1079,11 +1145,13 @@ export function IntakeAndConsultationsSection({
                       <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                         {m.targetName}
                       </p>
-                      <p className="text-[#475569] dark:text-[#CBD5E1] mt-0.5">{m.matchReason}</p>
+                      <p className="text-[#475569] dark:text-[#CBD5E1] mt-0.5">
+                        {getConflictMatchReason(m, locale)}
+                      </p>
                     </div>
                     <StatusBadge
                       tone={m.matchScore >= 90 ? 'danger' : 'warning'}
-                      label={`${toPersianDigits(m.matchScore)}٪`}
+                      label={t('crm.conflict.scorePercent', { score: m.matchScore })}
                     />
                   </div>
                 ))}
@@ -1091,8 +1159,8 @@ export function IntakeAndConsultationsSection({
             )}
 
             <Textarea
-              label="توضیحات و استدلال وکیل بررسی‌کننده"
-              placeholder="مستندات عدم تعارض یا علت رد وکالت را یادداشت کنید..."
+              label={t('crm.conflict.reviewNotesLabel')}
+              placeholder={t('crm.conflict.reviewNotesPlaceholder')}
               value={reviewNotes}
               onChange={(e) => setReviewNotes(e.target.value)}
             />
@@ -1105,14 +1173,14 @@ export function IntakeAndConsultationsSection({
         open={consultOpen}
         onClose={() => setConsultOpen(false)}
         size="lg"
-        title="تعیین وقت مشاوره حقوقی"
+        title={t('crm.consult.scheduleDialogTitle')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConsultOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="schedule-consult-form" loading={schedulingConsult}>
-              ثبت وقت مشاوره
+              {t('crm.consult.scheduleSubmitBtn')}
             </Button>
           </>
         }
@@ -1120,26 +1188,32 @@ export function IntakeAndConsultationsSection({
         <form id="schedule-consult-form" onSubmit={(e) => void handleScheduleConsultation(e)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2">
             <Input
-              label="نام متقاضی / موکل"
+              label={t('crm.consult.fieldClientName')}
               required
               value={consultClientName}
               onChange={(e) => setConsultClientName(e.target.value)}
             />
           </div>
           <Select
-            label="نوع مشاوره"
+            label={t('crm.consult.fieldType')}
             value={consultType}
             onChange={(e) => setConsultType(e.target.value as ConsultationType)}
-            options={CONSULTATION_TYPES.map((t) => ({ value: t, label: CONSULTATION_TYPE_LABELS_FA[t] }))}
+            options={CONSULTATION_TYPES.map((ct) => ({
+              value: ct,
+              label: getConsultationTypeLabel(ct, locale),
+            }))}
           />
           <Select
-            label="مرحله مشاوره"
+            label={t('crm.consult.fieldStage')}
             value={consultStage}
             onChange={(e) => setConsultStage(e.target.value as ConsultationStage)}
-            options={CONSULTATION_STAGES.map((s) => ({ value: s, label: CONSULTATION_STAGE_LABELS_FA[s] }))}
+            options={CONSULTATION_STAGES.map((s) => ({
+              value: s,
+              label: getConsultationStageLabel(s, locale),
+            }))}
           />
           <Input
-            label="تاریخ و ساعت مشاوره"
+            label={t('crm.consult.fieldDateTime')}
             type="datetime-local"
             dir="ltr"
             className="text-end font-mono"
@@ -1148,7 +1222,7 @@ export function IntakeAndConsultationsSection({
             onChange={(e) => setConsultDateLocal(e.target.value)}
           />
           <Input
-            label="مدت (دقیقه)"
+            label={t('crm.consult.fieldDuration')}
             type="number"
             dir="ltr"
             className="text-end font-mono"
@@ -1156,13 +1230,13 @@ export function IntakeAndConsultationsSection({
             onChange={(e) => setConsultDuration(e.target.value)}
           />
           <Select
-            label="وکیل مسئول مشاوره"
+            label={t('crm.consult.fieldLawyer')}
             value={consultLawyerUid}
             onChange={(e) => setConsultLawyerUid(e.target.value)}
             options={staffLawyers.map((m) => ({ value: m.uid, label: m.memberDisplayName }))}
           />
           <Input
-            label={`حق‌المشاوره (${getCurrencyLabel(activeFirm.currencyUnit)})`}
+            label={t('crm.consult.fieldFee', { currency: getCurrencyLabel(activeFirm.currencyUnit) })}
             type="number"
             dir="ltr"
             className="text-end font-mono tabular-nums"
@@ -1170,18 +1244,18 @@ export function IntakeAndConsultationsSection({
             onChange={(e) => setConsultFee(e.target.value)}
           />
           <Select
-            label="وضعیت پرداخت حق‌المشاوره"
+            label={t('crm.consult.fieldPaymentStatus')}
             value={consultPayment}
             onChange={(e) => setConsultPayment(e.target.value as 'UNPAID' | 'PAID' | 'WAIVED')}
             options={[
-              { value: 'UNPAID', label: 'در انتظار پرداخت' },
-              { value: 'PAID', label: 'پرداخت‌شده' },
-              { value: 'WAIVED', label: 'معاف از هزینه' },
+              { value: 'UNPAID', label: t('crm.consult.payUnpaid') },
+              { value: 'PAID', label: t('crm.consult.payPaid') },
+              { value: 'WAIVED', label: t('crm.consult.payWaivedShort') },
             ]}
           />
           <div className="sm:col-span-2">
             <Textarea
-              label="توضیحات پیش از جلسه"
+              label={t('crm.consult.fieldPreNotes')}
               value={consultNotes}
               onChange={(e) => setConsultNotes(e.target.value)}
             />
@@ -1193,14 +1267,14 @@ export function IntakeAndConsultationsSection({
       <Dialog
         open={Boolean(editingConsult)}
         onClose={() => setEditingConsult(null)}
-        title={`نتیجه و یادداشت مشاوره: ${editingConsult?.clientName ?? ''}`}
+        title={t('crm.consult.editDialogTitle', { name: editingConsult?.clientName ?? '' })}
         footer={
           <>
             <Button variant="ghost" onClick={() => setEditingConsult(null)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button loading={updatingConsult} onClick={() => void handleUpdateConsultation()} icon={<UserCheck className="h-4 w-4" />}>
-              ذخیره وضعیت
+              {t('crm.consult.saveOutcomeBtn')}
             </Button>
           </>
         }
@@ -1208,27 +1282,27 @@ export function IntakeAndConsultationsSection({
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
-              label="وضعیت جلسه"
+              label={t('crm.consult.fieldStatus')}
               value={editConsultStatus}
               onChange={(e) => setEditConsultStatus(e.target.value as ConsultationStatus)}
               options={CONSULTATION_STATUSES.map((s) => ({
                 value: s,
-                label: CONSULTATION_STATUS_LABELS_FA[s],
+                label: getConsultationStatusLabel(s, locale),
               }))}
             />
             <Select
-              label="وضعیت پرداخت"
+              label={t('crm.consult.fieldPayShort')}
               value={editConsultPayment}
               onChange={(e) => setEditConsultPayment(e.target.value as 'UNPAID' | 'PAID' | 'WAIVED')}
               options={[
-                { value: 'UNPAID', label: 'در انتظار پرداخت' },
-                { value: 'PAID', label: 'پرداخت‌شده' },
-                { value: 'WAIVED', label: 'معاف از هزینه' },
+                { value: 'UNPAID', label: t('crm.consult.payUnpaid') },
+                { value: 'PAID', label: t('crm.consult.payPaid') },
+                { value: 'WAIVED', label: t('crm.consult.payWaivedShort') },
               ]}
             />
           </div>
           <Textarea
-            label="یادداشت حقوقی و جمع‌بندی مشاوره"
+            label={t('crm.consult.fieldLegalNotes')}
             value={editConsultNotes}
             onChange={(e) => setEditConsultNotes(e.target.value)}
           />

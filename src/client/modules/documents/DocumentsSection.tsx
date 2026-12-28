@@ -19,20 +19,21 @@ import {
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import {
   DOCUMENT_CATEGORIES,
-  DOCUMENT_CATEGORY_LABELS_FA,
-  DOCUMENT_CONFIDENTIALITY_LABELS_FA,
   DOCUMENT_CONFIDENTIALITY_LEVELS,
   OCR_STATUSES,
-  OCR_STATUS_LABELS_FA,
-  PORTAL_REQUEST_STATUS_LABELS_FA,
   createDocumentUploadSchema,
   createPortalDocumentRequestSchema,
   formatFileSizeFa,
+  getDocumentCategoryLabel,
+  getDocumentConfidentialityLabel,
+  getOcrStatusLabel,
+  getPortalRequestStatusLabel,
   type DocumentCategory,
   type DocumentConfidentiality,
   type DocumentOcrStatus,
 } from '../../../shared/documents/documentTypes.ts';
-import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
+import { getFirstZodErrorMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
@@ -42,6 +43,7 @@ import { EmptyState } from '../../design-system/States.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import { useFirmMatters } from '../matters/useFirmMatters.ts';
 import {
@@ -69,14 +71,9 @@ function confidentialityTone(level: DocumentConfidentiality): StatusTone {
   return 'neutral';
 }
 
-function confidenceLabelFa(level: 'HIGH' | 'MEDIUM' | 'LOW'): string {
-  if (level === 'HIGH') return 'دقت بالا';
-  if (level === 'LOW') return 'نیازمند بازبینی دقیق';
-  return 'دقت متوسط';
-}
-
 export function DocumentsSection() {
   const { user, profile, activeFirm, activeMembership, firmMemberships } = useAuth();
+  const { locale, t, formatDateTime, formatDigits } = useI18n();
   const { matters } = useFirmMatters(null, 'staff');
   const { notify } = useToast();
 
@@ -167,6 +164,12 @@ export function DocumentsSection() {
     canManageVisibility && selectedUploadMatter?.linkedClientPortalUid,
   );
 
+  const confidenceLabel = (level: 'HIGH' | 'MEDIUM' | 'LOW'): string => {
+    if (level === 'HIGH') return t('docs.confidenceHigh');
+    if (level === 'LOW') return t('docs.confidenceLow');
+    return t('docs.confidenceMedium');
+  };
+
   const handleOpenUploadModal = () => {
     setUploadTitle('');
     setUploadMatterId(matters[0]?.matterId ?? '');
@@ -181,7 +184,7 @@ export function DocumentsSection() {
   const handleUploadDocument = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uploadFile) {
-      notify({ tone: 'error', title: 'لطفاً فایل سند را انتخاب کنید' });
+      notify({ tone: 'error', title: t('docs.selectFileErr') });
       return;
     }
 
@@ -199,8 +202,8 @@ export function DocumentsSection() {
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'اطلاعات یا فرمت فایل معتبر نیست',
-        description: parsed.error.issues[0]?.message,
+        title: t('docs.invalidFileFormErr'),
+        description: getFirstZodErrorMessage(parsed.error, locale),
       });
       return;
     }
@@ -230,7 +233,7 @@ export function DocumentsSection() {
 
       notify({
         tone: 'success',
-        title: 'سند با موفقیت در مخزن خصوصی موسسه ذخیره شد',
+        title: t('docs.uploadedToast'),
       });
 
       if (autoRunOcr && canRunOcr) {
@@ -240,9 +243,10 @@ export function DocumentsSection() {
           firmOwnerUid: activeFirm.ownerUid,
           title: parsed.data.title,
           category: parsed.data.category,
-          confidentiality: canShareSelectedUploadToPortal && parsed.data.confidentiality === 'CLIENT_PORTAL'
-            ? 'CLIENT_PORTAL'
-            : 'INTERNAL_ONLY',
+          confidentiality:
+            canShareSelectedUploadToPortal && parsed.data.confidentiality === 'CLIENT_PORTAL'
+              ? 'CLIENT_PORTAL'
+              : 'INTERNAL_ONLY',
           clientVisible: Boolean(
             canShareSelectedUploadToPortal && parsed.data.confidentiality === 'CLIENT_PORTAL',
           ),
@@ -270,15 +274,14 @@ export function DocumentsSection() {
           );
           notify({
             tone: 'success',
-            title: 'استخراج متن هوشمند (OCR) با موفقیت تکمیل شد',
+            title: t('docs.ocrSuccessToast'),
           });
         } catch (ocrErr) {
-          const msg =
-            ocrErr instanceof Error ? ocrErr.message : 'خطا در برقراری ارتباط با سرویس OCR';
+          const msg = localizeErrorMessage(ocrErr, locale, 'docs.ocrServiceErrDefault');
           setOcrErrorBanner(msg);
           notify({
             tone: 'warning',
-            title: 'سند ذخیره شد اما استخراج متن (OCR) با خطا مواجه گردید',
+            title: t('docs.ocrPartialWarnToast'),
             description: msg,
           });
         } finally {
@@ -288,8 +291,8 @@ export function DocumentsSection() {
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در بارگذاری سند',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('docs.uploadErrTitle'),
+        description: localizeErrorMessage(err, locale, 'docs.uploadErrTitle'),
       });
     } finally {
       setUploadingDoc(false);
@@ -310,7 +313,7 @@ export function DocumentsSection() {
     if (!matter) {
       notify({
         tone: 'error',
-        title: 'پرونده دارای حساب پورتال موکل انتخاب نشده است',
+        title: t('docs.reqNoMatterErr'),
       });
       return;
     }
@@ -324,8 +327,8 @@ export function DocumentsSection() {
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'اطلاعات درخواست مدرک معتبر نیست',
-        description: parsed.error.issues[0]?.message,
+        title: t('docs.reqValidationErr'),
+        description: getFirstZodErrorMessage(parsed.error, locale),
       });
       return;
     }
@@ -349,13 +352,13 @@ export function DocumentsSection() {
       setSelectedDocId(docId);
       notify({
         tone: 'success',
-        title: 'درخواست ارسال مدرک در پورتال موکل ثبت شد',
+        title: t('docs.reqCreatedToast'),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ثبت درخواست مدرک',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('docs.reqErrTitle'),
+        description: localizeErrorMessage(err, locale, 'docs.reqErrTitle'),
       });
     } finally {
       setSavingRequest(false);
@@ -369,8 +372,8 @@ export function DocumentsSection() {
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در دریافت فایل از مخزن خصوصی',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('docs.downloadErrTitle'),
+        description: localizeErrorMessage(err, locale, 'docs.downloadErrTitle'),
       });
     } finally {
       setDownloadingVersionId(null);
@@ -396,13 +399,13 @@ export function DocumentsSection() {
       setOcrErrorBanner(null);
       notify({
         tone: 'success',
-        title: `نسخه ${toPersianDigits(selectedDoc.currentVersionNumber + 1)} با موفقیت ثبت شد`,
+        title: t('docs.versionAddedToast', { num: selectedDoc.currentVersionNumber + 1 }),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در افزودن نسخه جدید',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('docs.versionAddErrTitle'),
+        description: localizeErrorMessage(err, locale, 'docs.versionAddErrTitle'),
       });
     } finally {
       setUploadingNewVersion(false);
@@ -422,15 +425,13 @@ export function DocumentsSection() {
       );
       notify({
         tone: 'success',
-        title: !docItem.clientVisible
-          ? 'سند در پورتال موکل قابل مشاهده شد'
-          : 'دسترسی پورتال موکل برای این سند لغو شد',
+        title: !docItem.clientVisible ? t('docs.portalSharedToast') : t('docs.portalRevokedToast'),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در تغییر سطح دسترسی موکل',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('docs.visibilityErrTitle'),
+        description: localizeErrorMessage(err, locale, 'docs.visibilityErrTitle'),
       });
     } finally {
       setTogglingVisibility(false);
@@ -450,14 +451,14 @@ export function DocumentsSection() {
       );
       notify({
         tone: 'success',
-        title: 'متن و خلاصه سند با موفقیت استخراج شد',
+        title: t('docs.ocrManualSuccessToast'),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'خطا در سرویس OCR';
+      const message = localizeErrorMessage(err, locale, 'docs.ocrServiceErrDefault');
       setOcrErrorBanner(message);
       notify({
         tone: 'error',
-        title: 'خطا در استخراج متن هوشمند (OCR)',
+        title: t('docs.ocrErrTitle'),
         description: message,
       });
     } finally {
@@ -468,7 +469,7 @@ export function DocumentsSection() {
   const columns: ColumnDef<FirmDocumentDoc>[] = [
     {
       key: 'title',
-      header: 'عنوان سند و فایل',
+      header: t('docs.colTitle'),
       sortValue: (row) => row.title,
       render: (row) => (
         <div className="flex flex-col gap-0.5">
@@ -478,12 +479,12 @@ export function DocumentsSection() {
             {row.isPortalUploadRequest && (
               <StatusBadge
                 tone={row.portalRequestStatus === 'UPLOADED' ? 'success' : 'warning'}
-                label={PORTAL_REQUEST_STATUS_LABELS_FA[row.portalRequestStatus]}
+                label={getPortalRequestStatusLabel(row.portalRequestStatus, locale)}
               />
             )}
           </div>
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-            {row.matterInternalRef ? `${row.matterInternalRef} — ${row.matterTitle}` : 'سند داخلی موسسه'}
+            {row.matterInternalRef ? `${row.matterInternalRef} — ${row.matterTitle}` : t('docs.internalFirmDoc')}
             {row.latestFileName ? ` · ${row.latestFileName}` : ''}
           </p>
         </div>
@@ -491,48 +492,48 @@ export function DocumentsSection() {
     },
     {
       key: 'category',
-      header: 'دسته‌بندی و محرمانگی',
+      header: t('docs.colCategory'),
       render: (row) => (
         <div className="flex flex-col gap-1 items-start">
           <span className="text-xs text-[#334155] dark:text-[#CBD5E1]">
-            {DOCUMENT_CATEGORY_LABELS_FA[row.category]}
+            {getDocumentCategoryLabel(row.category, locale)}
           </span>
           <StatusBadge
             tone={confidentialityTone(row.confidentiality)}
-            label={DOCUMENT_CONFIDENTIALITY_LABELS_FA[row.confidentiality]}
+            label={getDocumentConfidentialityLabel(row.confidentiality, locale)}
           />
         </div>
       ),
     },
     {
       key: 'version',
-      header: 'نسخه و حجم',
+      header: t('docs.colVersion'),
       numeric: true,
       sortValue: (row) => row.currentVersionNumber,
       render: (row) =>
         row.currentVersionNumber > 0 ? (
           <div className="flex flex-col text-xs font-mono">
-            <span>نسخه {toPersianDigits(row.currentVersionNumber)}</span>
+            <span>{t('docs.versionNumberLabel', { num: row.currentVersionNumber })}</span>
             {typeof row.latestSizeBytes === 'number' && (
               <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                {formatFileSizeFa(row.latestSizeBytes)}
+                {formatDigits(formatFileSizeFa(row.latestSizeBytes, locale))}
               </span>
             )}
           </div>
         ) : (
-          <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">منتظر فایل موکل</span>
+          <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('docs.awaitingClientFile')}</span>
         ),
     },
     {
       key: 'ocr',
-      header: 'وضعیت OCR',
+      header: t('docs.colOcr'),
       render: (row) => (
-        <StatusBadge tone={ocrStatusTone(row.ocrStatus)} label={OCR_STATUS_LABELS_FA[row.ocrStatus]} />
+        <StatusBadge tone={ocrStatusTone(row.ocrStatus)} label={getOcrStatusLabel(row.ocrStatus, locale)} />
       ),
     },
     {
       key: 'actions',
-      header: 'عملیات',
+      header: t('docs.colActions'),
       align: 'end',
       render: (row) => (
         <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -544,7 +545,7 @@ export function DocumentsSection() {
               icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() => void handleDownloadVersion(row.docId, row.currentVersionId!)}
             >
-              دانلود
+              {t('docs.downloadBtn')}
             </Button>
           )}
           <Button
@@ -555,7 +556,7 @@ export function DocumentsSection() {
               setSelectedDocId(row.docId);
             }}
           >
-            مدیریت و OCR
+            {t('docs.manageOcrBtn')}
           </Button>
           {canWriteDocs && (
             <Button
@@ -571,12 +572,12 @@ export function DocumentsSection() {
                   title: row.title,
                   subtitle: row.matterInternalRef
                     ? `${row.matterInternalRef} — ${row.matterTitle ?? ''}`
-                    : 'سند داخلی موسسه',
+                    : t('docs.internalFirmDoc'),
                   record: row as unknown as Record<string, unknown>,
                 })
               }
             >
-              حذف
+              {t('common.delete')}
             </Button>
           )}
         </div>
@@ -596,26 +597,26 @@ export function DocumentsSection() {
               <Button
                 size="sm"
                 variant="ghost"
-                icon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
+                icon={<ArrowRight className="h-4 w-4 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />}
                 onClick={() => {
                   setSelectedDocId(null);
                   setOcrErrorBanner(null);
                 }}
               >
-                بازگشت به مخزن اسناد
+                {t('docs.backBtn')}
               </Button>
               <StatusBadge
                 tone={confidentialityTone(selectedDoc.confidentiality)}
-                label={DOCUMENT_CONFIDENTIALITY_LABELS_FA[selectedDoc.confidentiality]}
+                label={getDocumentConfidentialityLabel(selectedDoc.confidentiality, locale)}
               />
               <StatusBadge
                 tone={ocrStatusTone(selectedDoc.ocrStatus)}
-                label={OCR_STATUS_LABELS_FA[selectedDoc.ocrStatus]}
+                label={getOcrStatusLabel(selectedDoc.ocrStatus, locale)}
               />
               {selectedDoc.isPortalUploadRequest && (
                 <StatusBadge
                   tone={selectedDoc.portalRequestStatus === 'UPLOADED' ? 'success' : 'warning'}
-                  label={PORTAL_REQUEST_STATUS_LABELS_FA[selectedDoc.portalRequestStatus]}
+                  label={getPortalRequestStatusLabel(selectedDoc.portalRequestStatus, locale)}
                 />
               )}
             </div>
@@ -631,7 +632,7 @@ export function DocumentsSection() {
                     void handleDownloadVersion(selectedDoc.docId, selectedDoc.currentVersionId!)
                   }
                 >
-                  دانلود نسخه فعلی
+                  {t('docs.downloadCurrentBtn')}
                 </Button>
               )}
 
@@ -651,7 +652,7 @@ export function DocumentsSection() {
                     icon={<FileUp className="h-4 w-4" aria-hidden="true" />}
                     onClick={() => versionFileInputRef.current?.click()}
                   >
-                    افزودن نسخه جدید
+                    {t('docs.addVersionBtn')}
                   </Button>
                 </>
               )}
@@ -670,7 +671,7 @@ export function DocumentsSection() {
                   }
                   onClick={() => void handleTogglePortalVisibility(selectedDoc)}
                 >
-                  {selectedDoc.clientVisible ? 'لغو دسترسی پورتال موکل' : 'اشتراک‌گذاری در پورتال موکل'}
+                  {selectedDoc.clientVisible ? t('docs.revokePortalBtn') : t('docs.sharePortalBtn')}
                 </Button>
               )}
 
@@ -688,12 +689,12 @@ export function DocumentsSection() {
                       title: selectedDoc.title,
                       subtitle: selectedDoc.matterInternalRef
                         ? `${selectedDoc.matterInternalRef} — ${selectedDoc.matterTitle ?? ''}`
-                        : 'سند داخلی موسسه',
+                        : t('docs.internalFirmDoc'),
                       record: selectedDoc as unknown as Record<string, unknown>,
                     })
                   }
                 >
-                  حذف سند
+                  {t('docs.deleteBtn')}
                 </Button>
               )}
             </div>
@@ -707,11 +708,16 @@ export function DocumentsSection() {
               <TestDataBadge id={selectedDoc.docId} />
             </div>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-              {DOCUMENT_CATEGORY_LABELS_FA[selectedDoc.category]} ·{' '}
-              {selectedDoc.matterInternalRef
-                ? `پرونده ${selectedDoc.matterInternalRef} (${selectedDoc.matterTitle})`
-                : 'سند عمومی موسسه'}{' '}
-              · ثبت‌شده توسط {selectedDoc.createdByName}
+              {t('docs.metaLine', {
+                category: getDocumentCategoryLabel(selectedDoc.category, locale),
+                matterText: selectedDoc.matterInternalRef
+                  ? t('docs.matterRefLabel', {
+                      ref: selectedDoc.matterInternalRef,
+                      title: selectedDoc.matterTitle ?? '',
+                    })
+                  : t('docs.generalFirmDoc'),
+                author: selectedDoc.createdByName,
+              })}
             </p>
             {selectedDoc.description && (
               <p className="text-sm text-[#334155] dark:text-[#CBD5E1] mt-1">
@@ -721,7 +727,7 @@ export function DocumentsSection() {
             {canManageVisibility && !selectedDoc.linkedClientPortalUid && (
               <p className="text-xs text-[#7D5A1D] dark:text-[#E5C17A] mt-1 inline-flex items-center gap-1.5">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                برای فعال‌سازی مشاهده در پورتال موکل، این سند باید به پرونده‌ای متصل باشد که حساب موکل دارد.
+                {t('docs.portalLinkRequirement')}
               </p>
             )}
           </div>
@@ -734,21 +740,23 @@ export function DocumentsSection() {
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  تاریخچه نسخه‌ها ({toPersianDigits(versions.length)})
+                  {t('docs.versionsTitleCount', { count: versions.length })}
                 </h3>
               </div>
-              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">تغییرناپذیر و ممیزی‌شده</span>
+              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                {t('docs.versionsImmutableBadge')}
+              </span>
             </div>
 
             {loadingDetails && versions.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال دریافت فهرست نسخه‌ها...</p>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('docs.versionsLoading')}</p>
             ) : versions.length === 0 ? (
               <EmptyState
-                title="هنوز فایلی بارگذاری نشده است"
+                title={t('docs.versionsEmptyTitle')}
                 description={
                   selectedDoc.isPortalUploadRequest
-                    ? 'این سند به‌عنوان درخواست ارسال مدرک از موکل ثبت شده و هنوز فایلی ارسال نشده است.'
-                    : 'اولین نسخه فایل را بارگذاری کنید.'
+                    ? t('docs.versionsEmptyRequestDesc')
+                    : t('docs.versionsEmptyDefaultDesc')
                 }
               />
             ) : (
@@ -757,7 +765,10 @@ export function DocumentsSection() {
                   <div key={ver.versionId} className="py-3 flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                        نسخه {toPersianDigits(ver.versionNumber)} — {ver.fileName}
+                        {t('docs.versionItemTitle', {
+                          num: ver.versionNumber,
+                          fileName: ver.fileName,
+                        })}
                       </span>
                       <Button
                         size="sm"
@@ -766,16 +777,18 @@ export function DocumentsSection() {
                         icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
                         onClick={() => void handleDownloadVersion(ver.docId, ver.versionId)}
                       >
-                        دریافت
+                        {t('docs.getFileBtn')}
                       </Button>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
-                      <span>حجم: {formatFileSizeFa(ver.sizeBytes)}</span>
+                      <span>
+                        {t('docs.fileSizeLabel', { size: formatDigits(formatFileSizeFa(ver.sizeBytes, locale)) })}
+                      </span>
                       <span className="font-mono text-[11px]">SHA-256: {ver.sha256.slice(0, 12)}…</span>
                     </div>
                     <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                      بارگذاری توسط {ver.uploadedByName}
-                      {ver.uploadedAt ? ` · ${formatJalaliDateTime(ver.uploadedAt.toDate())}` : ''}
+                      {t('docs.uploadedByMeta', { author: ver.uploadedByName })}
+                      {ver.uploadedAt ? ` · ${formatDateTime(ver.uploadedAt.toDate())}` : ''}
                     </p>
                   </div>
                 ))}
@@ -790,10 +803,10 @@ export function DocumentsSection() {
                 <ScanText className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                 <div>
                   <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                    استخراج متن هوشمند (OCR) — مخصوص تیم موسسه
+                    {t('docs.ocrPanelTitle')}
                   </h3>
                   <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                    پردازش سمت سرور با مدل هوش مصنوعی و بدون نمایش خروجی OCR در پورتال موکل
+                    {t('docs.ocrPanelSubtitle')}
                   </p>
                 </div>
               </div>
@@ -806,14 +819,14 @@ export function DocumentsSection() {
                   icon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
                   onClick={() => void handleRunOcr(selectedDoc)}
                 >
-                  {latestOcr ? 'استخراج مجدد متن نسخه فعلی' : 'استخراج متن با هوش مصنوعی (OCR)'}
+                  {latestOcr ? t('docs.ocrRerunBtn') : t('docs.ocrRunBtn')}
                 </Button>
               )}
             </div>
 
             {ocrErrorBanner && (
               <div className="mb-4 rounded-md border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-3 text-xs text-[#991B1B] dark:text-[#FCA5A5]">
-                <strong className="font-semibold">خطای سرویس استخراج متن: </strong>
+                <strong className="font-semibold">{t('docs.ocrBannerPrefix')} </strong>
                 {ocrErrorBanner}
               </div>
             )}
@@ -821,13 +834,13 @@ export function DocumentsSection() {
             {!latestOcr ? (
               <EmptyState
                 icon={<ScanText className="h-5 w-5" aria-hidden="true" />}
-                title="هنوز متن هوشمند برای این سند استخراج نشده است"
+                title={t('docs.ocrEmptyTitle')}
                 description={
                   selectedDoc.currentVersionId
                     ? canRunOcr
-                      ? 'با زدن دکمه «استخراج متن با هوش مصنوعی (OCR)»، متن کامل فارسی/لاتین، تاریخ‌ها و اشخاص مندرج در سند استخراج و قابل جستجو می‌شود.'
-                      : 'نقش کاربری شما مجوز اجرای استخراج متن هوشمند را ندارد.'
-                    : 'ابتدا فایلی برای این سند بارگذاری شود تا امکان پردازش OCR فراهم گردد.'
+                      ? t('docs.ocrEmptyDescCanRun')
+                      : t('docs.ocrEmptyDescNoPerm')
+                    : t('docs.ocrEmptyDescNoFile')
                 }
               />
             ) : (
@@ -836,11 +849,11 @@ export function DocumentsSection() {
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <CheckCircle2 className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
                     <span className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                      خروجی نسخه {toPersianDigits(latestOcr.versionNumber)}
+                      {t('docs.ocrOutputVersion', { num: latestOcr.versionNumber })}
                     </span>
                     <StatusBadge
                       tone={latestOcr.confidenceLevel === 'LOW' ? 'warning' : 'success'}
-                      label={confidenceLabelFa(latestOcr.confidenceLevel)}
+                      label={confidenceLabel(latestOcr.confidenceLevel)}
                     />
                   </div>
                   <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
@@ -851,7 +864,7 @@ export function DocumentsSection() {
                 {latestOcr.summaryFa && (
                   <div className="flex flex-col gap-1">
                     <h4 className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                      خلاصه حقوقی استخراج‌شده
+                      {t('docs.ocrSummaryTitle')}
                     </h4>
                     <p className="text-sm text-[#334155] dark:text-[#CBD5E1] leading-relaxed">
                       {latestOcr.summaryFa}
@@ -863,10 +876,10 @@ export function DocumentsSection() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3">
                       <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-1.5">
-                        تاریخ‌های شناسایی‌شده
+                        {t('docs.ocrDatesTitle')}
                       </p>
                       {latestOcr.detectedDates.length === 0 ? (
-                        <span className="text-[#64748B] dark:text-[#94A3B8]">موردی یافت نشد</span>
+                        <span className="text-[#64748B] dark:text-[#94A3B8]">{t('docs.ocrNoneFound')}</span>
                       ) : (
                         <ul className="list-disc list-inside space-y-0.5 text-[#475569] dark:text-[#CBD5E1]">
                           {latestOcr.detectedDates.map((dt, idx) => (
@@ -877,10 +890,10 @@ export function DocumentsSection() {
                     </div>
                     <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3">
                       <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-1.5">
-                        اشخاص و مراجع شناسایی‌شده
+                        {t('docs.ocrPartiesTitle')}
                       </p>
                       {latestOcr.detectedParties.length === 0 ? (
-                        <span className="text-[#64748B] dark:text-[#94A3B8]">موردی یافت نشد</span>
+                        <span className="text-[#64748B] dark:text-[#94A3B8]">{t('docs.ocrNoneFound')}</span>
                       ) : (
                         <ul className="list-disc list-inside space-y-0.5 text-[#475569] dark:text-[#CBD5E1]">
                           {latestOcr.detectedParties.map((party, idx) => (
@@ -894,7 +907,7 @@ export function DocumentsSection() {
 
                 <div className="flex flex-col gap-1.5">
                   <h4 className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                    متن استخراج‌شده سند
+                    {t('docs.ocrTextTitle')}
                   </h4>
                   <div className="max-h-80 overflow-y-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 text-xs leading-relaxed text-[#0F172A] dark:text-[#F4EFE6] whitespace-pre-wrap">
                     {latestOcr.extractedText}
@@ -915,10 +928,10 @@ export function DocumentsSection() {
         <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-5 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div>
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              مخزن اسناد و پردازش هوشمند متن ({toPersianDigits(documents.length)})
+              {t('docs.titleCount', { count: documents.length })}
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              نگهداری خصوصی بدون لینک عمومی، تاریخچه نسخه‌ها، کنترل سطح دسترسی پورتال موکل و استخراج متن فارسی (OCR).
+              {t('docs.subtitle')}
             </p>
           </div>
 
@@ -930,7 +943,7 @@ export function DocumentsSection() {
                 icon={<Send className="h-4 w-4" aria-hidden="true" />}
                 onClick={handleOpenRequestModal}
               >
-                درخواست مدرک از موکل
+                {t('docs.requestPortalBtn')}
               </Button>
             )}
             {canWriteDocs && (
@@ -939,7 +952,7 @@ export function DocumentsSection() {
                 icon={<Upload className="h-4 w-4" aria-hidden="true" />}
                 onClick={handleOpenUploadModal}
               >
-                بارگذاری سند جدید
+                {t('docs.uploadBtn')}
               </Button>
             )}
           </div>
@@ -953,8 +966,8 @@ export function DocumentsSection() {
             />
             <input
               type="search"
-              aria-label="جستجو در اسناد و متن استخراج‌شده"
-              placeholder="جستجو در عنوان، نام فایل، پرونده یا متن OCR..."
+              aria-label={t('docs.searchAria')}
+              placeholder={t('docs.searchPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full min-h-[40px] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] ps-9 pe-3 py-2 text-xs text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#64748B]/70 focus:outline-none focus:border-[#8C6623] focus:ring-2 focus:ring-[#8C6623]/20"
@@ -964,14 +977,14 @@ export function DocumentsSection() {
           <div className="md:col-span-3">
             <Select
               label=""
-              aria-label="فیلتر دسته‌بندی سند"
+              aria-label={t('docs.categoryFilterAria')}
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value as 'ALL' | DocumentCategory)}
               options={[
-                { value: 'ALL', label: 'همه دسته‌بندی‌ها' },
+                { value: 'ALL', label: t('docs.categoryFilterAll') },
                 ...DOCUMENT_CATEGORIES.map((c) => ({
                   value: c,
-                  label: DOCUMENT_CATEGORY_LABELS_FA[c],
+                  label: getDocumentCategoryLabel(c, locale),
                 })),
               ]}
               className="min-h-[40px] text-xs"
@@ -981,14 +994,14 @@ export function DocumentsSection() {
           <div className="md:col-span-2">
             <Select
               label=""
-              aria-label="فیلتر وضعیت OCR"
+              aria-label={t('docs.ocrFilterAria')}
               value={ocrFilter}
               onChange={(e) => setOcrFilter(e.target.value as 'ALL' | DocumentOcrStatus)}
               options={[
-                { value: 'ALL', label: 'همه وضعیت‌های OCR' },
+                { value: 'ALL', label: t('docs.ocrFilterAll') },
                 ...OCR_STATUSES.map((s) => ({
                   value: s,
-                  label: OCR_STATUS_LABELS_FA[s],
+                  label: getOcrStatusLabel(s, locale),
                 })),
               ]}
               className="min-h-[40px] text-xs"
@@ -998,12 +1011,12 @@ export function DocumentsSection() {
           <div className="md:col-span-2">
             <Select
               label=""
-              aria-label="فیلتر درخواست‌های پورتال"
+              aria-label={t('docs.requestFilterAria')}
               value={requestFilter}
               onChange={(e) => setRequestFilter(e.target.value as 'ALL' | 'REQUESTS_ONLY')}
               options={[
-                { value: 'ALL', label: 'همه اسناد' },
-                { value: 'REQUESTS_ONLY', label: 'درخواست‌های موکل' },
+                { value: 'ALL', label: t('docs.requestFilterAll') },
+                { value: 'REQUESTS_ONLY', label: t('docs.requestFilterOnly') },
               ]}
               className="min-h-[40px] text-xs"
             />
@@ -1015,8 +1028,8 @@ export function DocumentsSection() {
           rows={filteredDocs}
           rowKey={(row) => row.docId}
           loading={loadingDocs}
-          emptyTitle="هنوز سندی در مخزن ثبت نشده است"
-          emptyDescription="اسناد پرونده‌ها، لایحه‌ها و مدارک هویتی را در مخزن خصوصی بارگذاری کنید تا با حفظ محرمانگی نگهداری و پردازش شوند."
+          emptyTitle={t('docs.emptyTitle')}
+          emptyDescription={t('docs.emptyDesc')}
         />
       </section>
 
@@ -1025,31 +1038,31 @@ export function DocumentsSection() {
         open={uploadModalOpen}
         onClose={() => setUploadModalOpen(false)}
         size="lg"
-        title="بارگذاری سند جدید در مخزن خصوصی"
-        description="فایل‌ها بدون لینک عمومی و با اعتبارسنجی فرمت (PDF، PNG، JPG، WEBP، TXT تا ۵ مگابایت) ذخیره می‌شوند."
+        title={t('docs.uploadDialogTitle')}
+        description={t('docs.uploadDialogDesc')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setUploadModalOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="upload-document-form" loading={uploadingDoc}>
-              ثبت و ذخیره سند
+              {t('docs.uploadSubmitBtn')}
             </Button>
           </>
         }
       >
         <form id="upload-document-form" onSubmit={handleUploadDocument} className="flex flex-col gap-4">
           <Input
-            label="عنوان سند"
+            label={t('docs.fieldDocTitle')}
             required
-            placeholder="مثلاً: دادخواست مطالبه وجه به انضمام قرارداد"
+            placeholder={t('docs.fieldDocTitlePlaceholder')}
             value={uploadTitle}
             onChange={(e) => setUploadTitle(e.target.value)}
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
-              label="پرونده مرتبط (اختیاری)"
+              label={t('docs.fieldMatterOptional')}
               value={uploadMatterId}
               onChange={(e) => {
                 const nextMatterId = e.target.value;
@@ -1060,7 +1073,7 @@ export function DocumentsSection() {
                 }
               }}
               options={[
-                { value: '', label: 'سند عمومی موسسه (بدون پرونده)' },
+                { value: '', label: t('docs.fieldMatterGeneralOption') },
                 ...matters.map((m) => ({
                   value: m.matterId,
                   label: `${m.internalRef} — ${m.title}`,
@@ -1068,32 +1081,32 @@ export function DocumentsSection() {
               ]}
             />
             <Select
-              label="دسته‌بندی حقوقی"
+              label={t('docs.fieldCategory')}
               value={uploadCategory}
               onChange={(e) => setUploadCategory(e.target.value as DocumentCategory)}
               options={DOCUMENT_CATEGORIES.map((c) => ({
                 value: c,
-                label: DOCUMENT_CATEGORY_LABELS_FA[c],
+                label: getDocumentCategoryLabel(c, locale),
               }))}
             />
           </div>
 
           <Select
-            label="سطح دسترسی و محرمانگی"
+            label={t('docs.fieldConfidentiality')}
             value={uploadConfidentiality}
             onChange={(e) => setUploadConfidentiality(e.target.value as DocumentConfidentiality)}
             options={DOCUMENT_CONFIDENTIALITY_LEVELS.filter(
               (lvl) => lvl !== 'CLIENT_PORTAL' || canShareSelectedUploadToPortal,
             ).map((lvl) => ({
               value: lvl,
-              label: DOCUMENT_CONFIDENTIALITY_LABELS_FA[lvl],
+              label: getDocumentConfidentialityLabel(lvl, locale),
             }))}
             hint={
               canManageVisibility
                 ? selectedUploadMatter?.linkedClientPortalUid
-                  ? 'این پرونده به پورتال موکل متصل است و در صورت انتخاب گزینه پورتال، موکل می‌تواند فایل را دریافت کند.'
-                  : 'برای فعال‌سازی نمایش در پورتال موکل، پرونده‌ای را انتخاب کنید که حساب موکل به آن متصل باشد.'
-                : 'اشتراک‌گذاری سند در پورتال موکل تنها در اختیار مدیر موسسه یا وکیل پایه یک است.'
+                  ? t('docs.confHintLinked')
+                  : t('docs.confHintUnlinked')
+                : t('docs.confHintNoPerm')
             }
           />
 
@@ -1102,7 +1115,7 @@ export function DocumentsSection() {
               htmlFor="private-doc-file-input"
               className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]"
             >
-              انتخاب فایل سند <span className="text-[#991B1B] dark:text-[#FCA5A5]">*</span>
+              {t('docs.fieldSelectFile')} <span className="text-[#991B1B] dark:text-[#FCA5A5]">*</span>
             </label>
             <input
               id="private-doc-file-input"
@@ -1114,7 +1127,10 @@ export function DocumentsSection() {
             />
             {uploadFile && (
               <p className="text-xs text-[#14533C] dark:text-[#6EE7B7]">
-                فایل انتخاب‌شده: {uploadFile.name} ({formatFileSizeFa(uploadFile.size)})
+                {t('docs.selectedFileSummary', {
+                  name: uploadFile.name,
+                  size: formatDigits(formatFileSizeFa(uploadFile.size, locale)),
+                })}
               </p>
             )}
           </div>
@@ -1127,13 +1143,13 @@ export function DocumentsSection() {
                 onChange={(e) => setAutoRunOcr(e.target.checked)}
                 className="rounded-sm border-[#DFD9CB] accent-[#8C6623] dark:accent-[#D1AA63]"
               />
-              <span>اجرای خودکار استخراج متن هوشمند (OCR) بلافاصله پس از ذخیره</span>
+              <span>{t('docs.autoRunOcrCheckbox')}</span>
             </label>
           )}
 
           <Textarea
-            label="توضیحات تکمیلی"
-            placeholder="شماره نامه، توضیح نسخه یا نکات بررسی..."
+            label={t('docs.fieldNotes')}
+            placeholder={t('docs.fieldNotesPlaceholder')}
             value={uploadDescription}
             onChange={(e) => setUploadDescription(e.target.value)}
           />
@@ -1144,12 +1160,12 @@ export function DocumentsSection() {
       <Dialog
         open={requestModalOpen}
         onClose={() => setRequestModalOpen(false)}
-        title="ثبت درخواست ارسال مدرک از موکل"
-        description="این درخواست در پورتال موکل نمایش داده می‌شود تا فایل مورد نیاز را مستقیماً در پرونده بارگذاری کند."
+        title={t('docs.reqDialogTitle')}
+        description={t('docs.reqDialogDesc')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setRequestModalOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -1157,7 +1173,7 @@ export function DocumentsSection() {
               loading={savingRequest}
               disabled={portalLinkedMatters.length === 0}
             >
-              ارسال درخواست به پورتال
+              {t('docs.reqSubmitBtn')}
             </Button>
           </>
         }
@@ -1170,13 +1186,13 @@ export function DocumentsSection() {
           {portalLinkedMatters.length === 0 ? (
             <EmptyState
               icon={<FolderUp className="h-5 w-5" aria-hidden="true" />}
-              title="هیچ پرونده‌ای به حساب کاربری پورتال موکل متصل نیست"
-              description="ابتدا در بخش پرونده‌ها، حساب کاربری موکل را به پرونده مورد نظر متصل کنید تا امکان درخواست مدرک از پورتال فعال شود."
+              title={t('docs.reqNoPortalMattersTitle')}
+              description={t('docs.reqNoPortalMattersDesc')}
             />
           ) : (
             <>
               <Select
-                label="پرونده متصل به پورتال موکل"
+                label={t('docs.reqMatterLabel')}
                 required
                 value={reqMatterId}
                 onChange={(e) => setReqMatterId(e.target.value)}
@@ -1187,26 +1203,26 @@ export function DocumentsSection() {
               />
 
               <Input
-                label="عنوان مدرک درخواستی"
+                label={t('docs.reqTitleLabel')}
                 required
-                placeholder="مثلاً: تصویر اصل مبایعه‌نامه یا وکالت‌نامه رسمی"
+                placeholder={t('docs.reqTitlePlaceholder')}
                 value={reqTitle}
                 onChange={(e) => setReqTitle(e.target.value)}
               />
 
               <Select
-                label="دسته‌بندی مدرک"
+                label={t('docs.reqCategoryLabel')}
                 value={reqCategory}
                 onChange={(e) => setReqCategory(e.target.value as DocumentCategory)}
                 options={DOCUMENT_CATEGORIES.map((c) => ({
                   value: c,
-                  label: DOCUMENT_CATEGORY_LABELS_FA[c],
+                  label: getDocumentCategoryLabel(c, locale),
                 }))}
               />
 
               <Textarea
-                label="راهنمای ارسال برای موکل"
-                placeholder="توضیح دهید تصویر تمام صفحات خوانا و در قالب PDF یا JPG ارسال شود..."
+                label={t('docs.reqGuidanceLabel')}
+                placeholder={t('docs.reqGuidancePlaceholder')}
                 value={reqDescription}
                 onChange={(e) => setReqDescription(e.target.value)}
               />

@@ -12,8 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { hasPermission } from '../../../shared/auth/roles.ts';
-import { formatMoney } from '../../../shared/localization/currency.ts';
-import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import {
   buildAiGovernanceReport,
   buildFinanceAnalyticsReport,
@@ -21,15 +20,15 @@ import {
   buildMatterAnalyticsReport,
   buildScheduleComplianceReport,
   getAllowedReportTabs,
-  REPORT_TAB_LABELS_FA,
-  REPORT_TIMEFRAME_LABELS_FA,
+  getReportTabLabel,
+  getReportTimeframeLabel,
   REPORT_TIMEFRAMES,
   type LawyerWorkloadRow,
   type ReportTabId,
   type ReportTimeframe,
 } from '../../../shared/reports/reportTypes.ts';
 import { getTodayTehranGregorianYmd, isTaskOverdue } from '../../../shared/schedule/deadlineCalculator.ts';
-import { DEADLINE_SOURCE_LABELS_FA } from '../../../shared/schedule/scheduleTypes.ts';
+import { getDeadlineSourceLabel } from '../../../shared/schedule/scheduleTypes.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
@@ -37,6 +36,8 @@ import { Input, Select } from '../../design-system/Input.tsx';
 import { EmptyState, LoadingState } from '../../design-system/States.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
+import { formatAuditSummaryForLocale } from '../../../shared/localization/formatPersistedText.ts';
 import { useFirmAi } from '../ai/useFirmAi.ts';
 import { useFirmDrafts } from '../ai/useFirmDrafts.ts';
 import { useFirmCrm } from '../crm/useFirmCrm.ts';
@@ -58,7 +59,7 @@ function MetricTile({
 }) {
   return (
     <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 min-w-0">
-      <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{label}</p>
+      <p className="text-xs text-[#526071] dark:text-[#94A3B8]">{label}</p>
       <p className="mt-2 text-2xl font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
         {value}
       </p>
@@ -72,6 +73,7 @@ function MetricTile({
 export function FirmReportsSection() {
   const { user, profile, activeFirm, activeMembership, firmMemberships, firmAuditLogs } = useAuth();
   const { notify } = useToast();
+  const { locale, t, formatDigits, formatDate, formatDateTime, formatMoney } = useI18n();
 
   const { loadingMatters, matters } = useFirmMatters(null, 'staff');
   const { loading: loadingCrm, clients, inquiries, conflictChecks, consultations } = useFirmCrm();
@@ -114,8 +116,10 @@ export function FirmReportsSection() {
           createdAtMs: m.createdAt?.toMillis() ?? null,
         })),
         timeframe,
+        undefined,
+        locale,
       ),
-    [matters, timeframe],
+    [matters, timeframe, locale],
   );
 
   const workloadRows = useMemo(
@@ -137,12 +141,12 @@ export function FirmReportsSection() {
           assignedLawyerUids: m.assignedLawyerUids,
           createdAtMs: m.createdAt?.toMillis() ?? null,
         })),
-        tasks: tasks.map((t) => ({
-          taskId: t.taskId,
-          assigneeUid: t.assigneeUid,
-          status: t.status,
-          dueDateGregorian: t.dueDateGregorian,
-          createdAtMs: t.createdAt?.toMillis() ?? null,
+        tasks: tasks.map((tk) => ({
+          taskId: tk.taskId,
+          assigneeUid: tk.assigneeUid,
+          status: tk.status,
+          dueDateGregorian: tk.dueDateGregorian,
+          createdAtMs: tk.createdAt?.toMillis() ?? null,
         })),
         deadlines: deadlines.map((d) => ({
           deadlineId: d.deadlineId,
@@ -169,8 +173,9 @@ export function FirmReportsSection() {
         todayGregorian,
         includeAllTeam: canFirmReport || canTeamReport,
         currentUid: user?.uid ?? '',
-        currentDisplayName: profile?.displayName ?? user?.email ?? 'عضو فعال',
+        currentDisplayName: profile?.displayName ?? user?.email ?? t('reports.defaultActiveMember'),
         currentRoles: roles,
+        locale,
       }),
     [
       firmMemberships,
@@ -185,18 +190,20 @@ export function FirmReportsSection() {
       user,
       profile,
       roles,
+      locale,
+      t,
     ],
   );
 
   const scheduleReport = useMemo(
     () =>
       buildScheduleComplianceReport({
-        tasks: tasks.map((t) => ({
-          taskId: t.taskId,
-          assigneeUid: t.assigneeUid,
-          status: t.status,
-          dueDateGregorian: t.dueDateGregorian,
-          createdAtMs: t.createdAt?.toMillis() ?? null,
+        tasks: tasks.map((tk) => ({
+          taskId: tk.taskId,
+          assigneeUid: tk.assigneeUid,
+          status: tk.status,
+          dueDateGregorian: tk.dueDateGregorian,
+          createdAtMs: tk.createdAt?.toMillis() ?? null,
         })),
         deadlines: deadlines.map((d) => ({
           deadlineId: d.deadlineId,
@@ -241,8 +248,9 @@ export function FirmReportsSection() {
         })),
         installments: installments.map((inst) => ({ status: inst.status })),
         timeframe,
+        locale,
       }),
-    [activeFirm?.currencyUnit, invoices, expenses, installments, timeframe],
+    [activeFirm?.currencyUnit, invoices, expenses, installments, timeframe, locale],
   );
 
   const aiReport = useMemo(
@@ -272,14 +280,16 @@ export function FirmReportsSection() {
         return false;
       }
       if (!q) return true;
+      const localizedSummary = formatAuditSummaryForLocale(log, locale).toLowerCase();
       return (
         log.action.toLowerCase().includes(q) ||
         log.summary.toLowerCase().includes(q) ||
+        localizedSummary.includes(q) ||
         log.resourceType.toLowerCase().includes(q) ||
         log.actorUid.toLowerCase().includes(q)
       );
     });
-  }, [firmAuditLogs, auditSearch, auditOutcomeFilter]);
+  }, [firmAuditLogs, auditSearch, auditOutcomeFilter, locale]);
 
   if (!user || !activeFirm || !activeMembership) {
     return null;
@@ -290,8 +300,8 @@ export function FirmReportsSection() {
       <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
         <EmptyState
           icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
-          title="دسترسی گزارش‌های تحلیلی برای نقش فعلی تعریف نشده است"
-          description="مطابق ماتریس مجوزهای موسسه، مشاهده گزارش‌های عملکردی و مالی صرفاً برای مالک، مدیر موسسه، وکلا، مسئول مالی و بخش زمان‌بندی مجاز است."
+          title={t('reports.restrictedTitle')}
+          description={t('reports.restrictedDesc')}
         />
       </div>
     );
@@ -301,8 +311,13 @@ export function FirmReportsSection() {
     loadingMatters && loadingCrm && loadingSchedule && loadingFinance && loadingDocs;
 
   if (isLoadingAny) {
-    return <LoadingState label="در حال تجمیع و محاسبه گزارش‌های موسسه..." />;
+    return <LoadingState label={t('reports.loading')} />;
   }
+
+  const formatRecordDate = (gregorian?: string, jalaliFallback?: string) => {
+    if (gregorian) return formatDate(gregorian);
+    return formatDigits(jalaliFallback ?? '—');
+  };
 
   const handleExportCurrentTabCsv = async () => {
     setExporting(true);
@@ -311,7 +326,11 @@ export function FirmReportsSection() {
       let rows: Array<Array<string | number>> = [];
 
       if (activeTab === 'matters' || activeTab === 'executive') {
-        headers = ['وضعیت پرونده', 'تعداد', 'درصد از کل'];
+        headers = [
+          t('reports.csvColMatterStatus'),
+          t('reports.csvColCount'),
+          t('reports.csvColPercent'),
+        ];
         rows = matterReport.byStatus.map((item) => [
           item.label,
           item.count,
@@ -319,16 +338,16 @@ export function FirmReportsSection() {
         ]);
       } else if (activeTab === 'workload') {
         headers = [
-          'نام عضو',
-          'نقش',
-          'پرونده‌های فعال',
-          'پرونده‌های مختومه',
-          'وظایف باز',
-          'وظایف سررسیدگذشته',
-          'مهلت‌های باز',
-          'مهلت‌های تاییدنشده',
-          'جلسات پیش‌رو',
-          'پیش‌نویس AI در انتظار تایید',
+          t('reports.csvColMemberName'),
+          t('reports.csvColRole'),
+          t('reports.csvColActiveMatters'),
+          t('reports.csvColClosedMatters'),
+          t('reports.csvColOpenTasks'),
+          t('reports.csvColOverdueTasks'),
+          t('reports.csvColOpenDeadlines'),
+          t('reports.csvColUnverifiedDeadlines'),
+          t('reports.csvColUpcomingHearings'),
+          t('reports.csvColPendingAiDrafts'),
         ];
         rows = workloadRows.map((row) => [
           row.displayName,
@@ -343,41 +362,62 @@ export function FirmReportsSection() {
           row.pendingAiDraftsCount,
         ]);
       } else if (activeTab === 'schedule') {
-        headers = ['عنوان مهلت', 'پرونده', 'منبع محاسبه', 'تاریخ سررسید شمسی', 'وضعیت تایید وکیل'];
+        headers = [
+          t('reports.csvColDeadlineTitle'),
+          t('reports.csvColMatter'),
+          t('reports.csvColDeadlineSource'),
+          t('reports.csvColDueDate'),
+          t('reports.csvColVerification'),
+        ];
         rows = deadlines.map((d) => [
           d.title,
           d.matterInternalRef,
-          DEADLINE_SOURCE_LABELS_FA[d.sourceType],
-          d.dueDateJalali,
-          d.isVerified ? 'تاییدشده' : 'در انتظار تایید وکیل',
+          getDeadlineSourceLabel(d.sourceType, locale),
+          formatRecordDate(d.dueDateGregorian, d.dueDateJalali),
+          d.isVerified ? t('reports.verifiedShort') : t('reports.pendingCounselVerify'),
         ]);
       } else if (activeTab === 'finance') {
-        headers = ['نوع صورتحساب', 'تعداد', `جمع مبلغ (${financeReport.currencyUnit})`];
+        headers = [
+          t('reports.csvColInvoiceType'),
+          t('reports.csvColCount'),
+          t('reports.csvColTotalAmount', { currency: financeReport.currencyUnit }),
+        ];
         rows = financeReport.byInvoiceType.map((item) => [
           item.label,
           item.count,
           item.totalAmount,
         ]);
       } else if (activeTab === 'ai') {
-        headers = ['شاخص پایش هوش مصنوعی', 'مقدار'];
+        headers = [t('reports.csvColAiMetric'), t('reports.csvColValue')];
         rows = [
-          ['کل فراخوانی‌های هوش مصنوعی', aiReport.totalInvocations],
-          ['فراخوانی‌های دارای تایید رضایت', aiReport.consentVerifiedInvocations],
-          ['فراخوانی‌های متکی بر اسناد و دانش موسسه', aiReport.groundedContextInvocations],
-          ['کل پیش‌نویس‌های ثبت‌شده', aiReport.totalDrafts],
-          ['در انتظار تایید وکیل', aiReport.pendingReviewDrafts],
-          ['تاییدشده (آماده نهایی‌سازی)', aiReport.approvedDrafts],
-          ['نهایی و قفل‌شده', aiReport.finalizedDrafts],
+          [t('reports.aiMetricTotalInvocations'), aiReport.totalInvocations],
+          [t('reports.aiMetricConsentVerified'), aiReport.consentVerifiedInvocations],
+          [t('reports.aiMetricGrounded'), aiReport.groundedContextInvocations],
+          [t('reports.aiMetricTotalDrafts'), aiReport.totalDrafts],
+          [t('reports.aiMetricPendingDrafts'), aiReport.pendingReviewDrafts],
+          [t('reports.aiMetricApprovedDrafts'), aiReport.approvedDrafts],
+          [t('reports.aiMetricFinalizedDrafts'), aiReport.finalizedDrafts],
         ];
       } else if (activeTab === 'audit') {
-        headers = ['زمان رخداد', 'شناسه کاربر', 'عملیات', 'نوع منبع', 'نتیجه', 'شرح'];
+        headers = [
+          t('reports.csvColAuditTime'),
+          t('reports.csvColActorUid'),
+          t('reports.csvColAction'),
+          t('reports.csvColResourceType'),
+          t('reports.csvColOutcome'),
+          t('reports.csvColSummary'),
+        ];
         rows = filteredAuditLogs.map((log) => [
-          log.createdAt ? formatJalaliDateTime(log.createdAt.toDate()) : '—',
+          log.createdAt ? formatDateTime(log.createdAt.toDate()) : '—',
           log.actorUid,
           log.action,
           log.resourceType,
-          log.outcome,
-          log.summary,
+          log.outcome === 'SUCCESS'
+            ? t('reports.auditOutcomeSuccess')
+            : log.outcome === 'DENIED'
+              ? t('reports.auditOutcomeDenied')
+              : t('reports.auditOutcomeFailure'),
+          formatAuditSummaryForLocale(log, locale),
         ]);
       }
 
@@ -385,13 +425,13 @@ export function FirmReportsSection() {
       await recordReportExportAudit(activeFirm, user.uid, activeTab, rows.length);
       notify({
         tone: 'success',
-        title: 'فایل گزارش CSV آماده و ذخیره شد',
-        description: `خروجی ایمن (${toPersianDigits(rows.length)} ردیف) با ثبت رخداد ممیزی دانلود شد.`,
+        title: t('reports.csvSuccessTitle'),
+        description: t('reports.csvSuccessDesc', { count: rows.length }),
       });
     } catch {
       notify({
         tone: 'error',
-        title: 'خطا در تهیه خروجی گزارش',
+        title: t('reports.csvErrorTitle'),
       });
     } finally {
       setExporting(false);
@@ -401,44 +441,44 @@ export function FirmReportsSection() {
   const workloadColumns: ColumnDef<LawyerWorkloadRow>[] = [
     {
       key: 'name',
-      header: 'نام وکیل / همکار',
+      header: t('reports.colLawyerName'),
       sortValue: (r) => r.displayName,
       render: (r) => (
         <div>
           <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{r.displayName}</p>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{r.roleSummary}</p>
+          <p className="text-xs text-[#526071] dark:text-[#94A3B8]">{r.roleSummary}</p>
         </div>
       ),
     },
     {
       key: 'activeMatters',
-      header: 'پرونده فعال',
+      header: t('reports.colActiveMatters'),
       align: 'end',
       numeric: true,
       sortValue: (r) => r.activeMattersCount,
-      render: (r) => toPersianDigits(r.activeMattersCount),
+      render: (r) => formatDigits(r.activeMattersCount),
     },
     {
       key: 'closedMatters',
-      header: 'مختومه',
+      header: t('reports.colClosedMatters'),
       align: 'end',
       numeric: true,
       sortValue: (r) => r.closedMattersCount,
-      render: (r) => toPersianDigits(r.closedMattersCount),
+      render: (r) => formatDigits(r.closedMattersCount),
     },
     {
       key: 'tasks',
-      header: 'وظیفه باز (فوری)',
+      header: t('reports.colOpenTasks'),
       align: 'end',
       numeric: true,
       sortValue: (r) => r.openTasksCount,
       render: (r) => (
         <span>
-          {toPersianDigits(r.openTasksCount)}
+          {formatDigits(r.openTasksCount)}
           {r.overdueTasksCount > 0 && (
             <span className="text-[#991B1B] dark:text-[#FCA5A5]">
               {' '}
-              ({toPersianDigits(r.overdueTasksCount)})
+              ({formatDigits(r.overdueTasksCount)})
             </span>
           )}
         </span>
@@ -446,68 +486,76 @@ export function FirmReportsSection() {
     },
     {
       key: 'deadlines',
-      header: 'مهلت باز (تاییدنشده)',
+      header: t('reports.colOpenDeadlines'),
       align: 'end',
       numeric: true,
       sortValue: (r) => r.openDeadlinesCount,
       render: (r) => (
         <span>
-          {toPersianDigits(r.openDeadlinesCount)} ({toPersianDigits(r.unverifiedDeadlinesCount)})
+          {formatDigits(r.openDeadlinesCount)} ({formatDigits(r.unverifiedDeadlinesCount)})
         </span>
       ),
     },
     {
       key: 'hearings',
-      header: 'جلسات پیش‌رو',
+      header: t('reports.colUpcomingHearings'),
       align: 'end',
       numeric: true,
       sortValue: (r) => r.upcomingHearingsCount,
-      render: (r) => toPersianDigits(r.upcomingHearingsCount),
+      render: (r) => formatDigits(r.upcomingHearingsCount),
     },
     {
       key: 'drafts',
-      header: 'پیش‌نویس در انتظار بررسی',
+      header: t('reports.colPendingDrafts'),
       align: 'end',
       numeric: true,
       sortValue: (r) => r.pendingAiDraftsCount,
-      render: (r) => toPersianDigits(r.pendingAiDraftsCount),
+      render: (r) => formatDigits(r.pendingAiDraftsCount),
     },
   ];
 
   const auditColumns: ColumnDef<AuditLogDoc>[] = [
     {
       key: 'time',
-      header: 'زمان رخداد',
+      header: t('reports.auditColTime'),
       render: (log) =>
         log.createdAt ? (
-          <span className="text-xs tabular-nums">{formatJalaliDateTime(log.createdAt.toDate())}</span>
+          <span className="text-xs tabular-nums">{formatDateTime(log.createdAt.toDate())}</span>
         ) : (
-          'در حال ثبت'
+          t('reports.auditRecording')
         ),
     },
     {
       key: 'action',
-      header: 'عملیات',
+      header: t('reports.auditColAction'),
       sortValue: (log) => log.action,
       render: (log) => <span className="font-mono text-xs">{log.action}</span>,
     },
     {
       key: 'resource',
-      header: 'نوع منبع',
+      header: t('reports.auditColResource'),
       render: (log) => <span className="font-mono text-xs">{log.resourceType}</span>,
     },
     {
       key: 'summary',
-      header: 'شرح رخداد',
-      render: (log) => <span className="text-xs">{log.summary}</span>,
+      header: t('reports.auditColSummary'),
+      render: (log) => (
+        <span className="text-xs">{formatAuditSummaryForLocale(log, locale)}</span>
+      ),
     },
     {
       key: 'outcome',
-      header: 'نتیجه',
+      header: t('reports.auditColOutcome'),
       render: (log) => (
         <StatusBadge
           tone={log.outcome === 'SUCCESS' ? 'success' : 'danger'}
-          label={log.outcome === 'SUCCESS' ? 'موفق' : log.outcome === 'DENIED' ? 'مسدود' : 'ناموفق'}
+          label={
+            log.outcome === 'SUCCESS'
+              ? t('reports.auditOutcomeSuccess')
+              : log.outcome === 'DENIED'
+                ? t('reports.auditOutcomeDenied')
+                : t('reports.auditOutcomeFailure')
+          }
         />
       ),
     },
@@ -523,6 +571,8 @@ export function FirmReportsSection() {
     audit: <History className="h-4 w-4" aria-hidden="true" />,
   };
 
+  const pctSuffix = locale === 'en' ? '%' : '٪';
+
   return (
     <div className="flex flex-col gap-6">
       {/* Header Toolbar */}
@@ -530,22 +580,22 @@ export function FirmReportsSection() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              گزارش‌های تحلیلی و ممیزی موسسه «{activeFirm.name}»
+              {t('reports.headerTitle', { firm: activeFirm.name })}
             </h2>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
-              شاخص‌های عملیاتی پرونده‌ها، ظرفیت وکلا، مهلت‌های قانونی، مالی و ممیزی امنیتی متناسب با سطح دسترسی شما
+            <p className="mt-1 text-xs text-[#526071] dark:text-[#94A3B8]">
+              {t('reports.headerDesc')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 print:hidden">
             <select
-              aria-label="بازه زمانی گزارش"
+              aria-label={t('reports.timeframeAria')}
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value as ReportTimeframe)}
               className="min-h-[38px] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] px-3 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#8C6623]/35 dark:focus:ring-[#D1AA63]/35"
             >
               {REPORT_TIMEFRAMES.map((tf) => (
                 <option key={tf} value={tf}>
-                  {REPORT_TIMEFRAME_LABELS_FA[tf]}
+                  {getReportTimeframeLabel(tf, locale)}
                 </option>
               ))}
             </select>
@@ -555,7 +605,7 @@ export function FirmReportsSection() {
               icon={<Printer className="h-4 w-4" aria-hidden="true" />}
               onClick={() => window.print()}
             >
-              چاپ گزارش
+              {t('reports.printBtn')}
             </Button>
             <Button
               size="sm"
@@ -563,14 +613,14 @@ export function FirmReportsSection() {
               icon={<Download className="h-4 w-4" aria-hidden="true" />}
               onClick={() => void handleExportCurrentTabCsv()}
             >
-              خروجی CSV
+              {t('reports.exportCsvBtn')}
             </Button>
           </div>
         </div>
 
         <div
           role="tablist"
-          aria-label="تب‌های گزارش‌های موسسه"
+          aria-label={t('reports.tabsAria')}
           className="mt-5 flex items-center gap-6 overflow-x-auto border-t border-[#DFD9CB] dark:border-[#222E42] pt-4 print:hidden"
         >
           {allowedTabs.map((tab) => (
@@ -583,11 +633,11 @@ export function FirmReportsSection() {
               className={`inline-flex items-center gap-1.5 pb-3 border-b-2 -mb-px text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === tab
                   ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                  : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                  : 'border-transparent text-[#526071] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               {tabIcons[tab]}
-              <span>{REPORT_TAB_LABELS_FA[tab]}</span>
+              <span>{getReportTabLabel(tab, locale)}</span>
             </button>
           ))}
         </div>
@@ -598,31 +648,39 @@ export function FirmReportsSection() {
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricTile
-              label="کل پرونده‌های در دسترس"
-              value={toPersianDigits(matterReport.totalMatters)}
-              sublabel={`${toPersianDigits(matterReport.activeMatters)} فعال · ${toPersianDigits(matterReport.closedOrArchivedMatters)} مختومه/بایگانی`}
+              label={t('reports.kpiMattersTitle')}
+              value={formatDigits(matterReport.totalMatters)}
+              sublabel={t('reports.kpiMattersSub', {
+                active: matterReport.activeMatters,
+                closed: matterReport.closedOrArchivedMatters,
+              })}
             />
             <MetricTile
-              label="موکلین و اسناد ثبت‌شده"
-              value={toPersianDigits(clients.length)}
-              sublabel={`${toPersianDigits(documents.length)} سند محرمانه در خزانه`}
+              label={t('reports.kpiClientsTitle')}
+              value={formatDigits(clients.length)}
+              sublabel={t('reports.kpiClientsSub', { docs: documents.length })}
             />
             <MetricTile
-              label="انطباق وظایف و مهلت‌ها"
-              value={`${toPersianDigits(scheduleReport.taskCompletionRatePercent)}٪`}
-              sublabel={`${toPersianDigits(scheduleReport.overdueTasks)} وظیفه فوری · ${toPersianDigits(scheduleReport.unverifiedCalculatedDeadlines)} مهلت در انتظار تایید`}
+              label={t('reports.kpiComplianceTitle')}
+              value={`${formatDigits(scheduleReport.taskCompletionRatePercent)}${pctSuffix}`}
+              sublabel={t('reports.kpiComplianceSub', {
+                overdue: scheduleReport.overdueTasks,
+                unverified: scheduleReport.unverifiedCalculatedDeadlines,
+              })}
             />
             {canFinanceReport ? (
               <MetricTile
-                label="خالص جریان نقدی (وصولی منهای هزینه)"
+                label={t('reports.kpiNetCashflowTitle')}
                 value={formatMoney(financeReport.netCashflow, financeReport.currencyUnit)}
-                sublabel={`نرخ وصول صورتحساب‌ها: ${toPersianDigits(financeReport.collectionRatePercent)}٪`}
+                sublabel={t('reports.kpiCollectionSub', {
+                  rate: financeReport.collectionRatePercent,
+                })}
               />
             ) : (
               <MetricTile
-                label="پیش‌نویس‌های هوشمند حقوقی"
-                value={toPersianDigits(aiReport.totalDrafts)}
-                sublabel={`${toPersianDigits(aiReport.finalizedDrafts)} نهایی‌شده پس از تایید وکیل`}
+                label={t('reports.kpiAiDraftsTitle')}
+                value={formatDigits(aiReport.totalDrafts)}
+                sublabel={t('reports.kpiAiDraftsSub', { finalized: aiReport.finalizedDrafts })}
               />
             )}
           </div>
@@ -630,12 +688,12 @@ export function FirmReportsSection() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
-                توزیع وضعیت چرخه پرونده‌ها
+                {t('reports.matterStatusDistTitle')}
               </h3>
               {matterReport.byStatus.length === 0 ? (
                 <EmptyState
-                  title="پرونده‌ای در این بازه ثبت نشده است"
-                  description="با ثبت اولین پرونده در بخش پرونده‌ها، توزیع وضعیت‌ها اینجا ترسیم می‌شود."
+                  title={t('reports.matterStatusEmptyTitle')}
+                  description={t('reports.matterStatusEmptyDesc')}
                 />
               ) : (
                 <div className="flex flex-col gap-3">
@@ -646,7 +704,8 @@ export function FirmReportsSection() {
                           {item.label}
                         </span>
                         <span className="font-mono tabular-nums text-[#475569] dark:text-[#CBD5E1]">
-                          {toPersianDigits(item.count)} ({toPersianDigits(item.percent)}٪)
+                          {formatDigits(item.count)} ({formatDigits(item.percent)}
+                          {pctSuffix})
                         </span>
                       </div>
                       <div className="h-1.5 rounded-full bg-[#EFEAE0] dark:bg-[#1A2333] overflow-hidden">
@@ -663,35 +722,43 @@ export function FirmReportsSection() {
 
             <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
-                قیف پذیرش موکل و بررسی تعارض منافع
+                {t('reports.intakeFunnelTitle')}
               </h3>
-              <div className="grid grid-cols-2 divide-x divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-sm">
+              <div className="grid grid-cols-2 divide-x rtl:divide-x-reverse divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-sm">
                 <div className="p-3.5">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">کل تقاضاهای پذیرش</p>
+                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                    {t('reports.funnelTotalInquiries')}
+                  </p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-                    {toPersianDigits(inquiries.length)}
+                    {formatDigits(inquiries.length)}
                   </p>
                 </div>
                 <div className="p-3.5">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">تعارض در انتظار بررسی انسانی</p>
+                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                    {t('reports.funnelPendingConflicts')}
+                  </p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-[#991B1B] dark:text-[#FCA5A5]">
-                    {toPersianDigits(
+                    {formatDigits(
                       conflictChecks.filter((c) => c.reviewStatus === 'PENDING_HUMAN_REVIEW').length,
                     )}
                   </p>
                 </div>
                 <div className="p-3.5">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">تعارض تاییدشده (مسدود)</p>
+                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                    {t('reports.funnelConfirmedConflicts')}
+                  </p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-                    {toPersianDigits(
+                    {formatDigits(
                       conflictChecks.filter((c) => c.reviewStatus === 'CONFIRMED_CONFLICT').length,
                     )}
                   </p>
                 </div>
                 <div className="p-3.5">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">مشاوره‌های زمان‌بندی‌شده</p>
+                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                    {t('reports.funnelScheduledConsultations')}
+                  </p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-                    {toPersianDigits(consultations.filter((c) => c.status === 'SCHEDULED').length)}
+                    {formatDigits(consultations.filter((c) => c.status === 'SCHEDULED').length)}
                   </p>
                 </div>
               </div>
@@ -704,79 +771,84 @@ export function FirmReportsSection() {
       {activeTab === 'matters' && (
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <MetricTile label="کل پرونده‌ها" value={toPersianDigits(matterReport.totalMatters)} />
             <MetricTile
-              label="پرونده‌های رسمی دادگستری"
-              value={toPersianDigits(matterReport.officialMatters)}
-              sublabel={`${toPersianDigits(matterReport.temporaryMatters)} پرونده موقت`}
+              label={t('reports.mattersTotal')}
+              value={formatDigits(matterReport.totalMatters)}
             />
             <MetricTile
-              label="در جریان رسیدگی"
-              value={toPersianDigits(matterReport.activeMatters)}
+              label={t('reports.mattersOfficial')}
+              value={formatDigits(matterReport.officialMatters)}
+              sublabel={t('reports.mattersTempSub', { count: matterReport.temporaryMatters })}
             />
             <MetricTile
-              label="نرخ مختومه‌شدن"
-              value={`${toPersianDigits(matterReport.completionRatePercent)}٪`}
-              sublabel={`${toPersianDigits(matterReport.closedOrArchivedMatters)} مختومه یا بایگانی`}
+              label={t('reports.mattersActive')}
+              value={formatDigits(matterReport.activeMatters)}
+            />
+            <MetricTile
+              label={t('reports.mattersCompletionRate')}
+              value={`${formatDigits(matterReport.completionRatePercent)}${pctSuffix}`}
+              sublabel={t('reports.mattersClosedSub', {
+                count: matterReport.closedOrArchivedMatters,
+              })}
             />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
-                فراوانی بر اساس موضوع حقوقی
+                {t('reports.mattersByCategoryTitle')}
               </h3>
               <DataTable
                 columns={[
-                  { key: 'label', header: 'دسته حقوقی', render: (r) => r.label },
+                  { key: 'label', header: t('reports.colLegalCategory'), render: (r) => r.label },
                   {
                     key: 'count',
-                    header: 'تعداد',
+                    header: t('reports.csvColCount'),
                     align: 'end',
                     numeric: true,
                     sortValue: (r) => r.count,
-                    render: (r) => toPersianDigits(r.count),
+                    render: (r) => formatDigits(r.count),
                   },
                   {
                     key: 'pct',
-                    header: 'سهم',
+                    header: t('reports.colShare'),
                     align: 'end',
                     numeric: true,
-                    render: (r) => `${toPersianDigits(r.percent)}٪`,
+                    render: (r) => `${formatDigits(r.percent)}${pctSuffix}`,
                   },
                 ]}
                 rows={matterReport.byCategory}
                 rowKey={(r) => r.key}
-                emptyTitle="داده‌ای یافت نشد"
+                emptyTitle={t('reports.noDataFound')}
               />
             </section>
 
             <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
-                فراوانی بر اساس اولویت پرونده
+                {t('reports.mattersByPriorityTitle')}
               </h3>
               <DataTable
                 columns={[
-                  { key: 'label', header: 'سطح اولویت', render: (r) => r.label },
+                  { key: 'label', header: t('reports.colPriorityLevel'), render: (r) => r.label },
                   {
                     key: 'count',
-                    header: 'تعداد',
+                    header: t('reports.csvColCount'),
                     align: 'end',
                     numeric: true,
                     sortValue: (r) => r.count,
-                    render: (r) => toPersianDigits(r.count),
+                    render: (r) => formatDigits(r.count),
                   },
                   {
                     key: 'pct',
-                    header: 'سهم',
+                    header: t('reports.colShare'),
                     align: 'end',
                     numeric: true,
-                    render: (r) => `${toPersianDigits(r.percent)}٪`,
+                    render: (r) => `${formatDigits(r.percent)}${pctSuffix}`,
                   },
                 ]}
                 rows={matterReport.byPriority}
                 rowKey={(r) => r.key}
-                emptyTitle="داده‌ای یافت نشد"
+                emptyTitle={t('reports.noDataFound')}
               />
             </section>
           </div>
@@ -787,13 +859,13 @@ export function FirmReportsSection() {
       {activeTab === 'workload' && (
         <section className="flex flex-col gap-4">
           <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 text-xs text-[#475569] dark:text-[#CBD5E1]">
-            این گزارش صرفاً شاخص‌های عینی حجم کار، وظایف، مهلت‌ها و جلسات دادگاه را نشان می‌دهد و هیچ‌گونه رتبه‌بندی عمومی یا امتیاز «نرخ موفقیت» محاسبه نمی‌کند.
+            {t('reports.workloadAdvisoryBanner')}
           </div>
           <DataTable
             columns={workloadColumns}
             rows={workloadRows}
             rowKey={(r) => r.uid}
-            emptyTitle="داده‌ای برای بار کاری تیم ثبت نشده است"
+            emptyTitle={t('reports.workloadEmptyTitle')}
           />
         </section>
       )}
@@ -803,88 +875,99 @@ export function FirmReportsSection() {
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricTile
-              label="کل وظایف ثبت‌شده"
-              value={toPersianDigits(scheduleReport.totalTasks)}
-              sublabel={`${toPersianDigits(scheduleReport.completedTasks)} تکمیل‌شده (${toPersianDigits(scheduleReport.taskCompletionRatePercent)}٪)`}
+              label={t('reports.schedTotalTasks')}
+              value={formatDigits(scheduleReport.totalTasks)}
+              sublabel={t('reports.schedCompletedTasksSub', {
+                done: scheduleReport.completedTasks,
+                rate: scheduleReport.taskCompletionRatePercent,
+              })}
             />
             <MetricTile
-              label="وظایف باز / سررسیدگذشته"
-              value={toPersianDigits(scheduleReport.openTasks)}
-              sublabel={`${toPersianDigits(scheduleReport.overdueTasks)} وظیفه سررسیدگذشته`}
+              label={t('reports.schedOpenTasks')}
+              value={formatDigits(scheduleReport.openTasks)}
+              sublabel={t('reports.schedOverdueSub', { count: scheduleReport.overdueTasks })}
             />
             <MetricTile
-              label="مهلت‌های قانونی باز"
-              value={toPersianDigits(scheduleReport.openDeadlines)}
-              sublabel={`${toPersianDigits(scheduleReport.unverifiedCalculatedDeadlines)} مورد محاسبه‌شده در انتظار تایید وکیل`}
+              label={t('reports.schedOpenDeadlines')}
+              value={formatDigits(scheduleReport.openDeadlines)}
+              sublabel={t('reports.schedUnverifiedSub', {
+                count: scheduleReport.unverifiedCalculatedDeadlines,
+              })}
             />
             <MetricTile
-              label="رویدادهای پیش‌رو تقویم"
-              value={toPersianDigits(scheduleReport.upcomingEventsCount)}
-              sublabel={`${toPersianDigits(scheduleReport.upcomingHearingsCount)} جلسه دادگاه پیش‌رو`}
+              label={t('reports.schedUpcomingEvents')}
+              value={formatDigits(scheduleReport.upcomingEventsCount)}
+              sublabel={t('reports.schedUpcomingHearingsSub', {
+                count: scheduleReport.upcomingHearingsCount,
+              })}
             />
           </div>
 
           <section className="flex flex-col gap-3">
             <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              فهرست مهلت‌های قانونی باز و وضعیت تایید وکیل
+              {t('reports.schedDeadlinesListTitle')}
             </h3>
             <DataTable
               columns={[
-                { key: 'title', header: 'عنوان مهلت', render: (d) => d.title },
+                { key: 'title', header: t('reports.colDeadlineTitle'), render: (d) => d.title },
                 {
                   key: 'matter',
-                  header: 'کد پرونده',
+                  header: t('reports.colMatterRef'),
                   render: (d) => <span className="font-mono text-xs">{d.matterInternalRef}</span>,
                 },
                 {
                   key: 'source',
-                  header: 'منبع',
-                  render: (d) => DEADLINE_SOURCE_LABELS_FA[d.sourceType],
+                  header: t('reports.colSource'),
+                  render: (d) => getDeadlineSourceLabel(d.sourceType, locale),
                 },
                 {
                   key: 'date',
-                  header: 'سررسید شمسی',
+                  header: t('reports.colDueDate'),
                   numeric: true,
                   sortValue: (d) => d.dueDateGregorian,
-                  render: (d) => toPersianDigits(d.dueDateJalali),
+                  render: (d) => formatRecordDate(d.dueDateGregorian, d.dueDateJalali),
                 },
                 {
                   key: 'verified',
-                  header: 'وضعیت تایید',
+                  header: t('reports.colVerificationStatus'),
                   render: (d) => (
                     <StatusBadge
                       tone={d.isVerified ? 'success' : 'warning'}
-                      label={d.isVerified ? 'تاییدشده توسط وکیل' : 'در انتظار تایید وکیل'}
+                      label={
+                        d.isVerified
+                          ? t('reports.verifiedByCounsel')
+                          : t('reports.pendingCounselVerify')
+                      }
                     />
                   ),
                 },
               ]}
               rows={deadlines.filter((d) => d.status === 'OPEN')}
               rowKey={(d) => d.deadlineId}
-              emptyTitle="مهلت قانونی بازی وجود ندارد"
+              emptyTitle={t('reports.emptyOpenDeadlines')}
             />
           </section>
 
           <section className="flex flex-col gap-3">
             <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              وظایف سررسیدگذشته نیازمند اقدام فوری
+              {t('reports.schedOverdueTasksTitle')}
             </h3>
             <DataTable
               columns={[
-                { key: 'title', header: 'عنوان وظیفه', render: (t) => t.title },
-                { key: 'assignee', header: 'مسئول', render: (t) => t.assigneeName },
+                { key: 'title', header: t('reports.colTaskTitle'), render: (tk) => tk.title },
+                { key: 'assignee', header: t('reports.colAssignee'), render: (tk) => tk.assigneeName },
                 {
                   key: 'due',
-                  header: 'تاریخ سررسید',
+                  header: t('reports.colDueDateShort'),
                   numeric: true,
-                  render: (t) => toPersianDigits(t.dueDateJalali),
+                  render: (tk) => formatRecordDate(tk.dueDateGregorian, tk.dueDateJalali),
                 },
               ]}
-              rows={tasks.filter((t) =>
-                isTaskOverdue(t.dueDateGregorian, t.status, todayGregorian),
+              rows={tasks.filter((tk) =>
+                isTaskOverdue(tk.dueDateGregorian, tk.status, todayGregorian),
               )}
-              rowKey={(t) => t.taskId}
-              emptyTitle="وظیفه سررسیدگذشته‌ای وجود ندارد"
+              rowKey={(tk) => tk.taskId}
+              emptyTitle={t('reports.emptyOverdueTasks')}
             />
           </section>
         </div>
@@ -895,45 +978,53 @@ export function FirmReportsSection() {
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricTile
-              label="جمع صورتحساب‌های صادرشده"
+              label={t('reports.finTotalInvoiced')}
               value={formatMoney(financeReport.totalInvoiced, financeReport.currencyUnit)}
-              sublabel={`نرخ وصول: ${toPersianDigits(financeReport.collectionRatePercent)}٪`}
+              sublabel={t('reports.finCollectionRateSub', {
+                rate: financeReport.collectionRatePercent,
+              })}
             />
             <MetricTile
-              label="کل مبالغ وصول‌شده"
+              label={t('reports.finTotalCollected')}
               value={formatMoney(financeReport.totalCollected, financeReport.currencyUnit)}
-              sublabel={`استردادشده: ${formatMoney(financeReport.totalRefunded, financeReport.currencyUnit)}`}
+              sublabel={t('reports.finRefundedSub', {
+                amount: formatMoney(financeReport.totalRefunded, financeReport.currencyUnit),
+              })}
             />
             <MetricTile
-              label="مانده مطالبات قابل وصول"
+              label={t('reports.finTotalOutstanding')}
               value={formatMoney(financeReport.totalOutstanding, financeReport.currencyUnit)}
-              sublabel={`${toPersianDigits(financeReport.overdueInstallmentsCount)} قسط معوق`}
+              sublabel={t('reports.finOverdueInstallmentsSub', {
+                count: financeReport.overdueInstallmentsCount,
+              })}
             />
             <MetricTile
-              label="خالص جریان نقدی (پس از هزینه‌ها)"
+              label={t('reports.finNetCashflow')}
               value={formatMoney(financeReport.netCashflow, financeReport.currencyUnit)}
-              sublabel={`کل هزینه‌های پرونده: ${formatMoney(financeReport.totalExpenses, financeReport.currencyUnit)}`}
+              sublabel={t('reports.finExpensesSub', {
+                amount: formatMoney(financeReport.totalExpenses, financeReport.currencyUnit),
+              })}
             />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
-                تفکیک درآمد بر اساس نوع صورتحساب
+                {t('reports.finRevenueByTypeTitle')}
               </h3>
               <DataTable
                 columns={[
-                  { key: 'label', header: 'نوع صورتحساب', render: (r) => r.label },
+                  { key: 'label', header: t('reports.colInvoiceType'), render: (r) => r.label },
                   {
                     key: 'count',
-                    header: 'تعداد',
+                    header: t('reports.csvColCount'),
                     align: 'end',
                     numeric: true,
-                    render: (r) => toPersianDigits(r.count),
+                    render: (r) => formatDigits(r.count),
                   },
                   {
                     key: 'amount',
-                    header: 'جمع مبلغ',
+                    header: t('reports.colTotalAmount'),
                     align: 'end',
                     numeric: true,
                     sortValue: (r) => r.totalAmount,
@@ -942,27 +1033,27 @@ export function FirmReportsSection() {
                 ]}
                 rows={financeReport.byInvoiceType}
                 rowKey={(r) => r.type}
-                emptyTitle="صورتحساب صادرشده‌ای در این بازه ثبت نشده است"
+                emptyTitle={t('reports.emptyIssuedInvoices')}
               />
             </section>
 
             <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
-                تفکیک هزینه‌های پرونده بر اساس دسته‌بندی
+                {t('reports.finExpensesByCategoryTitle')}
               </h3>
               <DataTable
                 columns={[
-                  { key: 'label', header: 'دسته هزینه', render: (r) => r.label },
+                  { key: 'label', header: t('reports.colExpenseCategory'), render: (r) => r.label },
                   {
                     key: 'count',
-                    header: 'تعداد',
+                    header: t('reports.csvColCount'),
                     align: 'end',
                     numeric: true,
-                    render: (r) => toPersianDigits(r.count),
+                    render: (r) => formatDigits(r.count),
                   },
                   {
                     key: 'amount',
-                    header: 'جمع هزینه',
+                    header: t('reports.colTotalExpense'),
                     align: 'end',
                     numeric: true,
                     sortValue: (r) => r.totalAmount,
@@ -971,7 +1062,7 @@ export function FirmReportsSection() {
                 ]}
                 rows={financeReport.byExpenseCategory}
                 rowKey={(r) => r.category}
-                emptyTitle="هزینه‌ای در این بازه ثبت نشده است"
+                emptyTitle={t('reports.emptyExpenses')}
               />
             </section>
           </div>
@@ -983,24 +1074,27 @@ export function FirmReportsSection() {
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricTile
-              label="کل فراخوانی‌های هوش مصنوعی"
-              value={toPersianDigits(aiReport.totalInvocations)}
-              sublabel={`${toPersianDigits(aiReport.consentVerifiedInvocations)} با رضایت تاییدشده · ${toPersianDigits(aiReport.groundedContextInvocations)} مستند به دانش موسسه`}
+              label={t('reports.aiTileInvocations')}
+              value={formatDigits(aiReport.totalInvocations)}
+              sublabel={t('reports.aiTileInvocationsSub', {
+                consented: aiReport.consentVerifiedInvocations,
+                grounded: aiReport.groundedContextInvocations,
+              })}
             />
             <MetricTile
-              label="پیش‌نویس‌های ثبت‌شده"
-              value={toPersianDigits(aiReport.totalDrafts)}
-              sublabel={`${toPersianDigits(aiReport.pendingReviewDrafts)} در انتظار بررسی وکیل`}
+              label={t('reports.aiTileDrafts')}
+              value={formatDigits(aiReport.totalDrafts)}
+              sublabel={t('reports.aiTilePendingSub', { count: aiReport.pendingReviewDrafts })}
             />
             <MetricTile
-              label="پیش‌نویس‌های نهایی و قفل‌شده"
-              value={toPersianDigits(aiReport.finalizedDrafts)}
-              sublabel={`${toPersianDigits(aiReport.approvedDrafts)} تاییدشده آماده نهایی‌سازی`}
+              label={t('reports.aiTileFinalized')}
+              value={formatDigits(aiReport.finalizedDrafts)}
+              sublabel={t('reports.aiTileApprovedSub', { count: aiReport.approvedDrafts })}
             />
             <MetricTile
-              label="موارد نیازمند اصلاح یا ردشده"
-              value={toPersianDigits(aiReport.needsRevisionOrRejectedDrafts)}
-              sublabel="ارسال خودکار به مراجع قضایی: غیرفعال"
+              label={t('reports.aiTileNeedsRevision')}
+              value={formatDigits(aiReport.needsRevisionOrRejectedDrafts)}
+              sublabel={t('reports.aiTileNoAutoFilingSub')}
             />
           </div>
         </div>
@@ -1012,23 +1106,23 @@ export function FirmReportsSection() {
           <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
             <div className="md:col-span-2 min-w-0">
               <Input
-                label="جستجو در گزارش ممیزی (عملیات، منبع، شناسه کاربر یا شرح)"
-                placeholder="مثلاً: REPORT_CSV_EXPORTED یا INVITATION..."
+                label={t('reports.auditSearchLabel')}
+                placeholder={t('reports.auditSearchPlaceholder')}
                 value={auditSearch}
                 onChange={(e) => setAuditSearch(e.target.value)}
               />
             </div>
             <Select
-              label="فیلتر نتیجه رخداد"
+              label={t('reports.auditOutcomeFilterLabel')}
               value={auditOutcomeFilter}
               onChange={(e) =>
                 setAuditOutcomeFilter(e.target.value as 'ALL' | 'SUCCESS' | 'DENIED' | 'FAILURE')
               }
               options={[
-                { value: 'ALL', label: 'همه وضعیت‌ها' },
-                { value: 'SUCCESS', label: 'فقط موفق' },
-                { value: 'DENIED', label: 'مسدودشده (Denied)' },
-                { value: 'FAILURE', label: 'ناموفق (Failure)' },
+                { value: 'ALL', label: t('reports.auditOutcomeAll') },
+                { value: 'SUCCESS', label: t('reports.auditOutcomeSuccessFilter') },
+                { value: 'DENIED', label: t('reports.auditOutcomeDeniedFilter') },
+                { value: 'FAILURE', label: t('reports.auditOutcomeFailureFilter') },
               ]}
             />
           </div>
@@ -1036,8 +1130,8 @@ export function FirmReportsSection() {
             columns={auditColumns}
             rows={filteredAuditLogs}
             rowKey={(l) => l.logId}
-            emptyTitle="رخداد ممیزی منطبق با فیلتر یافت نشد"
-            emptyDescription="تمامی رخدادهای حساس موسسه به‌صورت غیرقابل ویرایش اینجا نمایش داده می‌شوند."
+            emptyTitle={t('reports.auditEmptyTitle')}
+            emptyDescription={t('reports.auditEmptyDesc')}
           />
         </section>
       )}

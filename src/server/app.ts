@@ -115,6 +115,14 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
 
   app.disable('x-powered-by');
   app.set('trust proxy', true);
+  const emulatorConnectSrc =
+    process.env.NODE_ENV !== 'production' &&
+    (process.env.FIRESTORE_EMULATOR_HOST ||
+      process.env.FIREBASE_AUTH_EMULATOR_HOST ||
+      process.env.VITE_USE_FIREBASE_EMULATORS === 'true')
+      ? ' http://127.0.0.1:19099 http://127.0.0.1:18080 http://localhost:19099 http://localhost:18080'
+      : '';
+
   const cspHeader = [
     "default-src 'self'",
     "base-uri 'self'",
@@ -123,7 +131,7 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https://*.googleusercontent.com https://www.gstatic.com",
-    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com",
+    `connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com${emulatorConnectSrc}`,
     "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
   ].join('; ');
 

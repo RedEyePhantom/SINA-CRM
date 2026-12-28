@@ -7,26 +7,29 @@ import {
   Lock,
   Mail,
   MessageSquare,
-  Paperclip,
   Plus,
   Send,
   ShieldAlert,
   Trash2,
 } from 'lucide-react';
 import { hasPermission } from '../../../shared/auth/roles.ts';
-import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
 import {
   DELIVERY_CHANNELS,
-  MESSAGE_CHANNEL_LABELS_FA,
-  NOTIFICATION_CATEGORY_LABELS_FA,
-  THREAD_STATUS_LABELS_FA,
   createThreadSchema,
   dispatchNotificationSchema,
+  getMessageChannelLabel,
+  getNotificationCategoryLabel,
+  getThreadStatusLabel,
   sendMessageSchema,
   type DeliveryChannel,
   type MessageChannelType,
   type ThreadStatus,
 } from '../../../shared/messaging/messagingTypes.ts';
+import {
+  getFirstZodErrorMessage,
+  localizeValidationMessage,
+} from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { Dialog } from '../../design-system/Dialog.tsx';
@@ -35,6 +38,7 @@ import { EmptyState, LoadingState } from '../../design-system/States.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import { downloadPrivateDocumentVersion } from '../documents/documentService.ts';
 import { useFirmDocuments } from '../documents/useFirmDocuments.ts';
@@ -72,6 +76,7 @@ export function CommunicationsSection({
   const { matters } = useFirmMatters(null, 'staff');
   const { documents } = useFirmDocuments(null, 'staff');
   const { notify } = useToast();
+  const { locale, t, formatDateTime, formatDigits } = useI18n();
 
   const [mainTab, setMainTab] = useState<'threads' | 'notifications'>(initialTab);
   const [channelFilter, setChannelFilter] = useState<'ALL' | MessageChannelType>('ALL');
@@ -137,7 +142,7 @@ export function CommunicationsSection({
   }, [preferences]);
 
   const activeThread = useMemo(
-    () => threads.find((t) => t.threadId === selectedThreadId) ?? null,
+    () => threads.find((item) => item.threadId === selectedThreadId) ?? null,
     [threads, selectedThreadId],
   );
 
@@ -158,7 +163,7 @@ export function CommunicationsSection({
   }, [user, activeFirm, activeThread, messages]);
 
   const filteredThreads = useMemo(() => {
-    return threads.filter((t) => channelFilter === 'ALL' || t.channelType === channelFilter);
+    return threads.filter((item) => channelFilter === 'ALL' || item.channelType === channelFilter);
   }, [threads, channelFilter]);
 
   const portalMatters = useMemo(
@@ -218,8 +223,8 @@ export function CommunicationsSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'اطلاعات گفتگو معتبر نیست',
-        description: parsed.error.issues[0]?.message,
+        title: t('msg.errInvalidThreadTitle'),
+        description: getFirstZodErrorMessage(parsed.error, locale),
       });
       return;
     }
@@ -245,12 +250,12 @@ export function CommunicationsSection({
       );
       setThreadModalOpen(false);
       setSelectedThreadId(threadId);
-      notify({ tone: 'success', title: 'گفتگو با موفقیت ایجاد و ثبت شد' });
+      notify({ tone: 'success', title: t('msg.toastThreadCreated') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ایجاد گفتگو',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('msg.errCreateThreadTitle'),
+        description: localizeErrorMessage(err, locale, 'common.actionFailed'),
       });
     } finally {
       setSavingThread(false);
@@ -269,8 +274,8 @@ export function CommunicationsSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'متن پیام معتبر نیست',
-        description: parsed.error.issues[0]?.message,
+        title: t('msg.errInvalidReplyTitle'),
+        description: getFirstZodErrorMessage(parsed.error, locale),
       });
       return;
     }
@@ -295,8 +300,8 @@ export function CommunicationsSection({
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ارسال پیام',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('msg.errSendReplyTitle'),
+        description: localizeErrorMessage(err, locale, 'common.actionFailed'),
       });
     } finally {
       setSendingReply(false);
@@ -308,13 +313,13 @@ export function CommunicationsSection({
       await updateThreadStatus(activeFirm, firmMemberships, user.uid, thread, nextStatus);
       notify({
         tone: 'success',
-        title: `وضعیت گفتگو به «${THREAD_STATUS_LABELS_FA[nextStatus]}» تغییر یافت`,
+        title: t('msg.toastStatusUpdated', { status: getThreadStatusLabel(nextStatus, locale) }),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در تغییر وضعیت گفتگو',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('msg.errStatusUpdateTitle'),
+        description: localizeErrorMessage(err, locale, 'common.actionFailed'),
       });
     }
   };
@@ -328,12 +333,12 @@ export function CommunicationsSection({
         emailDigestEnabled,
         smsCriticalAlertsEnabled,
       });
-      notify({ tone: 'success', title: 'تنظیمات کانال‌های اعلان ذخیره شد' });
+      notify({ tone: 'success', title: t('msg.toastPrefsSaved') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ذخیره تنظیمات اعلان',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('msg.errSavePrefsTitle'),
+        description: localizeErrorMessage(err, locale, 'common.actionFailed'),
       });
     } finally {
       setSavingPrefs(false);
@@ -353,8 +358,8 @@ export function CommunicationsSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'اطلاعات ارسال اعلان خارجی معتبر نیست',
-        description: parsed.error.issues[0]?.message,
+        title: t('msg.errInvalidExternalTitle'),
+        description: getFirstZodErrorMessage(parsed.error, locale),
       });
       return;
     }
@@ -366,13 +371,13 @@ export function CommunicationsSection({
       notify({
         tone: res.status === 'ACCEPTED_BY_PROVIDER' ? 'success' : 'info',
         title: res.providerName,
-        description: res.detailFa,
+        description: localizeValidationMessage(res.detailFa, locale, res.detailFa),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در فراخوانی درگاه ارسال اعلان',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('msg.errExternalCallTitle'),
+        description: localizeErrorMessage(err, locale, 'common.actionFailed'),
       });
     } finally {
       setDispatching(false);
@@ -394,7 +399,7 @@ export function CommunicationsSection({
   const handleDownloadAttached = async (docId: string) => {
     const docItem = documents.find((d) => d.docId === docId);
     if (!docItem?.currentVersionId) {
-      notify({ tone: 'warning', title: 'فایل پیوست در فهرست اسناد در دسترس نیست' });
+      notify({ tone: 'warning', title: t('msg.warnAttachmentUnavailable') });
       return;
     }
     await downloadPrivateDocumentVersion(activeFirm.firmId, docItem.docId, docItem.currentVersionId);
@@ -403,7 +408,7 @@ export function CommunicationsSection({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
-        <div role="tablist" aria-label="بخش‌های ارتباطات" className="flex flex-wrap items-center gap-6">
+        <div role="tablist" aria-label={t('msg.tablistAria')} className="flex flex-wrap items-center gap-6">
           <button
             type="button"
             role="tab"
@@ -415,7 +420,7 @@ export function CommunicationsSection({
                 : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
-            گفتگوهای پرونده‌محور و تیم ({toPersianDigits(threads.length)})
+            {t('msg.tabThreads', { count: threads.length })}
           </button>
           <button
             type="button"
@@ -428,10 +433,10 @@ export function CommunicationsSection({
                 : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
-            <span>مرکز اعلان‌ها و ارسال ایمیل/پیامک</span>
+            <span>{t('msg.tabNotifications')}</span>
             {unreadCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-sm bg-[#991B1B] text-white text-[10px] font-mono">
-                {toPersianDigits(unreadCount)}
+                {formatDigits(unreadCount)}
               </span>
             )}
           </button>
@@ -444,7 +449,7 @@ export function CommunicationsSection({
               icon={<Plus className="h-4 w-4" aria-hidden="true" />}
               onClick={handleOpenNewThread}
             >
-              شروع گفتگوی جدید
+              {t('msg.btnNewThread')}
             </Button>
           </div>
         )}
@@ -456,18 +461,18 @@ export function CommunicationsSection({
           <section className="lg:col-span-5 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] overflow-hidden flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
               <h2 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                فهرست مکاتبات
+                {t('msg.listTitle')}
               </h2>
               <div className="min-w-0 w-full sm:w-40">
                 <Select
                   label=""
-                  aria-label="فیلتر کانال مکاتبه"
+                  aria-label={t('msg.channelFilterAria')}
                   value={channelFilter}
                   onChange={(e) => setChannelFilter(e.target.value as 'ALL' | MessageChannelType)}
                   options={[
-                    { value: 'ALL', label: 'همه کانال‌ها' },
-                    { value: 'CLIENT_PORTAL', label: 'پورتال موکل' },
-                    { value: 'INTERNAL_STAFF', label: 'محرمانه تیم' },
+                    { value: 'ALL', label: t('msg.channelAll') },
+                    { value: 'CLIENT_PORTAL', label: t('msg.channelPortalShort') },
+                    { value: 'INTERNAL_STAFF', label: t('msg.channelInternalShort') },
                   ]}
                   className="min-h-[36px] text-xs"
                 />
@@ -476,31 +481,31 @@ export function CommunicationsSection({
 
             {!canReadClient && (
               <div className="m-4 rounded-md border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] p-3 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
-                نقش کاربری شما تنها به گفتگوهای داخلی تیم دسترسی دارد و مکاتبات مستقیم پورتال موکل محدود شده است.
+                {t('msg.internalOnlyNotice')}
               </div>
             )}
 
             {loadingThreads ? (
               <div className="p-5">
-                <LoadingState label="در حال بارگذاری مکاتبات..." />
+                <LoadingState label={t('msg.loadingThreads')} />
               </div>
             ) : filteredThreads.length === 0 ? (
               <div className="p-5">
                 <EmptyState
                   icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
-                  title="هنوز گفتگویی ثبت نشده است"
-                  description="برای هماهنگی تیم حقوقی یا مکاتبه با موکل، یک گفتگوی پرونده‌محور جدید ایجاد کنید."
+                  title={t('msg.emptyThreadsTitle')}
+                  description={t('msg.emptyThreadsDesc')}
                 />
               </div>
             ) : (
               <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
-                {filteredThreads.map((t) => {
-                  const selected = t.threadId === selectedThreadId;
+                {filteredThreads.map((item) => {
+                  const selected = item.threadId === selectedThreadId;
                   return (
                     <button
-                      key={t.threadId}
+                      key={item.threadId}
                       type="button"
-                      onClick={() => setSelectedThreadId(t.threadId)}
+                      onClick={() => setSelectedThreadId(item.threadId)}
                       className={`w-full text-start p-4 transition-colors cursor-pointer ${
                         selected
                           ? 'bg-[#FAF3E4] dark:bg-[#1A2333]'
@@ -510,25 +515,27 @@ export function CommunicationsSection({
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge
-                            tone={t.channelType === 'CLIENT_PORTAL' ? 'success' : 'warning'}
-                            label={MESSAGE_CHANNEL_LABELS_FA[t.channelType]}
+                            tone={item.channelType === 'CLIENT_PORTAL' ? 'success' : 'warning'}
+                            label={getMessageChannelLabel(item.channelType, locale)}
                           />
-                          <TestDataBadge id={t.threadId} />
+                          <TestDataBadge id={item.threadId} />
                         </div>
                         <StatusBadge
-                          tone={threadStatusTone(t.status)}
-                          label={THREAD_STATUS_LABELS_FA[t.status]}
+                          tone={threadStatusTone(item.status)}
+                          label={getThreadStatusLabel(item.status, locale)}
                         />
                       </div>
                       <p className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] line-clamp-1">
-                        {t.subject}
+                        {item.subject}
                       </p>
                       <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1 line-clamp-2">
-                        {t.lastSenderName}: {t.lastMessagePreview}
+                        {item.lastSenderName}: {item.lastMessagePreview}
                       </p>
                       <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1.5">
-                        {t.matterInternalRef ? `${t.matterInternalRef} — ${t.matterTitle}` : 'موضوع داخلی موسسه'} ·{' '}
-                        {toPersianDigits(t.messageCount)} پیام
+                        {item.matterInternalRef
+                          ? `${item.matterInternalRef} — ${item.matterTitle}`
+                          : t('msg.firmInternalTopic')}{' '}
+                        · {t('msg.messageCountLabel', { count: item.messageCount })}
                       </p>
                     </button>
                   );
@@ -542,8 +549,8 @@ export function CommunicationsSection({
             {!activeThread ? (
               <EmptyState
                 icon={<Lock className="h-5 w-5" aria-hidden="true" />}
-                title="یک گفتگو را برای مشاهده پیام‌ها انتخاب کنید"
-                description="پیام‌های کانال داخلی تیم هرگز در پورتال موکل نمایش داده نمی‌شوند و پیام‌های پورتال با رسید مشاهده و اطلاع‌رسانی خودکار ثبت می‌گردند."
+                title={t('msg.noActiveThreadTitle')}
+                description={t('msg.noActiveThreadDesc')}
               />
             ) : (
               <>
@@ -552,11 +559,11 @@ export function CommunicationsSection({
                     <div className="flex flex-wrap items-center gap-2 mb-1">
                       <StatusBadge
                         tone={activeThread.channelType === 'CLIENT_PORTAL' ? 'success' : 'warning'}
-                        label={MESSAGE_CHANNEL_LABELS_FA[activeThread.channelType]}
+                        label={getMessageChannelLabel(activeThread.channelType, locale)}
                       />
                       <StatusBadge
                         tone={threadStatusTone(activeThread.status)}
-                        label={THREAD_STATUS_LABELS_FA[activeThread.status]}
+                        label={getThreadStatusLabel(activeThread.status, locale)}
                       />
                       <TestDataBadge id={activeThread.threadId} />
                     </div>
@@ -565,8 +572,11 @@ export function CommunicationsSection({
                     </h3>
                     <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                       {activeThread.matterInternalRef
-                        ? `پرونده ${activeThread.matterInternalRef} (${activeThread.matterTitle})`
-                        : 'مکاتبه عمومی تیم موسسه'}
+                        ? t('msg.matterHeaderRef', {
+                            ref: activeThread.matterInternalRef,
+                            title: activeThread.matterTitle ?? '',
+                          })
+                        : t('msg.firmGeneralCorrespondence')}
                     </p>
                   </div>
 
@@ -577,7 +587,7 @@ export function CommunicationsSection({
                         variant="outline"
                         onClick={() => void handleToggleThreadStatus(activeThread, 'CLOSED')}
                       >
-                        بستن گفتگو
+                        {t('msg.btnCloseThread')}
                       </Button>
                     ) : (
                       <Button
@@ -585,7 +595,7 @@ export function CommunicationsSection({
                         variant="outline"
                         onClick={() => void handleToggleThreadStatus(activeThread, 'OPEN')}
                       >
-                        بازگشایی گفتگو
+                        {t('msg.btnReopenThread')}
                       </Button>
                     )}
                     {canDeleteThread(activeThread) && (
@@ -600,12 +610,12 @@ export function CommunicationsSection({
                             collectionPath: 'threads',
                             docId: activeThread.threadId,
                             title: activeThread.subject,
-                            subtitle: MESSAGE_CHANNEL_LABELS_FA[activeThread.channelType],
+                            subtitle: getMessageChannelLabel(activeThread.channelType, locale),
                             record: activeThread as unknown as Record<string, unknown>,
                           })
                         }
                       >
-                        حذف گفتگو
+                        {t('msg.btnDeleteThread')}
                       </Button>
                     )}
                   </div>
@@ -613,7 +623,9 @@ export function CommunicationsSection({
 
                 <div className="flex flex-col gap-3 max-h-[420px] overflow-y-auto pe-1">
                   {loadingMessages && messages.length === 0 ? (
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال دریافت پیام‌ها...</p>
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      {t('msg.loadingMessages')}
+                    </p>
                   ) : (
                     messages.map((msg) => {
                       const isMine = msg.senderUid === user.uid;
@@ -641,11 +653,17 @@ export function CommunicationsSection({
                               </span>
                               <StatusBadge
                                 tone={msg.senderRoleType === 'CLIENT' ? 'success' : 'neutral'}
-                                label={msg.senderRoleType === 'CLIENT' ? 'موکل' : 'تیم موسسه'}
+                                label={
+                                  msg.senderRoleType === 'CLIENT'
+                                    ? t('msg.roleClientBadge')
+                                    : t('msg.roleStaffBadge')
+                                }
                               />
                             </div>
                             <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                              {msg.createdAt ? formatJalaliDateTime(msg.createdAt.toDate()) : 'در حال ثبت'}
+                              {msg.createdAt
+                                ? formatDateTime(msg.createdAt.toDate())
+                                : t('msg.pendingSave')}
                             </span>
                           </div>
 
@@ -661,7 +679,9 @@ export function CommunicationsSection({
                                 icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
                                 onClick={() => void handleDownloadAttached(msg.attachedDocId!)}
                               >
-                                دریافت سند پیوست: {msg.attachedDocTitle ?? msg.attachedDocId}
+                                {t('msg.downloadAttachment', {
+                                  title: msg.attachedDocTitle ?? msg.attachedDocId,
+                                })}
                               </Button>
                             </div>
                           )}
@@ -676,7 +696,9 @@ export function CommunicationsSection({
                                   aria-hidden="true"
                                 />
                                 <span>
-                                  {clientHasRead ? 'مشاهده‌شده توسط موکل' : 'در انتظار مشاهده موکل'}
+                                  {clientHasRead
+                                    ? t('msg.readByClient')
+                                    : t('msg.waitingClientRead')}
                                 </span>
                               </>
                             ) : (
@@ -684,8 +706,8 @@ export function CommunicationsSection({
                                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>
                                   {othersReadCount > 0
-                                    ? `مشاهده‌شده توسط ${toPersianDigits(othersReadCount)} عضو`
-                                    : 'ثبت‌شده'}
+                                    ? t('msg.readByMembers', { count: othersReadCount })
+                                    : t('msg.recordedReceipt')}
                                 </span>
                               </>
                             )}
@@ -704,11 +726,11 @@ export function CommunicationsSection({
                       className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                     >
                       <Textarea
-                        label="پاسخ جدید"
+                        label={t('msg.replyLabel')}
                         placeholder={
                           activeThread.channelType === 'CLIENT_PORTAL'
-                            ? 'پاسخ رسمی قابل مشاهده برای موکل را بنویسید...'
-                            : 'یادداشت محرمانه داخلی بین اعضای تیم حقوقی...'
+                            ? t('msg.replyPortalPlaceholder')
+                            : t('msg.replyInternalPlaceholder')
                         }
                         required
                         value={replyBody}
@@ -718,11 +740,11 @@ export function CommunicationsSection({
                       <div className="flex flex-wrap items-end justify-between gap-3">
                         <div className="w-full sm:w-64">
                           <Select
-                            label="پیوست سند از مخزن (اختیاری)"
+                            label={t('msg.attachDocOptionalLabel')}
                             value={replyDocId}
                             onChange={(e) => setReplyDocId(e.target.value)}
                             options={[
-                              { value: '', label: 'بدون پیوست سند' },
+                              { value: '', label: t('msg.attachNone') },
                               ...attachableDocsForActiveThread.map((d) => ({
                                 value: d.docId,
                                 label: d.title,
@@ -735,7 +757,7 @@ export function CommunicationsSection({
                           loading={sendingReply}
                           icon={<Send className="h-4 w-4" aria-hidden="true" />}
                         >
-                          ارسال پیام
+                          {t('msg.btnSendMessage')}
                         </Button>
                       </div>
                     </form>
@@ -752,7 +774,7 @@ export function CommunicationsSection({
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                 <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  مرکز اعلان‌های من ({toPersianDigits(notifications.length)})
+                  {t('msg.inboxTitle', { count: notifications.length })}
                 </h2>
               </div>
               {unreadCount > 0 && (
@@ -761,18 +783,18 @@ export function CommunicationsSection({
                   variant="outline"
                   onClick={() => void markAllNotificationsRead(activeFirm.firmId, notifications)}
                 >
-                  علامت‌گذاری همه به‌عنوان خوانده‌شده
+                  {t('msg.btnMarkAllRead')}
                 </Button>
               )}
             </div>
 
             {loadingNotifs ? (
-              <LoadingState label="در حال بارگذاری اعلان‌ها..." />
+              <LoadingState label={t('msg.loadingNotifs')} />
             ) : notifications.length === 0 ? (
               <EmptyState
                 icon={<Bell className="h-5 w-5" aria-hidden="true" />}
-                title="اعلان جدیدی ثبت نشده است"
-                description="با دریافت پیام جدید از موکل یا تغییر وضعیت مکاتبات، اعلان مرتبط بلافاصله اینجا نمایش داده می‌شود."
+                title={t('msg.emptyNotifsTitle')}
+                description={t('msg.emptyNotifsDesc')}
               />
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -797,12 +819,16 @@ export function CommunicationsSection({
                         </div>
                         <StatusBadge
                           tone={n.isRead ? 'neutral' : 'warning'}
-                          label={n.isRead ? 'خوانده‌شده' : NOTIFICATION_CATEGORY_LABELS_FA[n.category]}
+                          label={
+                            n.isRead
+                              ? t('msg.statusRead')
+                              : getNotificationCategoryLabel(n.category, locale)
+                          }
                         />
                       </div>
                       <p className="text-xs text-[#475569] dark:text-[#CBD5E1]">{n.body}</p>
                       <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                        {n.createdAt ? formatJalaliDateTime(n.createdAt.toDate()) : ''}
+                        {n.createdAt ? formatDateTime(n.createdAt.toDate()) : ''}
                       </span>
                     </button>
                     {(n.recipientUid === user.uid || isAdminRole) && (
@@ -810,7 +836,7 @@ export function CommunicationsSection({
                         size="sm"
                         variant="ghost"
                         className="text-[#991B1B] dark:text-[#FCA5A5] shrink-0"
-                        aria-label="حذف اعلان"
+                        aria-label={t('msg.deleteNotifAria')}
                         icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                         onClick={() =>
                           requestDelete({
@@ -823,7 +849,7 @@ export function CommunicationsSection({
                           })
                         }
                       >
-                        حذف
+                        {t('common.delete')}
                       </Button>
                     )}
                   </div>
@@ -836,7 +862,7 @@ export function CommunicationsSection({
           <div className="lg:col-span-5 flex flex-col gap-6">
             <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-3">
-                تنظیمات دریافت اعلان‌ها
+                {t('msg.prefsTitle')}
               </h3>
               <form onSubmit={handleSavePrefs} className="flex flex-col gap-3 text-xs">
                 <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
@@ -846,7 +872,7 @@ export function CommunicationsSection({
                     onChange={(e) => setInAppEnabled(e.target.checked)}
                     className="rounded-sm border-[#DFD9CB] accent-[#8C6623] dark:accent-[#D1AA63]"
                   />
-                  <span>نمایش اعلان‌های آنی در میز کار سامانه</span>
+                  <span>{t('msg.prefInAppStaff')}</span>
                 </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                   <input
@@ -855,7 +881,7 @@ export function CommunicationsSection({
                     onChange={(e) => setEmailDigestEnabled(e.target.checked)}
                     className="rounded-sm border-[#DFD9CB] accent-[#8C6623] dark:accent-[#D1AA63]"
                   />
-                  <span>فعال‌سازی ارسال ایمیل پیام‌های پورتال و مهلت‌ها</span>
+                  <span>{t('msg.prefEmailStaff')}</span>
                 </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                   <input
@@ -864,11 +890,11 @@ export function CommunicationsSection({
                     onChange={(e) => setSmsCriticalAlertsEnabled(e.target.checked)}
                     className="rounded-sm border-[#DFD9CB] accent-[#8C6623] dark:accent-[#D1AA63]"
                   />
-                  <span>فعال‌سازی پیامک فوری برای مهلت‌های دادگاه و نوبت‌ها</span>
+                  <span>{t('msg.prefSmsStaff')}</span>
                 </label>
                 <div className="pt-2">
                   <Button type="submit" size="sm" loading={savingPrefs}>
-                    ذخیره تنظیمات شخصی
+                    {t('msg.btnSavePrefs')}
                   </Button>
                 </div>
               </form>
@@ -878,62 +904,66 @@ export function CommunicationsSection({
               <div className="flex items-center gap-2 mb-3">
                 <Mail className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  ارسال اعلان بیرونی (ایمیل / پیامک)
+                  {t('msg.externalTitle')}
                 </h3>
               </div>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mb-4">
-                واسط امن ارسال اعلان از طریق سرور موسسه؛ در صورت عدم پیکربندی درگاه بیرونی، وضعیت بدون ارسال واقعی و به‌صورت شفاف گزارش می‌شود.
+                {t('msg.externalDesc')}
               </p>
 
               <form onSubmit={handleExternalDispatch} className="flex flex-col gap-3">
                 <Select
-                  label="کانال ارسال"
+                  label={t('msg.externalChannelLabel')}
                   value={dispatchChannel}
                   onChange={(e) => setDispatchChannel(e.target.value as DeliveryChannel)}
                   options={DELIVERY_CHANNELS.map((c) => ({
                     value: c,
-                    label: c === 'EMAIL' ? 'ایمیل اطلاع‌رسانی' : 'پیامک فوری (SMS)',
+                    label: c === 'EMAIL' ? t('msg.deliveryEmail') : t('msg.deliverySms'),
                   }))}
                 />
                 <Input
-                  label="عنوان گیرنده (موکل یا همکار)"
+                  label={t('msg.externalRecipientLabel')}
                   required
-                  placeholder="مثلاً: خانم مریم رضایی"
+                  placeholder={t('msg.externalRecipientPlaceholder')}
                   value={dispatchRecipient}
                   onChange={(e) => setDispatchRecipient(e.target.value)}
                 />
                 <Input
-                  label="موضوع اعلان"
+                  label={t('msg.externalSubjectLabel')}
                   required
-                  placeholder="مثلاً: یادآور جلسه رسیدگی فردا"
+                  placeholder={t('msg.externalSubjectPlaceholder')}
                   value={dispatchSubject}
                   onChange={(e) => setDispatchSubject(e.target.value)}
                 />
                 <Input
-                  label="شماره پرونده (اختیاری)"
-                  placeholder="M-1404-001"
+                  label={t('msg.externalMatterRefLabel')}
+                  placeholder={t('msg.externalMatterRefPlaceholder')}
                   dir="ltr"
                   className="text-end font-mono"
                   value={dispatchMatterRef}
                   onChange={(e) => setDispatchMatterRef(e.target.value)}
                 />
                 <Textarea
-                  label="متن پیام ارسالی"
+                  label={t('msg.externalBodyLabel')}
                   required
-                  placeholder="لطفاً جهت هماهنگی جلسه رسیدگی به پورتال موکل مراجعه فرمایید."
+                  placeholder={t('msg.externalBodyPlaceholder')}
                   value={dispatchBody}
                   onChange={(e) => setDispatchBody(e.target.value)}
                 />
 
                 {dispatchOutcome && (
                   <div className="rounded-md border border-[#E6D5B0] dark:border-[#6E5322] bg-[#FAF3E4] dark:bg-[#241B0D] p-3 text-xs text-[#7D5A1D] dark:text-[#E5C17A]">
-                    <strong>وضعیت درگاه: </strong>
-                    {dispatchOutcome.detailFa}
+                    <strong>{t('msg.gatewayStatusPrefix')}</strong>
+                    {localizeValidationMessage(
+                      dispatchOutcome.detailFa,
+                      locale,
+                      dispatchOutcome.detailFa,
+                    )}
                   </div>
                 )}
 
                 <Button type="submit" size="sm" loading={dispatching}>
-                  ارسال آزمایشی از طریق سرور
+                  {t('msg.btnSendTestExternal')}
                 </Button>
               </form>
             </section>
@@ -945,22 +975,22 @@ export function CommunicationsSection({
       <Dialog
         open={threadModalOpen}
         onClose={() => setThreadModalOpen(false)}
-        title="شروع گفتگوی پرونده‌محور جدید"
-        description="انتخاب کانال بین گفتگوی محرمانه داخلی تیم و مکاتبه مستقیم پورتال موکل."
+        title={t('msg.dialogNewThreadTitle')}
+        description={t('msg.dialogNewThreadDesc')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setThreadModalOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="create-thread-form" loading={savingThread}>
-              ایجاد و ارسال پیام
+              {t('msg.btnCreateAndSend')}
             </Button>
           </>
         }
       >
         <form id="create-thread-form" onSubmit={handleCreateThread} className="flex flex-col gap-4">
           <Select
-            label="کانال گفتگو"
+            label={t('msg.dialogChannelLabel')}
             value={newChannelType}
             onChange={(e) => {
               const nextCh = e.target.value as MessageChannelType;
@@ -972,10 +1002,20 @@ export function CommunicationsSection({
             }}
             options={[
               ...(canWriteInternal
-                ? [{ value: 'INTERNAL_STAFF', label: MESSAGE_CHANNEL_LABELS_FA.INTERNAL_STAFF }]
+                ? [
+                    {
+                      value: 'INTERNAL_STAFF',
+                      label: getMessageChannelLabel('INTERNAL_STAFF', locale),
+                    },
+                  ]
                 : []),
               ...(canWriteClient
-                ? [{ value: 'CLIENT_PORTAL', label: MESSAGE_CHANNEL_LABELS_FA.CLIENT_PORTAL }]
+                ? [
+                    {
+                      value: 'CLIENT_PORTAL',
+                      label: getMessageChannelLabel('CLIENT_PORTAL', locale),
+                    },
+                  ]
                 : []),
             ]}
           />
@@ -983,17 +1023,15 @@ export function CommunicationsSection({
           {newChannelType === 'CLIENT_PORTAL' && portalMatters.length === 0 && (
             <div className="rounded-md border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-3 text-xs text-[#991B1B] dark:text-[#FCA5A5] inline-flex items-start gap-2">
               <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>
-                هیچ پرونده‌ای به حساب کاربری پورتال موکل متصل نیست. برای پیام به موکل، ابتدا پرونده را در بخش پرونده‌ها به پورتال متصل کنید.
-              </span>
+              <span>{t('msg.noPortalMattersWarning')}</span>
             </div>
           )}
 
           <Select
             label={
               newChannelType === 'CLIENT_PORTAL'
-                ? 'پرونده متصل به پورتال موکل'
-                : 'پرونده مرتبط (اختیاری)'
+                ? t('msg.dialogMatterRequiredPortal')
+                : t('msg.dialogMatterOptionalInternal')
             }
             required={newChannelType === 'CLIENT_PORTAL'}
             value={newMatterId}
@@ -1005,7 +1043,7 @@ export function CommunicationsSection({
                     label: `${m.internalRef} — ${m.title}`,
                   }))
                 : [
-                    { value: '', label: 'گفتگوی عمومی تیم موسسه (بدون پرونده)' },
+                    { value: '', label: t('msg.dialogMatterNoneInternal') },
                     ...matters.map((m) => ({
                       value: m.matterId,
                       label: `${m.internalRef} — ${m.title}`,
@@ -1015,36 +1053,34 @@ export function CommunicationsSection({
           />
 
           <Input
-            label="موضوع گفتگو"
+            label={t('msg.dialogSubjectLabel')}
             required
-            placeholder="مثلاً: هماهنگی مدارک جلسه رسیدگی هفته آینده"
+            placeholder={t('msg.dialogSubjectPlaceholder')}
             value={newSubject}
             onChange={(e) => setNewSubject(e.target.value)}
           />
 
           <Textarea
-            label="متن پیام آغازین"
+            label={t('msg.dialogInitialBodyLabel')}
             required
-            placeholder="متن پیام..."
+            placeholder={t('msg.dialogInitialBodyPlaceholder')}
             value={newBody}
             onChange={(e) => setNewBody(e.target.value)}
           />
 
           <Select
-            label="پیوست سند از مخزن (اختیاری)"
+            label={t('msg.dialogAttachOptional')}
             value={newDocId}
             onChange={(e) => setNewDocId(e.target.value)}
             options={[
-              { value: '', label: 'بدون پیوست' },
+              { value: '', label: t('msg.dialogAttachNone') },
               ...attachableDocsForNewThread.map((d) => ({
                 value: d.docId,
                 label: d.title,
               })),
             ]}
             hint={
-              newChannelType === 'CLIENT_PORTAL'
-                ? 'در مکاتبات پورتال، تنها اسنادی قابل پیوست هستند که دسترسی مشاهده آن‌ها برای موکل فعال باشد.'
-                : undefined
+              newChannelType === 'CLIENT_PORTAL' ? t('msg.dialogAttachPortalHint') : undefined
             }
           />
         </form>

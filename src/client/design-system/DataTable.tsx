@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { toPersianDigits } from '../../shared/localization/jalali.ts';
-import { useOptionalTheme } from '../theme/ThemeProvider.tsx';
+import { useOptionalI18n } from '../theme/ThemeProvider.tsx';
 import { EmptyState } from './States.tsx';
 
 export interface ColumnDef<T> {
@@ -36,19 +35,13 @@ export function DataTable<T>({
   caption,
   pageSize,
 }: DataTableProps<T>) {
-  const { locale } = useOptionalTheme();
-  const isEn = locale === 'en';
+  const { isEn, t } = useOptionalI18n();
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const resolvedEmptyTitle =
-    emptyTitle ?? (isEn ? 'No records to display' : 'رکوردی برای نمایش وجود ندارد');
-  const resolvedEmptyDescription =
-    emptyDescription ??
-    (isEn
-      ? 'Create a record or adjust active filters to populate this ledger.'
-      : 'با ثبت اولین داده یا تغییر فیلترها، اطلاعات در این جدول نمایش داده می‌شود.');
+  const resolvedEmptyTitle = emptyTitle ?? t('table.emptyTitle');
+  const resolvedEmptyDescription = emptyDescription ?? t('table.emptyDescription');
 
   const sortedRows = useMemo(() => {
     if (!sortKey) {
@@ -205,9 +198,11 @@ export function DataTable<T>({
       {pageSize && pageSize > 0 && sortedRows.length > pageSize && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs text-[#526071] dark:text-[#94A3B8]">
           <span className="tabular-nums">
-            {isEn
-              ? `Showing ${startIndex}–${endIndex} of ${sortedRows.length}`
-              : `نمایش ${toPersianDigits(startIndex)} تا ${toPersianDigits(endIndex)} از ${toPersianDigits(sortedRows.length)} مورد`}
+            {t('table.showingRange', {
+              start: startIndex,
+              end: endIndex,
+              total: sortedRows.length,
+            })}
           </span>
           <div className="inline-flex items-center gap-2">
             <button
@@ -221,12 +216,10 @@ export function DataTable<T>({
               ) : (
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span>{isEn ? 'Previous' : 'قبلی'}</span>
+              <span>{t('table.prevPage')}</span>
             </button>
             <span className="tabular-nums font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-              {isEn
-                ? `Page ${safePage} of ${totalPages}`
-                : `صفحه ${toPersianDigits(safePage)} از ${toPersianDigits(totalPages)}`}
+              {t('table.pageOf', { page: safePage, totalPages })}
             </span>
             <button
               type="button"
@@ -234,7 +227,7 @@ export function DataTable<T>({
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-[#EFEAE0] dark:hover:bg-[#162032] cursor-pointer"
             >
-              <span>{isEn ? 'Next' : 'بعدی'}</span>
+              <span>{t('table.nextPage')}</span>
               {isEn ? (
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { hasPermission, isStaffRoleList } from '../../../shared/auth/roles.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { db } from '../../lib/firebase.ts';
+import { useOptionalI18n } from '../../theme/ThemeProvider.tsx';
 import type {
   FirmNotificationDoc,
   MessageThreadDoc,
@@ -23,9 +25,10 @@ export function useFirmMessaging(
   audience: 'staff' | 'portal' = 'staff',
 ): FirmMessagingState {
   const { authReady, user, activeFirm, activeMembership } = useAuth();
+  const { locale } = useOptionalI18n();
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<string | null>(null);
   const [threads, setThreads] = useState<MessageThreadDoc[]>([]);
   const [messages, setMessages] = useState<ThreadMessageDoc[]>([]);
 
@@ -47,13 +50,13 @@ export function useFirmMessaging(
       (audience === 'staff' && !isStaff)
     ) {
       setThreads([]);
-      setError(null);
+      setRawError(null);
       setLoadingThreads(false);
       return;
     }
 
     setLoadingThreads(true);
-    setError(null);
+    setRawError(null);
     const firmId = activeFirm.firmId;
     const isOwner = activeFirm.ownerUid === user.uid;
 
@@ -89,7 +92,7 @@ export function useFirmMessaging(
       },
       (err) => {
         console.error(`[useFirmMessaging] listener error on firms/${firmId}/threads`, err);
-        setError(err instanceof Error ? err.message : 'خطا در همگام‌سازی مکاتبات');
+        setRawError(err instanceof Error ? err.message : ' ');
         setLoadingThreads(false);
       },
     );
@@ -151,7 +154,7 @@ export function useFirmMessaging(
           `[useFirmMessaging] listener error on firms/${firmId}/threads/${selectedThreadId}/messages`,
           err,
         );
-        setError(err instanceof Error ? err.message : 'خطا در دریافت پیام‌ها');
+        setRawError(err instanceof Error ? err.message : ' ');
         setLoadingMessages(false);
       },
     );
@@ -159,6 +162,7 @@ export function useFirmMessaging(
     return () => unsub();
   }, [authReady, user, activeFirm, isActiveMember, isStaff, selectedThreadId, audience]);
 
+  const error = rawError ? localizeErrorMessage(rawError, locale, 'common.actionFailed') : null;
   return { loadingThreads, loadingMessages, error, threads, messages };
 }
 
@@ -170,8 +174,9 @@ export function useFirmNotifications(): {
   preferences: NotificationPrefDoc | null;
 } {
   const { authReady, user, activeFirm, activeMembership } = useAuth();
+  const { locale } = useOptionalI18n();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<FirmNotificationDoc[]>([]);
   const [preferences, setPreferences] = useState<NotificationPrefDoc | null>(null);
 
@@ -181,13 +186,13 @@ export function useFirmNotifications(): {
     if (!authReady || !user || !user.emailVerified || !activeFirm || !isActiveMember) {
       setNotifications([]);
       setPreferences(null);
-      setError(null);
+      setRawError(null);
       setLoading(false);
       return;
     }
 
     setLoading(true);
-    setError(null);
+    setRawError(null);
     const firmId = activeFirm.firmId;
     const notifQuery = query(
       collection(db, 'firms', firmId, 'notifications'),
@@ -205,7 +210,7 @@ export function useFirmNotifications(): {
       },
       (err) => {
         console.error(`[useFirmNotifications] listener error on firms/${firmId}/notifications`, err);
-        setError(err instanceof Error ? err.message : 'خطا در دریافت اعلان‌ها');
+        setRawError(err instanceof Error ? err.message : ' ');
         setLoading(false);
       },
     );
@@ -233,5 +238,6 @@ export function useFirmNotifications(): {
     () => notifications.filter((n) => !n.isRead).length,
     [notifications],
   );
+  const error = rawError ? localizeErrorMessage(rawError, locale, 'common.actionFailed') : null;
   return { loading, error, notifications, unreadCount, preferences };
 }

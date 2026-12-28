@@ -7,14 +7,15 @@ import {
   Plus,
   Send,
 } from 'lucide-react';
-import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
 import {
-  NOTIFICATION_CATEGORY_LABELS_FA,
-  THREAD_STATUS_LABELS_FA,
   createThreadSchema,
+  getNotificationCategoryLabel,
+  getThreadStatusLabel,
   sendMessageSchema,
   type ThreadStatus,
 } from '../../../shared/messaging/messagingTypes.ts';
+import { getFirstZodErrorMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { Dialog } from '../../design-system/Dialog.tsx';
@@ -23,6 +24,7 @@ import { EmptyState, LoadingState } from '../../design-system/States.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { downloadPrivateDocumentVersion } from '../documents/documentService.ts';
 import { useFirmDocuments } from '../documents/useFirmDocuments.ts';
 import { useFirmMatters } from '../matters/useFirmMatters.ts';
@@ -51,6 +53,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
   const { matters } = useFirmMatters(null, 'portal');
   const { documents } = useFirmDocuments(null, 'portal');
   const { notify } = useToast();
+  const { locale, t, formatDateTime, formatDigits } = useI18n();
 
   const [tab, setTab] = useState<'messages' | 'notifications'>(initialTab);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
@@ -131,7 +134,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
     if (!matter) {
       notify({
         tone: 'error',
-        title: 'ابتدا باید یک پرونده متصل به حساب شما وجود داشته باشد',
+        title: t('msg.portalErrNeedMatter'),
       });
       return;
     }
@@ -145,8 +148,8 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'اطلاعات پیام معتبر نیست',
-        description: parsed.error.issues[0]?.message,
+        title: t('msg.portalErrInvalidMsg'),
+        description: getFirstZodErrorMessage(parsed.error, locale),
       });
       return;
     }
@@ -168,12 +171,12 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
       );
       setNewModalOpen(false);
       setSelectedThreadId(threadId);
-      notify({ tone: 'success', title: 'پیام شما برای وکیل پرونده ارسال شد' });
+      notify({ tone: 'success', title: t('msg.portalToastSent') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ارسال پیام',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('msg.portalErrSend'),
+        description: localizeErrorMessage(err, locale, 'common.actionFailed'),
       });
     } finally {
       setSavingThread(false);
@@ -192,8 +195,8 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'متن پاسخ معتبر نیست',
-        description: parsed.error.issues[0]?.message,
+        title: t('msg.portalErrInvalidReply'),
+        description: getFirstZodErrorMessage(parsed.error, locale),
       });
       return;
     }
@@ -218,8 +221,8 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ارسال پاسخ',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('msg.portalErrSendReply'),
+        description: localizeErrorMessage(err, locale, 'common.actionFailed'),
       });
     } finally {
       setSendingReply(false);
@@ -229,7 +232,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
   const handleDownloadAttachment = async (docId: string) => {
     const docItem = documents.find((d) => d.docId === docId);
     if (!docItem?.currentVersionId) {
-      notify({ tone: 'warning', title: 'دسترسی به این فایل در دسترس نیست' });
+      notify({ tone: 'warning', title: t('msg.warnAttachmentUnavailable') });
       return;
     }
     await downloadPrivateDocumentVersion(activeFirm.firmId, docItem.docId, docItem.currentVersionId);
@@ -244,12 +247,12 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
         emailDigestEnabled,
         smsCriticalAlertsEnabled,
       });
-      notify({ tone: 'success', title: 'تنظیمات اطلاع‌رسانی ذخیره شد' });
+      notify({ tone: 'success', title: t('msg.portalToastPrefsSaved') });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ذخیره تنظیمات',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('msg.portalErrSavePrefs'),
+        description: localizeErrorMessage(err, locale, 'common.actionFailed'),
       });
     } finally {
       setSavingPrefs(false);
@@ -261,7 +264,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
       <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4 flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
-          aria-label="بخش‌های مکاتبات پورتال"
+          aria-label={t('msg.portalTablistAria')}
           className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42]"
         >
           <button
@@ -275,7 +278,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                 : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
-            مکاتبات با تیم حقوقی ({toPersianDigits(threads.length)})
+            {t('msg.portalTabMessages', { count: threads.length })}
           </button>
           <button
             type="button"
@@ -288,10 +291,10 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                 : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
-            <span>اعلان‌های من</span>
+            <span>{t('msg.portalTabNotifications')}</span>
             {unreadCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-sm bg-[#991B1B] text-[#FDFCF9] text-[10px] font-mono">
-                {toPersianDigits(unreadCount)}
+                {formatDigits(unreadCount)}
               </span>
             )}
           </button>
@@ -303,7 +306,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
             icon={<Plus className="h-4 w-4" aria-hidden="true" />}
             onClick={handleOpenNew}
           >
-            ارسال پیام جدید به وکیل
+            {t('msg.portalBtnNewMessage')}
           </Button>
         )}
       </div>
@@ -312,25 +315,25 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <section className="lg:col-span-5 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-3 min-w-0">
             <h2 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
-              گفتگوهای پرونده‌های من
+              {t('msg.portalThreadsHeading')}
             </h2>
             {loadingThreads ? (
-              <LoadingState label="در حال بارگذاری گفتگوها..." />
+              <LoadingState label={t('msg.portalLoadingThreads')} />
             ) : threads.length === 0 ? (
               <EmptyState
                 icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
-                title="پیامی در پورتال ثبت نشده است"
-                description="برای پرسش درباره روند پرونده یا پاسخ به تیم حقوقی، یک پیام جدید ارسال کنید."
+                title={t('msg.portalEmptyThreadsTitle')}
+                description={t('msg.portalEmptyThreadsDesc')}
               />
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
-                {threads.map((t) => (
+                {threads.map((item) => (
                   <button
-                    key={t.threadId}
+                    key={item.threadId}
                     type="button"
-                    onClick={() => setSelectedThreadId(t.threadId)}
+                    onClick={() => setSelectedThreadId(item.threadId)}
                     className={`text-start px-3 py-3 transition-colors cursor-pointer rounded-md ${
-                      t.threadId === selectedThreadId
+                      item.threadId === selectedThreadId
                         ? 'bg-[#FAF3E4] dark:bg-[#1A2333]'
                         : 'hover:bg-[#F7F4EC] dark:hover:bg-[#162032]/60'
                     }`}
@@ -338,17 +341,20 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] truncate">
-                          {t.subject}
+                          {item.subject}
                         </span>
-                        <TestDataBadge id={t.threadId} />
+                        <TestDataBadge id={item.threadId} />
                       </div>
-                      <StatusBadge tone={threadTone(t.status)} label={THREAD_STATUS_LABELS_FA[t.status]} />
+                      <StatusBadge
+                        tone={threadTone(item.status)}
+                        label={getThreadStatusLabel(item.status, locale)}
+                      />
                     </div>
                     <p className="text-xs text-[#64748B] dark:text-[#94A3B8] line-clamp-2">
-                      {t.lastSenderName}: {t.lastMessagePreview}
+                      {item.lastSenderName}: {item.lastMessagePreview}
                     </p>
                     <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
-                      {t.matterInternalRef} — {t.matterTitle}
+                      {item.matterInternalRef} — {item.matterTitle}
                     </p>
                   </button>
                 ))}
@@ -360,8 +366,8 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
             {!activeThread ? (
               <EmptyState
                 icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
-                title="یک گفتگو را برای مشاهده انتخاب کنید"
-                description="تمام مکاتبات امن شما با تیم حقوقی پرونده به همراه وضعیت مشاهده در این بخش نگهداری می‌شوند."
+                title={t('msg.portalSelectThreadTitle')}
+                description={t('msg.portalSelectThreadDesc')}
               />
             ) : (
               <>
@@ -371,18 +377,23 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                       {activeThread.subject}
                     </h3>
                     <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                      پرونده {activeThread.matterInternalRef} — {activeThread.matterTitle}
+                      {t('msg.portalMatterLine', {
+                        ref: activeThread.matterInternalRef ?? '',
+                        title: activeThread.matterTitle ?? '',
+                      })}
                     </p>
                   </div>
                   <StatusBadge
                     tone={threadTone(activeThread.status)}
-                    label={THREAD_STATUS_LABELS_FA[activeThread.status]}
+                    label={getThreadStatusLabel(activeThread.status, locale)}
                   />
                 </div>
 
                 <div className="flex flex-col gap-3 max-h-[400px] overflow-y-auto pe-1">
                   {loadingMessages && messages.length === 0 ? (
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">در حال دریافت پیام‌ها...</p>
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      {t('msg.loadingMessages')}
+                    </p>
                   ) : (
                     messages.map((msg) => {
                       const staffReadCount = msg.readByUids.filter((u) => u !== user.uid).length;
@@ -397,10 +408,14 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                         >
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                              {msg.senderName} ({msg.senderRoleType === 'CLIENT' ? 'شما' : 'تیم حقوقی'})
+                              {msg.senderName} (
+                              {msg.senderRoleType === 'CLIENT'
+                                ? t('msg.portalSenderYou')
+                                : t('msg.portalSenderTeam')}
+                              )
                             </span>
                             <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                              {msg.createdAt ? formatJalaliDateTime(msg.createdAt.toDate()) : ''}
+                              {msg.createdAt ? formatDateTime(msg.createdAt.toDate()) : ''}
                             </span>
                           </div>
                           <p className="text-sm text-[#0F172A] dark:text-[#F4EFE6] whitespace-pre-wrap leading-relaxed">
@@ -414,7 +429,9 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                                 icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
                                 onClick={() => void handleDownloadAttachment(msg.attachedDocId!)}
                               >
-                                دریافت فایل پیوست: {msg.attachedDocTitle ?? msg.attachedDocId}
+                                {t('msg.portalDownloadAttachment', {
+                                  title: msg.attachedDocTitle ?? msg.attachedDocId,
+                                })}
                               </Button>
                             </div>
                           )}
@@ -428,8 +445,8 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                               />
                               <span>
                                 {staffReadCount > 0
-                                  ? 'مشاهده‌شده توسط تیم حقوقی'
-                                  : 'در انتظار بررسی وکیل'}
+                                  ? t('msg.portalSeenByTeam')
+                                  : t('msg.portalWaitingTeamReview')}
                               </span>
                             </div>
                           )}
@@ -445,20 +462,20 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                     className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-3"
                   >
                     <Textarea
-                      label="پاسخ به تیم حقوقی"
+                      label={t('msg.portalReplyLabel')}
                       required
-                      placeholder="پیام خود را بنویسید..."
+                      placeholder={t('msg.portalReplyPlaceholder')}
                       value={replyBody}
                       onChange={(e) => setReplyBody(e.target.value)}
                     />
                     <div className="flex flex-wrap items-end justify-between gap-3">
                       <div className="w-full sm:w-64">
                         <Select
-                          label="پیوست مدرک پورتال (اختیاری)"
+                          label={t('msg.portalAttachLabel')}
                           value={replyDocId}
                           onChange={(e) => setReplyDocId(e.target.value)}
                           options={[
-                            { value: '', label: 'بدون پیوست' },
+                            { value: '', label: t('msg.dialogAttachNone') },
                             ...documents
                               .filter((d) => Boolean(d.currentVersionId))
                               .map((d) => ({ value: d.docId, label: d.title })),
@@ -470,7 +487,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                         loading={sendingReply}
                         icon={<Send className="h-4 w-4" aria-hidden="true" />}
                       >
-                        ارسال پاسخ
+                        {t('msg.portalBtnSendReply')}
                       </Button>
                     </div>
                   </form>
@@ -486,7 +503,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                 <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  اعلان‌های پورتال من ({toPersianDigits(notifications.length)})
+                  {t('msg.portalInboxTitle', { count: notifications.length })}
                 </h2>
               </div>
               {unreadCount > 0 && (
@@ -495,18 +512,18 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                   variant="outline"
                   onClick={() => void markAllNotificationsRead(activeFirm.firmId, notifications)}
                 >
-                  علامت‌گذاری همه به‌عنوان خوانده‌شده
+                  {t('msg.btnMarkAllRead')}
                 </Button>
               )}
             </div>
 
             {loadingNotifs ? (
-              <LoadingState label="در حال دریافت اعلان‌ها..." />
+              <LoadingState label={t('msg.portalLoadingNotifs')} />
             ) : notifications.length === 0 ? (
               <EmptyState
                 icon={<Bell className="h-5 w-5" aria-hidden="true" />}
-                title="اعلان جدیدی ندارید"
-                description="پیام‌های جدید وکیل، جلسات دادگاه و درخواست‌های ارسال مدرک اینجا نمایش داده می‌شوند."
+                title={t('msg.portalEmptyNotifsTitle')}
+                description={t('msg.portalEmptyNotifsDesc')}
               />
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -536,7 +553,11 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                       </div>
                       <StatusBadge
                         tone={n.isRead ? 'neutral' : 'warning'}
-                        label={n.isRead ? 'خوانده‌شده' : NOTIFICATION_CATEGORY_LABELS_FA[n.category]}
+                        label={
+                          n.isRead
+                            ? t('msg.statusRead')
+                            : getNotificationCategoryLabel(n.category, locale)
+                        }
                       />
                     </div>
                     <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">{n.body}</p>
@@ -548,7 +569,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
 
           <section className="lg:col-span-5 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 sm:p-6 h-fit min-w-0">
             <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-3">
-              تنظیمات دریافت اعلان
+              {t('msg.portalPrefsTitle')}
             </h3>
             <form onSubmit={handleSavePrefs} className="flex flex-col gap-3 text-xs">
               <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
@@ -558,7 +579,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                   onChange={(e) => setInAppEnabled(e.target.checked)}
                   className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
-                <span>نمایش اعلان در پورتال موکل</span>
+                <span>{t('msg.portalPrefInApp')}</span>
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                 <input
@@ -567,7 +588,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                   onChange={(e) => setEmailDigestEnabled(e.target.checked)}
                   className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
-                <span>دریافت اعلان ایمیلی برای پیام‌های جدید وکیل</span>
+                <span>{t('msg.portalPrefEmail')}</span>
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer text-[#334155] dark:text-[#CBD5E1]">
                 <input
@@ -576,11 +597,11 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                   onChange={(e) => setSmsCriticalAlertsEnabled(e.target.checked)}
                   className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
-                <span>دریافت پیامک یادآور جلسات دادگاه</span>
+                <span>{t('msg.portalPrefSms')}</span>
               </label>
               <div className="pt-2">
                 <Button type="submit" size="sm" loading={savingPrefs}>
-                  ذخیره تنظیمات
+                  {t('msg.portalBtnSavePrefs')}
                 </Button>
               </div>
             </form>
@@ -591,15 +612,15 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
       <Dialog
         open={newModalOpen}
         onClose={() => setNewModalOpen(false)}
-        title="ارسال پیام جدید به وکیل پرونده"
-        description="پیام شما مستقیماً در صندوق اختصاصی پرونده برای تیم حقوقی مسئول ثبت می‌شود."
+        title={t('msg.portalDialogTitle')}
+        description={t('msg.portalDialogDesc')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setNewModalOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="portal-new-thread-form" loading={savingThread}>
-              ارسال پیام
+              {t('common.send')}
             </Button>
           </>
         }
@@ -610,7 +631,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
           className="flex flex-col gap-4"
         >
           <Select
-            label="انتخاب پرونده"
+            label={t('msg.portalSelectMatterLabel')}
             required
             value={newMatterId}
             onChange={(e) => setNewMatterId(e.target.value)}
@@ -620,16 +641,16 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
             }))}
           />
           <Input
-            label="موضوع پیام"
+            label={t('msg.portalSubjectLabel')}
             required
-            placeholder="مثلاً: پرسش درباره زمان جلسه رسیدگی"
+            placeholder={t('msg.portalSubjectPlaceholder')}
             value={newSubject}
             onChange={(e) => setNewSubject(e.target.value)}
           />
           <Textarea
-            label="متن پیام"
+            label={t('msg.portalBodyLabel')}
             required
-            placeholder="توضیحات یا سوال خود را بنویسید..."
+            placeholder={t('msg.portalBodyPlaceholder')}
             value={newBody}
             onChange={(e) => setNewBody(e.target.value)}
           />

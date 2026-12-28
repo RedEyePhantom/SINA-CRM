@@ -19,6 +19,7 @@ import {
   checkDeletionDependencies,
   computeSha256Hex,
   deserializeBackupValue,
+  getTrashResourceLabel,
   isTestDataId,
   parseAndVerifyBackupEnvelope,
   reassembleChunks,
@@ -33,6 +34,7 @@ import {
   type TrashEntryRecord,
   type TrashResourceType,
 } from '../../../shared/admin/dataLifecycle.ts';
+import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import { isStaffRoleList } from '../../../shared/auth/roles.ts';
 import { getJalaliPartsFromGregorian, addGregorianDays } from '../../../shared/schedule/deadlineCalculator.ts';
 import { db } from '../../lib/firebase.ts';
@@ -232,19 +234,26 @@ export interface SoftDeleteInput {
   subtitle?: string;
   record: Record<string, unknown>;
   dependencyContext?: DependencyContext;
+  locale?: LocaleMode;
 }
 
 export async function softDeleteRecordToTrash(input: SoftDeleteInput): Promise<{ trashId: string }> {
+  const locale: LocaleMode = input.locale ?? 'fa';
   assertFirmScopeContext({
     firmId: input.firm.firmId,
     ownerUid: input.firm.ownerUid,
     actorUid: input.actorUid,
   });
-  assertValidResourceId(input.docId, 'شناسه رکورد');
+  assertValidResourceId(input.docId, locale === 'en' ? 'Record ID' : 'شناسه رکورد');
   const colSegs = input.collectionPath.split('/').filter(Boolean);
   assertSafeCollectionSegments(colSegs);
 
-  const dep = checkDeletionDependencies(input.resourceType, input.record, input.dependencyContext ?? {});
+  const dep = checkDeletionDependencies(
+    input.resourceType,
+    input.record,
+    input.dependencyContext ?? {},
+    locale,
+  );
   if (!dep.allowed) {
     throw new Error(dep.blockingReasons.join(' '));
   }
@@ -406,16 +415,21 @@ export async function restoreFromTrash(
   firm: FirmDoc,
   actorUid: string,
   entry: TrashEntryRecord,
+  locale: LocaleMode = 'fa',
 ): Promise<void> {
   assertFirmScopeContext({ firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid });
-  assertValidResourceId(entry.originalId, 'شناسه رکورد اصلی');
-  assertValidResourceId(entry.trashId, 'شناسه سطل بازیافت');
+  assertValidResourceId(entry.originalId, locale === 'en' ? 'Original Record ID' : 'شناسه رکورد اصلی');
+  assertValidResourceId(entry.trashId, locale === 'en' ? 'Recycle Bin ID' : 'شناسه سطل بازیافت');
 
   let parsed: SerializedTrashPayload;
   try {
     parsed = JSON.parse(entry.payloadJson) as SerializedTrashPayload;
   } catch {
-    throw new Error('داده بازیابی این رکورد معتبر نیست.');
+    throw new Error(
+      locale === 'en'
+        ? 'The restore payload for this record is invalid.'
+        : 'داده بازیابی این رکورد معتبر نیست.',
+    );
   }
 
   const colSegs = entry.collectionPath.split('/').filter(Boolean);
@@ -471,10 +485,11 @@ export async function permanentlyDeleteTrash(
   firm: FirmDoc,
   actorUid: string,
   entry: TrashEntryRecord,
+  locale: LocaleMode = 'fa',
 ): Promise<void> {
   assertFirmScopeContext({ firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid });
-  assertValidResourceId(entry.originalId, 'شناسه رکورد اصلی');
-  assertValidResourceId(entry.trashId, 'شناسه سطل بازیافت');
+  assertValidResourceId(entry.originalId, locale === 'en' ? 'Original Record ID' : 'شناسه رکورد اصلی');
+  assertValidResourceId(entry.trashId, locale === 'en' ? 'Recycle Bin ID' : 'شناسه سطل بازیافت');
 
   try {
     // If deleting a DOCUMENT permanently, clean up its remaining versions/chunks/ocrRecords too
@@ -579,7 +594,9 @@ export async function collectAllFirmDataForBackup(
   includeTestData: boolean,
   onProgress?: (pct: number, label: string) => void,
   deps?: BackupCollectionQueryDeps,
+  locale: LocaleMode = 'fa',
 ): Promise<{ collections: BackupCollectionDump[]; totalRecords: number }> {
+  const isEn = locale === 'en';
   const collections: BackupCollectionDump[] = [];
   let totalRecords = 0;
   const queryDocs = deps?.queryCollectionDocs ?? queryFirmCollectionDocs;
@@ -606,7 +623,10 @@ export async function collectAllFirmDataForBackup(
 
   const filterDoc = (id: string) => includeTestData || !isTestDataId(id);
 
-  onProgress?.(8, 'خواندن تنظیمات پایه و سیاست‌های هوشمند...');
+  onProgress?.(
+    8,
+    isEn ? 'Reading firm baseline settings and AI policies...' : 'خواندن تنظیمات پایه و سیاست‌های هوشمند...',
+  );
   const [practiceData, aiPolicyData] = await Promise.all([
     readSingleton(['firms', firm.firmId, 'settings', 'practice']),
     readSingleton(['firms', firm.firmId, 'aiPolicies', 'default']),
@@ -673,11 +693,11 @@ export async function collectAllFirmDataForBackup(
     }
     completedTop += 1;
     const pct = 10 + Math.round((completedTop / topCollections.length) * 45);
-    onProgress?.(pct, `جمع‌آوری مجموعه ${colName}...`);
+    onProgress?.(pct, isEn ? `Collecting ${colName}...` : `جمع‌آوری مجموعه ${colName}...`);
   });
 
   // Subcollections under matters (bounded concurrency 5)
-  onProgress?.(58, 'استخراج زیرمجموعه‌های پرونده‌ها...');
+  onProgress?.(58, isEn ? 'Extracting matter subcollections...' : 'استخراج زیرمجموعه‌های پرونده‌ها...');
   const matterSubcols = ['proceedings', 'caseReferences', 'parties', 'events', 'notes'] as const;
   const matterTasks: Array<{ matterId: string; subCol: (typeof matterSubcols)[number] }> = [];
   for (const matter of collectedByName.matters ?? []) {
@@ -702,7 +722,10 @@ export async function collectAllFirmDataForBackup(
   });
 
   // Subcollections under documents (versions + file chunks + ocrRecords)
-  onProgress?.(66, 'استخراج فایل‌ها، نسخه‌ها و داده‌های OCR...');
+  onProgress?.(
+    66,
+    isEn ? 'Extracting document files, versions, and OCR records...' : 'استخراج فایل‌ها، نسخه‌ها و داده‌های OCR...',
+  );
   const docVersionTasks: Array<{ docId: string; versionId: string }> = [];
   const docTasks = (collectedByName.documents ?? []).flatMap((docItem) => [
     { kind: 'versions' as const, docId: docItem.id },
@@ -756,7 +779,10 @@ export async function collectAllFirmDataForBackup(
   });
 
   // Subcollections under threads, aiSessions, aiDrafts (bounded concurrency 5)
-  onProgress?.(74, 'استخراج پیام‌ها و پیش‌نویس‌های هوشمند...');
+  onProgress?.(
+    74,
+    isEn ? 'Extracting messages and AI draft versions...' : 'استخراج پیام‌ها و پیش‌نویس‌های هوشمند...',
+  );
   const nestedCommTasks = [
     ...(collectedByName.threads ?? []).map((thr) => ({
       parentCol: 'threads' as const,
@@ -866,6 +892,7 @@ export async function createFullFirmBackup(input: {
   backupKind: 'MANUAL' | 'PRE_RESET' | 'PRE_RESTORE' | 'EXPORT_ONLY';
   destination: BackupSaveDestination;
   includeTestData: boolean;
+  locale?: LocaleMode;
   onProgress?: (pct: number, statusText: string) => void;
 }): Promise<{
   backupId: string;
@@ -874,15 +901,19 @@ export async function createFullFirmBackup(input: {
   totalBytes: number;
   fileResult?: SaveBackupToFileResult;
 }> {
-  input.onProgress?.(3, 'شروع آماده‌سازی نسخه پشتیبان کامل...');
+  const locale: LocaleMode = input.locale ?? 'fa';
+  const isEn = locale === 'en';
+  input.onProgress?.(3, isEn ? 'Initializing full firm backup...' : 'شروع آماده‌سازی نسخه پشتیبان کامل...');
   const { collections, totalRecords } = await collectAllFirmDataForBackup(
     input.firm,
     input.actorUid,
     input.includeTestData,
     input.onProgress,
+    undefined,
+    locale,
   );
 
-  input.onProgress?.(80, 'محاسبه امضای یکپارچگی SHA-256...');
+  input.onProgress?.(80, isEn ? 'Computing SHA-256 integrity checksum...' : 'محاسبه امضای یکپارچگی SHA-256...');
   const now = new Date();
   const jalali = getJalaliPartsFromGregorian(now.toISOString().slice(0, 10)).jalaliYmd;
   const backupId = genId('bkp');
@@ -894,7 +925,7 @@ export async function createFullFirmBackup(input: {
     firmName: input.firm.name,
     firmOwnerUid: input.firm.ownerUid,
     currencyUnit: input.firm.currencyUnit,
-    label: input.label.trim().slice(0, 180) || `نسخه پشتیبان ${jalali}`,
+    label: input.label.trim().slice(0, 180) || (isEn ? `Backup ${jalali}` : `نسخه پشتیبان ${jalali}`),
     createdAtIso: now.toISOString(),
     createdAtJalali: jalali,
     includeTestData: input.includeTestData,
@@ -906,7 +937,7 @@ export async function createFullFirmBackup(input: {
   const totalBytes = new TextEncoder().encode(jsonText).byteLength;
 
   if (input.destination === 'CLOUD_VAULT' || input.destination === 'LOCAL_AND_CLOUD') {
-    input.onProgress?.(86, 'ذخیره امن در خزانه پشتیبان پایگاه داده...');
+    input.onProgress?.(86, isEn ? 'Saving encrypted archive in cloud vault...' : 'ذخیره امن در خزانه پشتیبان پایگاه داده...');
     const collectionCounts: Record<string, number> = {};
     for (const c of collections) {
       const shortName = c.path.split('/').pop() ?? c.path;
@@ -919,7 +950,7 @@ export async function createFullFirmBackup(input: {
       backupId,
       firmId: input.firm.firmId,
       firmOwnerUid: input.firm.ownerUid,
-      label: input.label.trim().slice(0, 180) || `نسخه پشتیبان ${jalali}`,
+      label: input.label.trim().slice(0, 180) || (isEn ? `Backup ${jalali}` : `نسخه پشتیبان ${jalali}`),
       backupKind: input.backupKind,
       storageTarget: input.destination === 'LOCAL_AND_CLOUD' ? 'LOCAL_AND_CLOUD' : 'CLOUD_VAULT',
       includeTestData: input.includeTestData,
@@ -930,7 +961,7 @@ export async function createFullFirmBackup(input: {
       collectionCountsJson: JSON.stringify(collectionCounts),
       createdAtJalali: jalali,
       createdByUid: input.actorUid,
-      createdByName: input.actorName.slice(0, 120) || 'مدیر سامانه',
+      createdByName: input.actorName.slice(0, 120) || (isEn ? 'System Admin' : 'مدیر سامانه'),
       staffAccessUids: staffUids,
       createdAt: serverTimestamp(),
     });
@@ -958,7 +989,7 @@ export async function createFullFirmBackup(input: {
 
   let fileResult: SaveBackupToFileResult | undefined;
   if (input.destination === 'LOCAL_AND_CLOUD' || input.destination === 'LOCAL_FILE_ONLY') {
-    input.onProgress?.(94, 'ذخیره فایل پشتیبان در مسیر انتخابی...');
+    input.onProgress?.(94, isEn ? 'Saving backup file to local disk...' : 'ذخیره فایل پشتیبان در مسیر انتخابی...');
     const safeSlug = input.firm.slug.replace(/[^a-z0-9_-]/gi, '');
     const fileName = `sina_${safeSlug}_backup_${jalali.replace(/\//g, '-')}_${backupId.slice(-6)}.json`;
     fileResult = await saveBackupTextToUserDestination(fileName, jsonText);
@@ -973,7 +1004,7 @@ export async function createFullFirmBackup(input: {
     `تهیه نسخه پشتیبان کامل (${totalRecords} رکورد، ${chunks.length} بخش)`,
   );
 
-  input.onProgress?.(100, 'نسخه پشتیبان کامل با موفقیت تهیه شد.');
+  input.onProgress?.(100, isEn ? 'Full firm backup completed successfully.' : 'نسخه پشتیبان کامل با موفقیت تهیه شد.');
   return {
     backupId,
     checksumSha256,
@@ -987,10 +1018,14 @@ export async function loadBackupJsonFromVault(
   firm: FirmDoc,
   actorUid: string,
   backupId: string,
+  locale: LocaleMode = 'fa',
 ): Promise<string> {
+  const isEn = locale === 'en';
   const metaSnap = await getDoc(doc(db, 'firms', firm.firmId, 'backups', backupId));
   if (!metaSnap.exists()) {
-    throw new Error('اطلاعات فهرست نسخه پشتیبان در خزانه یافت نشد.');
+    throw new Error(
+      isEn ? 'Backup metadata not found in vault.' : 'اطلاعات فهرست نسخه پشتیبان در خزانه یافت نشد.',
+    );
   }
   const metaData = metaSnap.data() as { totalChunks?: number };
 
@@ -1006,11 +1041,15 @@ export async function loadBackupJsonFromVault(
     return { chunkIndex: data.chunkIndex, payloadPart: data.payloadPart };
   });
   if (chunks.length === 0) {
-    throw new Error('قطعات فایل پشتیبان در خزانه یافت نشد.');
+    throw new Error(
+      isEn ? 'Backup payload chunks were not found in vault.' : 'قطعات فایل پشتیبان در خزانه یافت نشد.',
+    );
   }
   if (typeof metaData.totalChunks === 'number' && chunks.length !== metaData.totalChunks) {
     throw new Error(
-      `نسخه پشتیبان ناقص است: ${chunks.length} از ${metaData.totalChunks} قطعه دریافت شد.`,
+      isEn
+        ? `Incomplete backup archive: received ${chunks.length} of ${metaData.totalChunks} chunks.`
+        : `نسخه پشتیبان ناقص است: ${chunks.length} از ${metaData.totalChunks} قطعه دریافت شد.`,
     );
   }
   return reassembleChunks(chunks);
@@ -1021,9 +1060,10 @@ export async function deleteFirmBackup(
   actorUid: string,
   backupId: string,
   label: string,
+  locale: LocaleMode = 'fa',
 ): Promise<void> {
   assertFirmScopeContext({ firmId: firm.firmId, ownerUid: firm.ownerUid, actorUid });
-  assertValidResourceId(backupId, 'شناسه نسخه پشتیبان');
+  assertValidResourceId(backupId, locale === 'en' ? 'Backup ID' : 'شناسه نسخه پشتیبان');
   try {
     const chunksSnap = await getDocs(
       query(
@@ -1054,11 +1094,16 @@ async function purgeFirmOperationalCollections(
   actorUid: string,
   opts: { onlyTestData: boolean; includeTrash: boolean },
   onProgress?: (pct: number, label: string) => void,
+  locale: LocaleMode = 'fa',
 ): Promise<number> {
+  const isEn = locale === 'en';
   const refsToDelete: DocumentReference[] = [];
   const shouldInclude = (id: string) => (!opts.onlyTestData ? true : isTestDataId(id));
 
-  onProgress?.(25, 'بررسی زیرمجموعه‌های پرونده‌ها، اسناد و نشست‌ها...');
+  onProgress?.(
+    25,
+    isEn ? 'Scanning matter, document, and session subcollections...' : 'بررسی زیرمجموعه‌های پرونده‌ها، اسناد و نشست‌ها...',
+  );
   const [matters, docs, threads, aiSessions, aiDrafts] = await Promise.all([
     queryFirmCollectionDocs(['firms', firm.firmId, 'matters'], actorUid, firm.ownerUid),
     queryFirmCollectionDocs(['firms', firm.firmId, 'documents'], actorUid, firm.ownerUid),
@@ -1144,7 +1189,7 @@ async function purgeFirmOperationalCollections(
 
   // First delete child subcollection docs cleanly
   if (refsToDelete.length > 0) {
-    onProgress?.(45, 'پاک‌سازی زیرمجموعه‌های وابسته...');
+    onProgress?.(45, isEn ? 'Clearing dependent subcollections...' : 'پاک‌سازی زیرمجموعه‌های وابسته...');
     await commitBatchedDeletes(refsToDelete);
   }
 
@@ -1186,7 +1231,10 @@ async function purgeFirmOperationalCollections(
       }
     }
     doneCols += 1;
-    onProgress?.(50 + Math.round((doneCols / topNames.length) * 30), `پاک‌سازی بخش ${col}...`);
+    onProgress?.(
+      50 + Math.round((doneCols / topNames.length) * 30),
+      isEn ? `Clearing ${col}...` : `پاک‌سازی بخش ${col}...`,
+    );
   });
 
   // Invitations for this firm
@@ -1213,10 +1261,16 @@ export async function restoreFirmBackup(input: {
   actorName: string;
   rawJson: string;
   createPreRestoreBackup: boolean;
+  locale?: LocaleMode;
   onProgress?: (pct: number, statusText: string) => void;
 }): Promise<{ restoredCount: number; bundle: FirmBackupBundle }> {
-  input.onProgress?.(5, 'بررسی ساختار و اعتبارسنجی SHA-256 نسخه پشتیبان...');
-  const verified = await parseAndVerifyBackupEnvelope(input.rawJson);
+  const locale: LocaleMode = input.locale ?? 'fa';
+  const isEn = locale === 'en';
+  input.onProgress?.(
+    5,
+    isEn ? 'Validating backup structure and SHA-256 checksum...' : 'بررسی ساختار و اعتبارسنجی SHA-256 نسخه پشتیبان...',
+  );
+  const verified = await parseAndVerifyBackupEnvelope(input.rawJson, locale);
   if (!verified.valid) {
     throw new Error(verified.error);
   }
@@ -1224,29 +1278,41 @@ export async function restoreFirmBackup(input: {
 
   if (bundle.firmId !== input.firm.firmId) {
     throw new Error(
-      `این نسخه پشتیبان متعلق به موسسه «${bundle.firmName}» است و به دلیل حفظ تفکیک داده‌ها فقط روی همان موسسه قابل بازیابی است.`,
+      isEn
+        ? `This archive belongs to firm "${bundle.firmName}" and can only be restored into that same firm.`
+        : `این نسخه پشتیبان متعلق به موسسه «${bundle.firmName}» است و به دلیل حفظ تفکیک داده‌ها فقط روی همان موسسه قابل بازیابی است.`,
     );
   }
 
   if (input.createPreRestoreBackup) {
-    input.onProgress?.(12, 'تهیه نسخه پشتیبان خودکار پیش از بازیابی...');
+    input.onProgress?.(
+      12,
+      isEn ? 'Creating pre-restore automatic safety backup...' : 'تهیه نسخه پشتیبان خودکار پیش از بازیابی...',
+    );
     await createFullFirmBackup({
       firm: input.firm,
       actorUid: input.actorUid,
       actorName: input.actorName,
-      label: `پشتیبان خودکار پیش از بازیابی (${bundle.label.slice(0, 40)})`,
+      label: isEn
+        ? `Pre-restore safety backup (${bundle.label.slice(0, 40)})`
+        : `پشتیبان خودکار پیش از بازیابی (${bundle.label.slice(0, 40)})`,
       backupKind: 'PRE_RESTORE',
       destination: 'CLOUD_VAULT',
       includeTestData: true,
+      locale,
     });
   }
 
-  input.onProgress?.(25, 'پاک‌سازی وضعیت فعلی برای جلوگیری از تعارض داده‌ها...');
+  input.onProgress?.(
+    25,
+    isEn ? 'Clearing current operational state to prevent conflicts...' : 'پاک‌سازی وضعیت فعلی برای جلوگیری از تعارض داده‌ها...',
+  );
   await purgeFirmOperationalCollections(
     input.firm,
     input.actorUid,
     { onlyTestData: false, includeTrash: false },
     (pct, label) => input.onProgress?.(25 + Math.round(pct * 0.3), label),
+    locale,
   );
 
   // Restore in topological order: parents first (shorter path depth before deeper subcollections)
@@ -1300,7 +1366,12 @@ export async function restoreFirmBackup(input: {
     }
 
     const pct = 60 + Math.round(((dIdx + 1) / Math.max(depths.length, 1)) * 35);
-    input.onProgress?.(pct, `بازنویسی داده‌های لایه ${dIdx + 1} (${batchItems.length} سند)...`);
+    input.onProgress?.(
+      pct,
+      isEn
+        ? `Restoring hierarchy layer ${dIdx + 1} (${batchItems.length} documents)...`
+        : `بازنویسی داده‌های لایه ${dIdx + 1} (${batchItems.length} سند)...`,
+    );
     restoredCount += await commitBatchedSets(batchItems);
   }
 
@@ -1313,7 +1384,10 @@ export async function restoreFirmBackup(input: {
     `بازیابی کامل نرم‌افزار از نسخه پشتیبان (${restoredCount} سند بازیابی شد)`,
   );
 
-  input.onProgress?.(100, 'بازیابی کامل اطلاعات با موفقیت انجام شد.');
+  input.onProgress?.(
+    100,
+    isEn ? 'Backup restoration completed successfully.' : 'بازیابی کامل اطلاعات با موفقیت انجام شد.',
+  );
   return { restoredCount, bundle };
 }
 
@@ -1327,36 +1401,54 @@ export async function executeFactoryReset(input: {
   actorName: string;
   confirmationText: string;
   createPreResetBackup: boolean;
+  locale?: LocaleMode;
   onProgress?: (pct: number, statusText: string) => void;
 }): Promise<{ deletedCount: number; backupId?: string }> {
+  const locale: LocaleMode = input.locale ?? 'fa';
+  const isEn = locale === 'en';
   if (!validateFactoryResetConfirmation(input.confirmationText)) {
-    throw new Error('عبارت تأیید RESET به درستی وارد نشده است.');
+    throw new Error(
+      isEn ? 'Confirmation keyword RESET was not entered accurately.' : 'عبارت تأیید RESET به درستی وارد نشده است.',
+    );
   }
 
   let backupId: string | undefined;
   if (input.createPreResetBackup) {
-    input.onProgress?.(10, 'تهیه نسخه پشتیبان امنیتی پیش از بازنشانی...');
+    input.onProgress?.(
+      10,
+      isEn ? 'Creating pre-reset safety backup...' : 'تهیه نسخه پشتیبان امنیتی پیش از بازنشانی...',
+    );
     const res = await createFullFirmBackup({
       firm: input.firm,
       actorUid: input.actorUid,
       actorName: input.actorName,
-      label: `نسخه پشتیبان خودکار پیش از بازنشانی کامل (${getJalaliPartsFromGregorian(getTodayGregorianYmd()).jalaliYmd})`,
+      label: isEn
+        ? `Automatic pre-reset backup (${getJalaliPartsFromGregorian(getTodayGregorianYmd()).jalaliYmd})`
+        : `نسخه پشتیبان خودکار پیش از بازنشانی کامل (${getJalaliPartsFromGregorian(getTodayGregorianYmd()).jalaliYmd})`,
       backupKind: 'PRE_RESET',
       destination: 'CLOUD_VAULT',
       includeTestData: false,
+      locale,
     });
     backupId = res.backupId;
   }
 
-  input.onProgress?.(22, 'شروع پاک‌سازی اطلاعات عملیاتی نرم‌افزار...');
+  input.onProgress?.(
+    22,
+    isEn ? 'Clearing operational workspace records...' : 'شروع پاک‌سازی اطلاعات عملیاتی نرم‌افزار...',
+  );
   const deletedCount = await purgeFirmOperationalCollections(
     input.firm,
     input.actorUid,
     { onlyTestData: false, includeTrash: true },
     (pct, label) => input.onProgress?.(22 + Math.round(pct * 0.65), label),
+    locale,
   );
 
-  input.onProgress?.(90, 'بازگردانی تنظیمات اولیه دفتر و هوش مصنوعی...');
+  input.onProgress?.(
+    90,
+    isEn ? 'Restoring baseline practice and AI defaults...' : 'بازگردانی تنظیمات اولیه دفتر و هوش مصنوعی...',
+  );
   const staffUids = uniqueStaffUids(input.firm, input.actorUid);
 
   await setDoc(doc(db, 'firms', input.firm.firmId, 'settings', 'practice'), {
@@ -1400,7 +1492,10 @@ export async function executeFactoryReset(input: {
     `بازنشانی کامل نرم‌افزار به تنظیمات اولیه (${deletedCount} سند عملیاتی پاک‌سازی شد)`,
   );
 
-  input.onProgress?.(100, 'بازنشانی کامل با موفقیت انجام شد.');
+  input.onProgress?.(
+    100,
+    isEn ? 'Factory reset completed successfully.' : 'بازنشانی کامل با موفقیت انجام شد.',
+  );
   return { deletedCount, backupId };
 }
 
@@ -1413,30 +1508,35 @@ export interface TestDataSummary {
   byModule: Record<string, number>;
 }
 
-export async function getTestDataSummary(firm: FirmDoc, actorUid: string): Promise<TestDataSummary> {
+export async function getTestDataSummary(
+  firm: FirmDoc,
+  actorUid: string,
+  locale: LocaleMode = 'fa',
+): Promise<TestDataSummary> {
+  const isEn = locale === 'en';
   const modules: Array<{ key: string; label: string }> = [
-    { key: 'departments', label: 'دپارتمان‌ها' },
-    { key: 'holidays', label: 'تعطیلات' },
-    { key: 'clients', label: 'موکلین' },
-    { key: 'inquiries', label: 'استعلام‌ها' },
-    { key: 'opposingParties', label: 'اشخاص مقابل' },
-    { key: 'conflictChecks', label: 'تعارض منافع' },
-    { key: 'consultations', label: 'مشاوره‌ها' },
-    { key: 'matters', label: 'پرونده‌ها' },
-    { key: 'tasks', label: 'وظایف' },
-    { key: 'deadlines', label: 'مواعد قانونی' },
-    { key: 'calendarEvents', label: 'رویدادهای تقویم' },
-    { key: 'documents', label: 'اسناد خزانه' },
-    { key: 'threads', label: 'پیام‌ها' },
-    { key: 'notifications', label: 'اعلان‌ها' },
-    { key: 'invoices', label: 'صورت‌حساب‌ها' },
-    { key: 'installments', label: 'اقساط' },
-    { key: 'payments', label: 'پرداخت‌ها' },
-    { key: 'expenses', label: 'هزینه‌ها' },
-    { key: 'knowledgeSources', label: 'پایگاه دانش' },
-    { key: 'aiSessions', label: 'نشست‌های AI' },
-    { key: 'aiDrafts', label: 'پیش‌نویس‌های AI' },
-    { key: 'trash', label: 'سطل بازیافت' },
+    { key: 'departments', label: isEn ? 'Departments' : 'دپارتمان‌ها' },
+    { key: 'holidays', label: isEn ? 'Holidays' : 'تعطیلات' },
+    { key: 'clients', label: isEn ? 'Clients' : 'موکلین' },
+    { key: 'inquiries', label: isEn ? 'Inquiries' : 'استعلام‌ها' },
+    { key: 'opposingParties', label: isEn ? 'Opposing Parties' : 'اشخاص مقابل' },
+    { key: 'conflictChecks', label: isEn ? 'Conflict Checks' : 'تعارض منافع' },
+    { key: 'consultations', label: isEn ? 'Consultations' : 'مشاوره‌ها' },
+    { key: 'matters', label: isEn ? 'Matters' : 'پرونده‌ها' },
+    { key: 'tasks', label: isEn ? 'Tasks' : 'وظایف' },
+    { key: 'deadlines', label: isEn ? 'Statutory Deadlines' : 'مواعد قانونی' },
+    { key: 'calendarEvents', label: isEn ? 'Calendar Events' : 'رویدادهای تقویم' },
+    { key: 'documents', label: isEn ? 'Vault Documents' : 'اسناد خزانه' },
+    { key: 'threads', label: isEn ? 'Message Threads' : 'پیام‌ها' },
+    { key: 'notifications', label: isEn ? 'Notifications' : 'اعلان‌ها' },
+    { key: 'invoices', label: isEn ? 'Invoices' : 'صورت‌حساب‌ها' },
+    { key: 'installments', label: isEn ? 'Installments' : 'اقساط' },
+    { key: 'payments', label: isEn ? 'Payments' : 'پرداخت‌ها' },
+    { key: 'expenses', label: isEn ? 'Expenses' : 'هزینه‌ها' },
+    { key: 'knowledgeSources', label: isEn ? 'Knowledge Base' : 'پایگاه دانش' },
+    { key: 'aiSessions', label: isEn ? 'AI Sessions' : 'نشست‌های AI' },
+    { key: 'aiDrafts', label: isEn ? 'AI Drafts' : 'پیش‌نویس‌های AI' },
+    { key: 'trash', label: isEn ? 'Recycle Bin' : 'سطل بازیافت' },
   ];
 
   const byModule: Record<string, number> = {};
@@ -1456,13 +1556,19 @@ export async function purgeAllTestData(
   firm: FirmDoc,
   actorUid: string,
   onProgress?: (pct: number, statusText: string) => void,
+  locale: LocaleMode = 'fa',
 ): Promise<{ deletedCount: number }> {
-  onProgress?.(10, 'شناسایی رکوردهای آزمایشی (شناسه td_)...');
+  const isEn = locale === 'en';
+  onProgress?.(
+    10,
+    isEn ? 'Identifying isolated test records (td_ prefix)...' : 'شناسایی رکوردهای آزمایشی (شناسه td_)...',
+  );
   const deletedCount = await purgeFirmOperationalCollections(
     firm,
     actorUid,
     { onlyTestData: true, includeTrash: true },
     onProgress,
+    locale,
   );
   await writeFirmAuditLog(
     firm,
@@ -1472,7 +1578,10 @@ export async function purgeAllTestData(
     firm.firmId,
     `پاک‌سازی مستقل ${deletedCount} رکورد آزمایشی بدون آسیب به داده‌های واقعی`,
   );
-  onProgress?.(100, 'تمام داده‌های آزمایشی با موفقیت پاک‌سازی شدند.');
+  onProgress?.(
+    100,
+    isEn ? 'All test records purged cleanly.' : 'تمام داده‌های آزمایشی با موفقیت پاک‌سازی شدند.',
+  );
   return { deletedCount };
 }
 
@@ -1481,11 +1590,14 @@ export async function seedIsolatedTestData(input: {
   actorUid: string;
   actorName: string;
   memberships?: readonly FirmMembershipDoc[];
+  locale?: LocaleMode;
   onProgress?: (pct: number, statusText: string) => void;
 }): Promise<{ createdCount: number }> {
+  const isEn = (input.locale ?? 'fa') === 'en';
   const { firm, actorUid, actorName, memberships } = input;
   const staffUids = uniqueStaffUids(firm, actorUid, undefined, memberships);
-  const safeName = actorName.trim().length >= 2 ? actorName.trim().slice(0, 120) : 'وکیل مسئول سامانه';
+  const safeName =
+    actorName.trim().length >= 2 ? actorName.trim().slice(0, 120) : isEn ? 'Lead Counsel' : 'وکیل مسئول سامانه';
   const mult = firm.currencyUnit === 'IRR' ? 10 : 1;
 
   const todayG = getTodayGregorianYmd();
@@ -1502,7 +1614,10 @@ export async function seedIsolatedTestData(input: {
   const plus20J = getJalaliPartsFromGregorian(plus20G).jalaliYmd;
   const minus5J = getJalaliPartsFromGregorian(minus5G).jalaliYmd;
 
-  input.onProgress?.(10, 'ساخت داده‌های آزمایشی ساختار دفتر و موکلین...');
+  input.onProgress?.(
+    10,
+    isEn ? 'Creating sample practice structure and clients...' : 'ساخت داده‌های آزمایشی ساختار دفتر و موکلین...',
+  );
 
   const sampleDocText =
     'قرارداد آزمایشی ارائه خدمات حقوقی و داوری بازرگانی - طرف اول: شرکت بازرگانی سپهر آریا (آزمایشی) - تاریخ تنظیم: ' +
@@ -2937,7 +3052,10 @@ export async function seedIsolatedTestData(input: {
     );
   }
 
-  input.onProgress?.(48, 'ثبت اسناد اصلی آزمایشی در پایگاه داده...');
+  input.onProgress?.(
+    48,
+    isEn ? 'Writing primary test documents...' : 'ثبت اسناد اصلی آزمایشی در پایگاه داده...',
+  );
   await commitBatchedSets(parentItems);
 
   // Child documents (depth +1 / +2) committed after parent documents exist
@@ -3140,7 +3258,10 @@ export async function seedIsolatedTestData(input: {
     },
   ];
 
-  input.onProgress?.(78, 'ثبت زیرمجموعه‌ها و فایل‌های آزمایشی...');
+  input.onProgress?.(
+    78,
+    isEn ? 'Writing child records and sample files...' : 'ثبت زیرمجموعه‌ها و فایل‌های آزمایشی...',
+  );
   const allChildItems = [...childItems, ...portalChildItems];
   await commitBatchedSets(allChildItems);
 
@@ -3154,6 +3275,11 @@ export async function seedIsolatedTestData(input: {
     `ایجاد ${createdCount} رکورد آزمایشی ایزوله (شناسه td_) در تمام بخش‌ها`,
   );
 
-  input.onProgress?.(100, 'داده‌های آزمایشی در تمام بخش‌ها با موفقیت ایجاد شدند.');
+  input.onProgress?.(
+    100,
+    isEn
+      ? 'Isolated test dataset seeded successfully.'
+      : 'داده‌های آزمایشی در تمام بخش‌ها با موفقیت ایجاد شدند.',
+  );
   return { createdCount };
 }

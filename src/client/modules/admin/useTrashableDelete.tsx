@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   checkDeletionDependencies,
-  TRASH_RESOURCE_LABELS_FA,
+  getTrashResourceLabel,
   type DependencyCheckResult,
   type DependencyContext,
   type TrashEntryRecord,
@@ -10,6 +10,7 @@ import {
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import {
   restoreFromTrash,
   softDeleteRecordToTrash,
@@ -28,6 +29,7 @@ export interface DeleteTargetRequest {
 export function useTrashableDelete(onDeleted?: (deleted: DeleteTargetRequest) => void) {
   const { user, profile, activeFirm } = useAuth();
   const { notify } = useToast();
+  const { locale, t, localizeError } = useI18n();
 
   const [target, setTarget] = useState<DeleteTargetRequest | null>(null);
   const [depResult, setDepResult] = useState<DependencyCheckResult | null>(null);
@@ -38,6 +40,7 @@ export function useTrashableDelete(onDeleted?: (deleted: DeleteTargetRequest) =>
       req.resourceType,
       req.record,
       req.dependencyContext ?? {},
+      locale,
     );
     setTarget(req);
     setDepResult(check);
@@ -55,7 +58,7 @@ export function useTrashableDelete(onDeleted?: (deleted: DeleteTargetRequest) =>
     setDeleting(true);
     try {
       const deletedReq = target;
-      const actorName = profile?.displayName ?? user.displayName ?? user.email ?? 'کاربر سامانه';
+      const actorName = profile?.displayName ?? user.displayName ?? user.email ?? t('trash.defaultActor');
       const { trashId } = await softDeleteRecordToTrash({
         firm: activeFirm,
         actorUid: user.uid,
@@ -67,6 +70,7 @@ export function useTrashableDelete(onDeleted?: (deleted: DeleteTargetRequest) =>
         subtitle: target.subtitle,
         record: target.record,
         dependencyContext: target.dependencyContext,
+        locale,
       });
 
       const entrySnapshot: TrashEntryRecord = {
@@ -86,19 +90,18 @@ export function useTrashableDelete(onDeleted?: (deleted: DeleteTargetRequest) =>
         createdByUid: user.uid,
       };
 
-      const label = TRASH_RESOURCE_LABELS_FA[target.resourceType];
+      const label = getTrashResourceLabel(target.resourceType, locale);
       const deletedTitle = target.title;
       setTarget(null);
       setDepResult(null);
       onDeleted?.(deletedReq);
 
-      // Build restore payload dynamically from server-stored trash entry if Undo is clicked
       notify({
         tone: 'success',
-        title: `${label} به سطل بازیافت منتقل شد`,
-        description: `«${deletedTitle}» قابل بازیابی از سطل بازیافت در تنظیمات است.`,
+        title: t('trash.movedTitle', { label }),
+        description: t('trash.movedDesc', { title: deletedTitle }),
         action: {
-          label: 'بازگردانی فوری',
+          label: t('trash.undoBtn'),
           onClick: async () => {
             try {
               const { doc: fsDoc, getDoc } = await import('firebase/firestore');
@@ -111,11 +114,12 @@ export function useTrashableDelete(onDeleted?: (deleted: DeleteTargetRequest) =>
                   activeFirm,
                   user.uid,
                   snap.data() as TrashEntryRecord,
+                  locale,
                 );
                 notify({
                   tone: 'success',
-                  title: 'رکورد بازگردانی شد',
-                  description: `«${deletedTitle}» به جای خود بازگشت.`,
+                  title: t('trash.restoredTitle'),
+                  description: t('trash.restoredDesc', { title: deletedTitle }),
                 });
               } else {
                 void entrySnapshot;
@@ -123,8 +127,8 @@ export function useTrashableDelete(onDeleted?: (deleted: DeleteTargetRequest) =>
             } catch (err) {
               notify({
                 tone: 'error',
-                title: 'خطا در بازگردانی',
-                description: err instanceof Error ? err.message : 'از بخش تنظیمات > سطل بازیافت بازیابی کنید.',
+                title: t('trash.restoreErrTitle'),
+                description: localizeError(err, 'trash.restoreErrDesc'),
               });
             }
           },
@@ -133,8 +137,8 @@ export function useTrashableDelete(onDeleted?: (deleted: DeleteTargetRequest) =>
     } catch (error) {
       notify({
         tone: 'error',
-        title: 'حذف انجام نشد',
-        description: error instanceof Error ? error.message : 'خطا در انتقال رکورد به سطل بازیافت.',
+        title: t('trash.deleteErrTitle'),
+        description: localizeError(error, 'trash.deleteErrDesc'),
       });
     } finally {
       setDeleting(false);
@@ -149,17 +153,17 @@ export function useTrashableDelete(onDeleted?: (deleted: DeleteTargetRequest) =>
       loading={deleting}
       title={
         target
-          ? `حذف ${TRASH_RESOURCE_LABELS_FA[target.resourceType]}`
-          : 'تأیید حذف'
+          ? t('trash.confirmTitle', { label: getTrashResourceLabel(target.resourceType, locale) })
+          : t('trash.confirmDefaultTitle')
       }
       description={
         target
-          ? `آیا از حذف «${target.title}» مطمئن هستید؟ این مورد به سطل بازیافت منتقل می‌شود و قابل بازیابی خواهد بود.`
+          ? t('trash.confirmDesc', { title: target.title })
           : ''
       }
       blockingReasons={depResult?.blockingReasons ?? []}
       warningNotes={depResult?.warningNotes ?? []}
-      confirmLabel="تأیید و انتقال به سطل بازیافت"
+      confirmLabel={t('trash.confirmBtn')}
     />
   );
 

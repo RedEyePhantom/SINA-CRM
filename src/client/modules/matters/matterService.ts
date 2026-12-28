@@ -1,8 +1,9 @@
 import { Timestamp } from 'firebase/firestore';
 import { toLatinDigits } from '../../../shared/localization/jalali.ts';
+import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import { validateMatterTransition } from '../../../shared/matters/matterStateMachine.ts';
 import {
-  MATTER_STATUS_LABELS_FA,
+  getMatterStatusLabel,
   type MatterCategory,
   type MatterEventType,
   type MatterPartyRole,
@@ -217,6 +218,7 @@ export async function createMatterWorkspace(
     linkedClientPortalUid?: string;
   },
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<string> {
   const firmCtx = buildMatterScope(firm, actorUid);
   if (input.primaryClientId?.trim()) {
@@ -272,8 +274,18 @@ export async function createMatterWorkspace(
     firmId: firm.firmId,
     firmOwnerUid: firm.ownerUid,
     eventType: 'MATTER_CREATED',
-    title: input.isTemporary ? 'تشکیل پرونده موقت داخلی' : 'تشکیل پرونده حقوقی',
-    description: `پرونده با کد داخلی ${input.internalRef.trim().toUpperCase()} در وضعیت «${MATTER_STATUS_LABELS_FA[input.initialStatus]}» ایجاد شد.`,
+    title:
+      locale === 'en'
+        ? input.isTemporary
+          ? 'Provisional Matter Opened'
+          : 'Legal Matter Opened'
+        : input.isTemporary
+          ? 'تشکیل پرونده موقت داخلی'
+          : 'تشکیل پرونده حقوقی',
+    description:
+      locale === 'en'
+        ? `Matter ${input.internalRef.trim().toUpperCase()} opened with status "${getMatterStatusLabel(input.initialStatus, 'en')}".`
+        : `پرونده با کد داخلی ${input.internalRef.trim().toUpperCase()} در وضعیت «${getMatterStatusLabel(input.initialStatus, 'fa')}» ایجاد شد.`,
     toStatus: input.initialStatus,
     occurredDateJalali: getTodayJalaliYmd(),
     clientVisible: input.clientPortalVisible,
@@ -333,6 +345,7 @@ export async function transitionMatterStatus(
   reason: string,
   clientVisible: boolean,
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<void> {
   const firmCtx = buildMatterScope(firm, actorUid);
   assertValidResourceId(matter.matterId, 'شناسه پرونده');
@@ -352,9 +365,13 @@ export async function transitionMatterStatus(
         nextStatus,
         reason,
         actorRoles,
+        locale,
       });
       if (!check.valid) {
-        throw new Error(check.error ?? 'انتقال وضعیت مجاز نیست.');
+        throw new Error(
+          check.error ??
+            (locale === 'en' ? 'Status transition is not permitted.' : 'انتقال وضعیت مجاز نیست.'),
+        );
       }
 
       const matterUpdate: Record<string, unknown> = {
@@ -371,10 +388,18 @@ export async function transitionMatterStatus(
         firmId: firm.firmId,
         firmOwnerUid: firm.ownerUid,
         eventType: 'STATUS_CHANGE',
-        title: `تغییر وضعیت به «${MATTER_STATUS_LABELS_FA[nextStatus]}»`,
-        description: cleanReason
-          ? `وضعیت پرونده از «${MATTER_STATUS_LABELS_FA[liveMatter.status]}» به «${MATTER_STATUS_LABELS_FA[nextStatus]}» تغییر یافت. دلیل: ${cleanReason}`
-          : `وضعیت پرونده از «${MATTER_STATUS_LABELS_FA[liveMatter.status]}» به «${MATTER_STATUS_LABELS_FA[nextStatus]}» تغییر یافت.`,
+        title:
+          locale === 'en'
+            ? `Status transitioned to "${getMatterStatusLabel(nextStatus, 'en')}"`
+            : `تغییر وضعیت به «${getMatterStatusLabel(nextStatus, 'fa')}»`,
+        description:
+          locale === 'en'
+            ? cleanReason
+              ? `Matter status changed from "${getMatterStatusLabel(liveMatter.status, 'en')}" to "${getMatterStatusLabel(nextStatus, 'en')}". Reason: ${cleanReason}`
+              : `Matter status changed from "${getMatterStatusLabel(liveMatter.status, 'en')}" to "${getMatterStatusLabel(nextStatus, 'en')}".`
+            : cleanReason
+              ? `وضعیت پرونده از «${getMatterStatusLabel(liveMatter.status, 'fa')}» به «${getMatterStatusLabel(nextStatus, 'fa')}» تغییر یافت. دلیل: ${cleanReason}`
+              : `وضعیت پرونده از «${getMatterStatusLabel(liveMatter.status, 'fa')}» به «${getMatterStatusLabel(nextStatus, 'fa')}» تغییر یافت.`,
         fromStatus: liveMatter.status,
         toStatus: nextStatus,
         occurredDateJalali: getTodayJalaliYmd(),
@@ -418,6 +443,7 @@ export async function promoteTemporaryMatter(
   actorName: string,
   matter: MatterDoc,
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<void> {
   if (!matter.isTemporary) return;
   const firmCtx = buildMatterScope(firm, actorUid);
@@ -442,8 +468,14 @@ export async function promoteTemporaryMatter(
         firmId: firm.firmId,
         firmOwnerUid: firm.ownerUid,
         eventType: 'MATTER_PROMOTED_FORMAL',
-        title: 'تبدیل پرونده موقت به پرونده رسمی',
-        description: `پرونده با کد داخلی ${liveMatter.internalRef} به پرونده رسمی موسسه ارتقا یافت و آماده ثبت شماره‌های رسمی دادگستری است.`,
+        title:
+          locale === 'en'
+            ? 'Provisional Matter Promoted to Formal'
+            : 'تبدیل پرونده موقت به پرونده رسمی',
+        description:
+          locale === 'en'
+            ? `Matter ${liveMatter.internalRef} has been promoted to a formal court matter and is ready for official court case references.`
+            : `پرونده با کد داخلی ${liveMatter.internalRef} به پرونده رسمی موسسه ارتقا یافت و آماده ثبت شماره‌های رسمی دادگستری است.`,
         occurredDateJalali: getTodayJalaliYmd(),
         clientVisible: liveMatter.clientPortalVisible,
         actorUid,
@@ -500,6 +532,7 @@ export async function updateMatterTeamAndPortal(
     departmentName?: string;
   },
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<void> {
   const firmCtx = buildMatterScope(firm, actorUid);
   assertValidResourceId(matter.matterId, 'شناسه پرونده');
@@ -541,8 +574,14 @@ export async function updateMatterTeamAndPortal(
         firmId: firm.firmId,
         firmOwnerUid: firm.ownerUid,
         eventType: 'LAWYER_ASSIGNED',
-        title: 'به‌روزرسانی تیم وکلا و تنظیمات پورتال موکل',
-        description: `وکیل مسئول: ${patch.leadLawyerName.trim()} (${patch.assignedLawyerUids.length} همکار منتسب). نمایش در پورتال موکل: ${patch.clientPortalVisible ? 'فعال' : 'غیرفعال'}.`,
+        title:
+          locale === 'en'
+            ? 'Counsel Team & Client Portal Settings Updated'
+            : 'به‌روزرسانی تیم وکلا و تنظیمات پورتال موکل',
+        description:
+          locale === 'en'
+            ? `Lead counsel: ${patch.leadLawyerName.trim()} (${patch.assignedLawyerUids.length} assigned). Client portal visibility: ${patch.clientPortalVisible ? 'Enabled' : 'Disabled'}.`
+            : `وکیل مسئول: ${patch.leadLawyerName.trim()} (${patch.assignedLawyerUids.length} همکار منتسب). نمایش در پورتال موکل: ${patch.clientPortalVisible ? 'فعال' : 'غیرفعال'}.`,
         occurredDateJalali: getTodayJalaliYmd(),
         clientVisible: false,
         actorUid,
@@ -584,6 +623,7 @@ export async function addMatterProceeding(
     clientVisible: boolean;
   },
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<string> {
   const firmCtx = buildMatterScope(firm, actorUid);
   assertValidResourceId(matter.matterId, 'شناسه پرونده');
@@ -627,8 +667,14 @@ export async function addMatterProceeding(
         firmId: firm.firmId,
         firmOwnerUid: firm.ownerUid,
         eventType: 'PROCEEDING_ADDED',
-        title: `ثبت دادرسی جدید: ${input.title.trim()}`,
-        description: `مرجع رسیدگی: ${input.courtName.trim()}${input.branchName?.trim() ? ` — شعبه ${input.branchName.trim()}` : ''}`,
+        title:
+          locale === 'en'
+            ? `Proceeding added: ${input.title.trim()}`
+            : `ثبت دادرسی جدید: ${input.title.trim()}`,
+        description:
+          locale === 'en'
+            ? `Court: ${input.courtName.trim()}${input.branchName?.trim() ? ` — Branch ${input.branchName.trim()}` : ''}`
+            : `مرجع رسیدگی: ${input.courtName.trim()}${input.branchName?.trim() ? ` — شعبه ${input.branchName.trim()}` : ''}`,
         occurredDateJalali: getTodayJalaliYmd(),
         clientVisible: input.clientVisible && liveMatter.clientPortalVisible,
         actorUid,
@@ -678,6 +724,7 @@ export async function addCaseReference(
     clientVisible: boolean;
   },
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<string> {
   const firmCtx = buildMatterScope(firm, actorUid);
   assertValidResourceId(matter.matterId, 'شناسه پرونده');
@@ -722,8 +769,14 @@ export async function addCaseReference(
         firmId: firm.firmId,
         firmOwnerUid: firm.ownerUid,
         eventType: 'CASE_REFERENCE_ADDED',
-        title: `ثبت شماره پرونده رسمی: ${input.officialCaseNumber.trim()}`,
-        description: `مرجع: ${input.courtName.trim()}${input.courtArchiveNumber?.trim() ? ` · بایگانی: ${input.courtArchiveNumber.trim()}` : ''}`,
+        title:
+          locale === 'en'
+            ? `Official case number recorded: ${input.officialCaseNumber.trim()}`
+            : `ثبت شماره پرونده رسمی: ${input.officialCaseNumber.trim()}`,
+        description:
+          locale === 'en'
+            ? `Court: ${input.courtName.trim()}${input.courtArchiveNumber?.trim() ? ` · Archive: ${input.courtArchiveNumber.trim()}` : ''}`
+            : `مرجع: ${input.courtName.trim()}${input.courtArchiveNumber?.trim() ? ` · بایگانی: ${input.courtArchiveNumber.trim()}` : ''}`,
         occurredDateJalali: getTodayJalaliYmd(),
         clientVisible: input.clientVisible && liveMatter.clientPortalVisible,
         actorUid,

@@ -11,12 +11,13 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { hasPermission, isStaffRoleList } from '../../../shared/auth/roles.ts';
-import { toLatinDigits, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { localizeErrorMessage, type TranslationKey } from '../../../shared/localization/i18n.ts';
+import { toLatinDigits } from '../../../shared/localization/jalali.ts';
 import {
-  JALALI_WEEKDAY_HEADERS_FA,
   buildJalaliMonthGrid,
   detectScheduleConflicts,
   getJalaliPartsFromGregorian,
+  getJalaliWeekdayHeaders,
   getTodayTehranGregorianYmd,
   isNonWorkingOrHoliday,
   stepJalaliMonthAnchor,
@@ -24,12 +25,13 @@ import {
 } from '../../../shared/schedule/deadlineCalculator.ts';
 import {
   CALENDAR_EVENT_KINDS,
-  CALENDAR_EVENT_KIND_LABELS_FA,
-  CALENDAR_EVENT_STATUS_LABELS_FA,
   createCalendarEventSchema,
+  getCalendarEventKindLabel,
+  getCalendarEventStatusLabel,
   type CalendarEventKind,
   type CalendarEventStatus,
 } from '../../../shared/schedule/scheduleTypes.ts';
+import { getFirstZodErrorMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { Dialog } from '../../design-system/Dialog.tsx';
@@ -38,6 +40,7 @@ import { EmptyState, LoadingState } from '../../design-system/States.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import type { ConsultationDoc } from '../crm/crmService.ts';
 import { useFirmCrm } from '../crm/useFirmCrm.ts';
@@ -49,7 +52,10 @@ import {
 } from './scheduleService.ts';
 import { useFirmSchedule } from './useFirmSchedule.ts';
 
-function consultationToTehranSlot(c: ConsultationDoc): ScheduledSlotItem | null {
+function consultationToTehranSlot(
+  c: ConsultationDoc,
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string,
+): ScheduledSlotItem | null {
   if (c.status === 'CANCELLED' || c.status === 'NO_SHOW') return null;
   const startDate = new Date(c.scheduledAtIso);
   if (Number.isNaN(startDate.getTime())) return null;
@@ -65,12 +71,12 @@ function consultationToTehranSlot(c: ConsultationDoc): ScheduledSlotItem | null 
 
   return {
     id: c.consultationId,
-    title: `مشاوره با ${c.clientName}`,
+    title: t('schedule.cal.consultPrefix', { name: c.clientName }),
     assignedLawyerUid: c.assignedLawyerUid,
     dateGregorian: gDate,
     startTime: timeFmt.format(startDate),
     endTime: timeFmt.format(endDate),
-    kindLabel: 'مشاوره موکل',
+    kindLabel: t('schedule.cal.consultKindLabel'),
   };
 }
 
@@ -87,6 +93,7 @@ export function CalendarSection({
   autoOpenCreateSignal?: number;
 } = {}) {
   const { user, profile, activeFirm, activeMembership, firmMemberships } = useAuth();
+  const { locale, t, formatDigits } = useI18n();
   const { holidays, practiceConfig, consultations } = useFirmCrm();
   const { matters } = useFirmMatters(null, 'staff');
   const { loading, calendarEvents, deadlines, tasks } = useFirmSchedule('staff');
@@ -117,18 +124,20 @@ export function CalendarSection({
   );
 
   const monthGrid = useMemo(
-    () => buildJalaliMonthGrid(monthAnchorGregorian, todayGregorian),
-    [monthAnchorGregorian, todayGregorian],
+    () => buildJalaliMonthGrid(monthAnchorGregorian, todayGregorian, locale),
+    [monthAnchorGregorian, todayGregorian, locale],
   );
+
+  const weekdayHeaders = useMemo(() => getJalaliWeekdayHeaders(locale), [locale]);
 
   const consultationSlots = useMemo(() => {
     const slots: ScheduledSlotItem[] = [];
     for (const c of consultations) {
-      const slot = consultationToTehranSlot(c);
+      const slot = consultationToTehranSlot(c, t);
       if (slot) slots.push(slot);
     }
     return slots;
-  }, [consultations]);
+  }, [consultations, t]);
 
   const allConflictSlots = useMemo<ScheduledSlotItem[]>(() => {
     const eventSlots: ScheduledSlotItem[] = calendarEvents
@@ -140,10 +149,10 @@ export function CalendarSection({
         dateGregorian: e.dateGregorian,
         startTime: e.startTime,
         endTime: e.endTime,
-        kindLabel: CALENDAR_EVENT_KIND_LABELS_FA[e.eventKind],
+        kindLabel: getCalendarEventKindLabel(e.eventKind, locale),
       }));
     return [...eventSlots, ...consultationSlots];
-  }, [calendarEvents, consultationSlots]);
+  }, [calendarEvents, consultationSlots, locale]);
 
   const liveConflicts = useMemo(() => {
     const cleanDate = toLatinDigits(evDateGregorian.trim());
@@ -161,6 +170,7 @@ export function CalendarSection({
       existingSlots: allConflictSlots,
       holidays,
       workingDays: practiceConfig?.workingDays,
+      locale,
     });
   }, [
     evDateGregorian,
@@ -171,6 +181,7 @@ export function CalendarSection({
     allConflictSlots,
     holidays,
     practiceConfig?.workingDays,
+    locale,
   ]);
 
   const { requestDelete, DeleteConfirmModal } = useTrashableDelete();
@@ -223,8 +234,8 @@ export function CalendarSection({
   );
 
   const selectedDayHoliday = useMemo(
-    () => isNonWorkingOrHoliday(selectedDayGregorian, holidays, practiceConfig?.workingDays),
-    [selectedDayGregorian, holidays, practiceConfig?.workingDays],
+    () => isNonWorkingOrHoliday(selectedDayGregorian, holidays, practiceConfig?.workingDays, locale),
+    [selectedDayGregorian, holidays, practiceConfig?.workingDays, locale],
   );
 
   const dayEvents = useMemo(
@@ -284,8 +295,8 @@ export function CalendarSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطا در اعتبارسنجی رویداد تقویم',
-        description: parsed.error.issues[0]?.message,
+        title: t('schedule.cal.validationErrTitle'),
+        description: getFirstZodErrorMessage(parsed.error, locale),
       });
       return;
     }
@@ -317,13 +328,13 @@ export function CalendarSection({
       setSelectedDayGregorian(parsed.data.dateGregorian);
       notify({
         tone: 'success',
-        title: 'رویداد در تقویم جلالی موسسه ثبت شد',
+        title: t('schedule.cal.createdToast'),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ثبت رویداد تقویم',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('schedule.cal.createErrTitle'),
+        description: localizeErrorMessage(err, locale, 'schedule.cal.createErrTitle'),
       });
     } finally {
       setSaving(false);
@@ -335,19 +346,21 @@ export function CalendarSection({
       await updateCalendarEventStatus(activeFirm, firmMemberships, user.uid, ev, nextStatus);
       notify({
         tone: 'success',
-        title: `وضعیت جلسه به «${CALENDAR_EVENT_STATUS_LABELS_FA[nextStatus]}» تغییر یافت`,
+        title: t('schedule.cal.statusChangedToast', {
+          status: getCalendarEventStatusLabel(nextStatus, locale),
+        }),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در به‌روزرسانی وضعیت جلسه',
-        description: err instanceof Error ? err.message : undefined,
+        title: t('schedule.cal.statusErrTitle'),
+        description: localizeErrorMessage(err, locale, 'schedule.cal.statusErrTitle'),
       });
     }
   };
 
   if (loading) {
-    return <LoadingState label="در حال بارگذاری تقویم جلالی موسسه..." />;
+    return <LoadingState label={t('schedule.cal.loading')} />;
   }
 
   return (
@@ -358,19 +371,19 @@ export function CalendarSection({
             <Button
               size="sm"
               variant="outline"
-              aria-label="ماه قبل"
+              aria-label={t('schedule.cal.prevMonthAria')}
               onClick={() => setMonthAnchorGregorian((prev) => stepJalaliMonthAnchor(prev, -1))}
-              icon={<ChevronRight className="h-4 w-4" aria-hidden="true" />}
+              icon={<ChevronRight className="h-4 w-4 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />}
             />
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] min-w-[130px] text-center">
-              {monthGrid.monthTitleFa}
+              {monthGrid.monthTitle}
             </h2>
             <Button
               size="sm"
               variant="outline"
-              aria-label="ماه بعد"
+              aria-label={t('schedule.cal.nextMonthAria')}
               onClick={() => setMonthAnchorGregorian((prev) => stepJalaliMonthAnchor(prev, 1))}
-              icon={<ChevronLeft className="h-4 w-4" aria-hidden="true" />}
+              icon={<ChevronLeft className="h-4 w-4 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />}
             />
             <Button
               size="sm"
@@ -380,7 +393,7 @@ export function CalendarSection({
                 setSelectedDayGregorian(todayGregorian);
               }}
             >
-              امروز
+              {t('schedule.cal.todayBtn')}
             </Button>
           </div>
 
@@ -388,11 +401,11 @@ export function CalendarSection({
             <div className="min-w-0 w-full sm:w-48">
               <Select
                 label=""
-                aria-label="فیلتر بر اساس وکیل"
+                aria-label={t('schedule.cal.lawyerFilterAria')}
                 value={lawyerFilterUid}
                 onChange={(e) => setLawyerFilterUid(e.target.value)}
                 options={[
-                  { value: 'ALL', label: 'تقویم کل موسسه' },
+                  { value: 'ALL', label: t('schedule.cal.lawyerFilterAll') },
                   ...staffMembers.map((m) => ({
                     value: m.uid,
                     label: m.memberDisplayName,
@@ -407,7 +420,7 @@ export function CalendarSection({
                 icon={<Plus className="h-4 w-4" aria-hidden="true" />}
                 onClick={handleOpenCreateModal}
               >
-                ثبت جلسه / رویداد
+                {t('schedule.cal.addEventBtn')}
               </Button>
             )}
           </div>
@@ -418,7 +431,7 @@ export function CalendarSection({
           <div className="xl:col-span-2 overflow-x-auto min-w-0">
             <div className="min-w-[560px]">
               <div className="grid grid-cols-7 gap-1 mb-2">
-                {JALALI_WEEKDAY_HEADERS_FA.map((dayName, idx) => (
+                {weekdayHeaders.map((dayName, idx) => (
                   <div
                     key={dayName}
                     className={`py-2 text-center text-xs font-semibold rounded-sm ${
@@ -442,6 +455,7 @@ export function CalendarSection({
                     cell.gregorianDate,
                     holidays,
                     practiceConfig?.workingDays,
+                    locale,
                   );
                   const cEvents = visibleEvents.filter((e) => e.dateGregorian === cell.gregorianDate);
                   const cConsults = visibleConsultations.filter(
@@ -451,7 +465,7 @@ export function CalendarSection({
                     (d) => d.dueDateGregorian === cell.gregorianDate && d.status === 'OPEN',
                   );
                   const cTasks = tasks.filter(
-                    (t) => t.dueDateGregorian === cell.gregorianDate && t.status !== 'DONE',
+                    (tk) => tk.dueDateGregorian === cell.gregorianDate && tk.status !== 'DONE',
                   );
 
                   const isSelected = selectedDayGregorian === cell.gregorianDate;
@@ -480,11 +494,11 @@ export function CalendarSection({
                                 : 'text-[#0F172A] dark:text-[#F4EFE6]'
                           }`}
                         >
-                          {toPersianDigits(cell.jalaliDay)}
+                          {formatDigits(cell.jalaliDay)}
                         </span>
                         {totalItems > 0 && (
                           <span className="text-[10px] font-mono text-[#64748B] dark:text-[#94A3B8]">
-                            {toPersianDigits(totalItems)} مورد
+                            {t('schedule.cal.cellItemsCount', { count: totalItems })}
                           </span>
                         )}
                       </div>
@@ -495,7 +509,7 @@ export function CalendarSection({
                             key={d.deadlineId}
                             className="truncate text-[10px] px-1 py-0.5 rounded-sm bg-[#FDF2F2] text-[#991B1B] dark:bg-[#281214] dark:text-[#FCA5A5]"
                           >
-                            مهلت: {d.title}
+                            {t('schedule.cal.deadlinePrefix', { title: d.title })}
                           </span>
                         ))}
                         {cEvents.slice(0, 2).map((ev) => (
@@ -503,7 +517,7 @@ export function CalendarSection({
                             key={ev.eventId}
                             className="truncate text-[10px] px-1 py-0.5 rounded-sm bg-[#EEF2F7] text-[#1E3A5F] dark:bg-[#131E31] dark:text-[#93B4E8]"
                           >
-                            {toPersianDigits(ev.startTime)} {ev.title}
+                            {formatDigits(ev.startTime)} {ev.title}
                           </span>
                         ))}
                         {cConsults.slice(0, 1).map((c) => (
@@ -511,7 +525,7 @@ export function CalendarSection({
                             key={c.id}
                             className="truncate text-[10px] px-1 py-0.5 rounded-sm bg-[#ECF7F2] text-[#14533C] dark:bg-[#0D261D] dark:text-[#6EE7B7]"
                           >
-                            {toPersianDigits(c.startTime)} {c.title}
+                            {formatDigits(c.startTime)} {c.title}
                           </span>
                         ))}
                       </div>
@@ -527,10 +541,11 @@ export function CalendarSection({
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <div>
                 <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  برنامه روز {toPersianDigits(selectedDayParts.jalaliYmd)}
+                  {t('schedule.cal.dayTitle', { date: formatDigits(selectedDayParts.jalaliYmd) })}
                 </h3>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                  {selectedDayParts.monthNameFa} {toPersianDigits(selectedDayParts.year)}
+                  {locale === 'en' ? selectedDayParts.monthNameEn : selectedDayParts.monthNameFa}{' '}
+                  {formatDigits(selectedDayParts.year)}
                 </p>
               </div>
               <CalendarIcon className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
@@ -547,8 +562,8 @@ export function CalendarSection({
             dayDeadlines.length === 0 &&
             dayTasks.length === 0 ? (
               <EmptyState
-                title="رویداد یا سررسیدی در این روز ثبت نشده"
-                description="برای ثبت جلسه دادگاه، دیدار موکل یا مسدودی زمان وکیل از دکمه بالای تقویم استفاده کنید."
+                title={t('schedule.cal.dayEmptyTitle')}
+                description={t('schedule.cal.dayEmptyDesc')}
               />
             ) : (
               <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -559,15 +574,15 @@ export function CalendarSection({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                        مهلت قانونی: {d.title}
+                        {t('schedule.cal.legalDeadlinePrefix', { title: d.title })}
                       </span>
                       <StatusBadge
                         tone={d.isVerified ? 'success' : 'warning'}
-                        label={d.isVerified ? 'تاییدشده' : 'نیازمند تایید'}
+                        label={d.isVerified ? t('overview.verifiedBadge') : t('overview.needsVerificationBadge')}
                       />
                     </div>
                     <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                      پرونده: {d.matterInternalRef}
+                      {t('schedule.cal.matterPrefix', { ref: d.matterInternalRef })}
                     </span>
                   </div>
                 ))}
@@ -583,17 +598,20 @@ export function CalendarSection({
                       </div>
                       <StatusBadge
                         tone={eventStatusTone(ev.status)}
-                        label={CALENDAR_EVENT_STATUS_LABELS_FA[ev.status]}
+                        label={getCalendarEventStatusLabel(ev.status, locale)}
                       />
                     </div>
                     <p className="text-[11px] text-[#475569] dark:text-[#CBD5E1] inline-flex items-center gap-1.5">
                       <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      {toPersianDigits(ev.startTime)} تا {toPersianDigits(ev.endTime)} ·{' '}
-                      {CALENDAR_EVENT_KIND_LABELS_FA[ev.eventKind]}
+                      {t('schedule.cal.timeRange', {
+                        start: formatDigits(ev.startTime),
+                        end: formatDigits(ev.endTime),
+                      })}{' '}
+                      · {getCalendarEventKindLabel(ev.eventKind, locale)}
                     </p>
                     <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] inline-flex flex-wrap items-center gap-1.5">
                       <UserCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      وکیل: {ev.assignedLawyerName}
+                      {t('schedule.cal.lawyerPrefix', { name: ev.assignedLawyerName })}
                       {ev.location ? (
                         <span className="inline-flex items-center gap-1 ms-2">
                           <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -610,21 +628,21 @@ export function CalendarSection({
                               variant="outline"
                               onClick={() => void handleStatusChange(ev, 'COMPLETED')}
                             >
-                              ثبت برگزاری
+                              {t('schedule.cal.markDoneBtn')}
                             </Button>
                             <Button
                               size="sm"
                               variant="ghost"
                               onClick={() => void handleStatusChange(ev, 'CANCELLED')}
                             >
-                              لغو
+                              {t('schedule.cal.cancelBtn')}
                             </Button>
                           </>
                         )}
                         <Button
                           size="sm"
                           variant="ghost"
-                          aria-label={`حذف رویداد ${ev.title}`}
+                          aria-label={t('schedule.cal.deleteEventAria', { title: ev.title })}
                           icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
                           onClick={() =>
                             requestDelete({
@@ -637,7 +655,7 @@ export function CalendarSection({
                             })
                           }
                         >
-                          حذف
+                          {t('common.delete')}
                         </Button>
                       </div>
                     )}
@@ -650,18 +668,21 @@ export function CalendarSection({
                       {c.title}
                     </span>
                     <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                      ساعت {toPersianDigits(c.startTime)} تا {toPersianDigits(c.endTime)} (ماژول مشاوره‌ها)
+                      {t('schedule.cal.consultTimeMeta', {
+                        start: formatDigits(c.startTime),
+                        end: formatDigits(c.endTime),
+                      })}
                     </span>
                   </div>
                 ))}
 
-                {dayTasks.map((t) => (
-                  <div key={t.taskId} className="p-3.5 flex flex-col gap-0.5">
+                {dayTasks.map((task) => (
+                  <div key={task.taskId} className="p-3.5 flex flex-col gap-0.5">
                     <span className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                      وظیفه: {t.title}
+                      {t('schedule.cal.taskPrefix', { title: task.title })}
                     </span>
                     <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                      مسئول: {t.assigneeName}
+                      {t('schedule.cal.assigneePrefix', { name: task.assigneeName })}
                     </span>
                   </div>
                 ))}
@@ -676,15 +697,15 @@ export function CalendarSection({
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         size="lg"
-        title="ثبت جلسه دادگاه یا رویداد تقویم"
-        description="پایش خودکار تداخل زمانی با جلسات ثبت‌شده، نوبت‌های مشاوره و روزهای تعطیل موسسه."
+        title={t('schedule.cal.dialogTitle')}
+        description={t('schedule.cal.dialogDesc')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setModalOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="create-calendar-event-form" loading={saving}>
-              ثبت در تقویم
+              {t('schedule.cal.submitBtn')}
             </Button>
           </>
         }
@@ -692,16 +713,16 @@ export function CalendarSection({
         <form id="create-calendar-event-form" onSubmit={handleCreateEvent} className="flex flex-col gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
-              label="نوع رویداد"
+              label={t('schedule.cal.fieldKind')}
               value={evKind}
               onChange={(e) => setEvKind(e.target.value as CalendarEventKind)}
               options={CALENDAR_EVENT_KINDS.map((k) => ({
                 value: k,
-                label: CALENDAR_EVENT_KIND_LABELS_FA[k],
+                label: getCalendarEventKindLabel(k, locale),
               }))}
             />
             <Select
-              label="وکیل مسئول"
+              label={t('schedule.cal.fieldLawyer')}
               value={evLawyerUid}
               onChange={(e) => setEvLawyerUid(e.target.value)}
               options={staffMembers.map((m) => ({
@@ -712,19 +733,19 @@ export function CalendarSection({
           </div>
 
           <Input
-            label="عنوان جلسه / رویداد"
+            label={t('schedule.cal.fieldTitle')}
             required
-            placeholder="مثلاً: جلسه رسیدگی بدوی شعبه ۱۲ مجتمع قضایی شهید بهشتی"
+            placeholder={t('schedule.cal.fieldTitlePlaceholder')}
             value={evTitle}
             onChange={(e) => setEvTitle(e.target.value)}
           />
 
           <Select
-            label="پرونده مرتبط (اختیاری)"
+            label={t('schedule.cal.fieldMatterOptional')}
             value={evMatterId}
             onChange={(e) => setEvMatterId(e.target.value)}
             options={[
-              { value: '', label: 'بدون پرونده (جلسه داخلی یا مسدودی زمان)' },
+              { value: '', label: t('schedule.cal.fieldMatterNone') },
               ...matters.map((m) => ({
                 value: m.matterId,
                 label: `${m.internalRef} — ${m.title}`,
@@ -734,7 +755,7 @@ export function CalendarSection({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Input
-              label="تاریخ (میلادی)"
+              label={t('schedule.cal.fieldDateGreg')}
               type="date"
               required
               dir="ltr"
@@ -743,12 +764,14 @@ export function CalendarSection({
               onChange={(e) => setEvDateGregorian(e.target.value)}
               hint={
                 /^\d{4}-\d{2}-\d{2}$/.test(toLatinDigits(evDateGregorian))
-                  ? `جلالی: ${toPersianDigits(getJalaliPartsFromGregorian(toLatinDigits(evDateGregorian)).jalaliYmd)}`
+                  ? t('schedule.cal.jalaliHint', {
+                      date: formatDigits(getJalaliPartsFromGregorian(toLatinDigits(evDateGregorian)).jalaliYmd),
+                    })
                   : undefined
               }
             />
             <Input
-              label="ساعت شروع"
+              label={t('schedule.cal.fieldStartTime')}
               required
               dir="ltr"
               className="text-end font-mono"
@@ -757,7 +780,7 @@ export function CalendarSection({
               onChange={(e) => setEvStartTime(e.target.value)}
             />
             <Input
-              label="ساعت پایان"
+              label={t('schedule.cal.fieldEndTime')}
               required
               dir="ltr"
               className="text-end font-mono"
@@ -771,7 +794,7 @@ export function CalendarSection({
             <div className="rounded-md border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-3.5 flex flex-col gap-1.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>هشدار تداخل زمانی / روز غیرکاری</span>
+                <span>{t('schedule.cal.conflictAlertTitle')}</span>
               </div>
               {liveConflicts.holidayWarnings.map((w) => (
                 <p key={w} className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
@@ -780,22 +803,27 @@ export function CalendarSection({
               ))}
               {liveConflicts.overlappingItems.map((slot) => (
                 <p key={slot.id} className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
-                  • تداخل با «{slot.title}» ({slot.kindLabel}) در ساعت{' '}
-                  {toPersianDigits(slot.startTime)} تا {toPersianDigits(slot.endTime)}
+                  •{' '}
+                  {t('schedule.cal.conflictItem', {
+                    title: slot.title,
+                    kind: slot.kindLabel,
+                    start: formatDigits(slot.startTime),
+                    end: formatDigits(slot.endTime),
+                  })}
                 </p>
               ))}
             </div>
           )}
 
           <Input
-            label="محل برگزاری / نشانی شعبه"
-            placeholder="مثلاً: مجتمع قضایی ولیعصر، طبقه سوم، شعبه ۲"
+            label={t('schedule.cal.fieldLocation')}
+            placeholder={t('schedule.cal.fieldLocationPlaceholder')}
             value={evLocation}
             onChange={(e) => setEvLocation(e.target.value)}
           />
 
           <Textarea
-            label="توضیحات و مدارک مورد نیاز جلسه"
+            label={t('schedule.cal.fieldNotes')}
             value={evNotes}
             onChange={(e) => setEvNotes(e.target.value)}
           />
@@ -807,7 +835,7 @@ export function CalendarSection({
               onChange={(e) => setEvClientVisible(e.target.checked)}
               className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
             />
-            <span>نمایش این جلسه در پورتال موکل (مشروط به انتخاب پرونده و فعال بودن پورتال موکل)</span>
+            <span>{t('schedule.cal.fieldClientVisible')}</span>
           </label>
         </form>
       </Dialog>

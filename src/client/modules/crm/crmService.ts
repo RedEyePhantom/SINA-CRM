@@ -15,6 +15,7 @@ import type {
   WeekdayCode,
 } from '../../../shared/crm/crmTypes.ts';
 import type { CurrencyUnit } from '../../../shared/localization/currency.ts';
+import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import {
   assertFirmScopeContext,
   assertValidResourceId,
@@ -362,6 +363,7 @@ export async function createFirmDepartment(
   actorUid: string,
   input: { name: string; code: string },
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<string> {
   const firmCtx: FirmScopeContext = {
     firmId: firm.firmId,
@@ -374,7 +376,12 @@ export async function createFirmDepartment(
   const cleanName = input.name.trim();
   const cleanCode = input.code.trim().toUpperCase();
   if (cleanName.length < 2 || cleanCode.length < 2) {
-    throw new ClientRepositoryError('VALIDATION_FAILED', 'نام و کد دپارتمان باید حداقل ۲ کاراکتر باشد.');
+    throw new ClientRepositoryError(
+      'VALIDATION_FAILED',
+      locale === 'en'
+        ? 'Department name and code must each be at least 2 characters.'
+        : 'نام و کد دپارتمان باید حداقل ۲ کاراکتر باشد.',
+    );
   }
 
   const departmentId = generateId('dept');
@@ -1331,6 +1338,7 @@ export async function convertConsultationToClient(
   linkedInquiry: ClientInquiryDoc | undefined,
   action: 'CONVERTED_TO_CLIENT' | 'MATTER_PREP_READY',
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<string> {
   const firmCtx: FirmScopeContext = {
     firmId: firm.firmId,
@@ -1354,7 +1362,9 @@ export async function convertConsultationToClient(
       if (liveConsult.convertedClientId && liveConsult.postConsultationAction !== 'NONE') {
         throw new ClientRepositoryError(
           'INVALID_STATE_TRANSITION',
-          'این جلسه مشاوره قبلاً به پرونده موکل تبدیل شده است.',
+          locale === 'en'
+            ? 'This consultation session has already been converted to a client record.'
+            : 'این جلسه مشاوره قبلاً به پرونده موکل تبدیل شده است.',
         );
       }
 
@@ -1375,7 +1385,7 @@ export async function convertConsultationToClient(
           firmOwnerUid: firm.ownerUid,
           fullName: liveConsult.clientName,
           clientType: 'NATURAL_PERSON',
-          category: 'موکل تبدیل‌شده از مشاوره',
+          category: locale === 'en' ? 'Converted Consultation Client' : 'موکل تبدیل‌شده از مشاوره',
           lifecycleStage: action === 'MATTER_PREP_READY' ? 'ACTIVE_CLIENT' : 'ENGAGEMENT_PENDING',
           assignedLawyerUid: liveConsult.assignedLawyerUid,
           assignedLawyerName: liveConsult.assignedLawyerName,

@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { connectAuthEmulator, getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
+  connectFirestoreEmulator,
   doc,
   enableNetwork,
   getDocFromServer,
@@ -28,6 +29,17 @@ export const db =
 export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
+
+let emulatorsConnected = false;
+if (
+  import.meta.env.DEV &&
+  import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true' &&
+  !emulatorsConnected
+) {
+  emulatorsConnected = true;
+  connectAuthEmulator(auth, 'http://127.0.0.1:19099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 18080);
+}
 
 let connectionChecked = false;
 

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { isStaffRoleList } from '../../../shared/auth/roles.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
+import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { db } from '../../lib/firebase.ts';
+import { useOptionalI18n } from '../../theme/ThemeProvider.tsx';
 import type {
   DocumentOcrRecordDoc,
   DocumentVersionDoc,
@@ -23,6 +26,8 @@ export function useFirmDocuments(
   audience: 'staff' | 'portal' = 'staff',
 ): FirmDocumentsState {
   const { authReady, user, activeFirm, activeMembership } = useAuth();
+  const i18n = useOptionalI18n();
+  const locale: LocaleMode = i18n?.locale ?? 'fa';
 
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [loadingDetails, setLoadingDetails] = useState(false);
@@ -86,13 +91,13 @@ export function useFirmDocuments(
       },
       (err) => {
         console.error(`[useFirmDocuments] listener error on firms/${firmId}/documents`, err);
-        setError(err instanceof Error ? err.message : 'خطا در همگام‌سازی اسناد');
+        setError(localizeErrorMessage(err, locale, 'docs.syncErr'));
         setLoadingDocs(false);
       },
     );
 
     return () => unsubDocs();
-  }, [authReady, user, activeFirm, isActiveMember, isStaff, audience]);
+  }, [authReady, user, activeFirm, isActiveMember, isStaff, audience, locale]);
 
   useEffect(() => {
     if (
@@ -147,7 +152,7 @@ export function useFirmDocuments(
           `[useFirmDocuments] listener error on firms/${firmId}/documents/${selectedDocId}/versions`,
           err,
         );
-        setError(err instanceof Error ? err.message : 'خطا در دریافت نسخه‌های سند');
+        setError(localizeErrorMessage(err, locale, 'docs.versionsSyncErr'));
         setLoadingDetails(false);
       },
     );
@@ -188,7 +193,7 @@ export function useFirmDocuments(
       unsubVersions();
       unsubOcr?.();
     };
-  }, [authReady, user, activeFirm, isActiveMember, isStaff, selectedDocId, audience]);
+  }, [authReady, user, activeFirm, isActiveMember, isStaff, selectedDocId, audience, locale]);
 
   return {
     loadingDocs,

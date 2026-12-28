@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Building2, CheckCircle2, Mail } from 'lucide-react';
-import { createFirmSchema, ROLE_LABELS_FA } from '../../../shared/auth/roles.ts';
+import { createFirmSchema, getRoleLabel } from '../../../shared/auth/roles.ts';
 import type { CurrencyUnit } from '../../../shared/localization/currency.ts';
+import { localizeValidationMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { Input, Select } from '../../design-system/Input.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import {
   acceptFirmInvitation,
   createFirmWorkspace,
@@ -20,6 +22,7 @@ interface FirmOnboardingViewProps {
 export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
   const { user, profile, pendingInvitations, setActiveFirmId } = useAuth();
   const { notify } = useToast();
+  const { locale, t, formatDigits } = useI18n();
 
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -33,7 +36,7 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
     return null;
   }
 
-  const displayName = profile?.displayName ?? user.displayName ?? 'مدیر موسسه';
+  const displayName = profile?.displayName ?? user.displayName ?? t('onboarding.defaultOwnerName');
 
   const handleCreateFirm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +51,7 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
       const nextErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0] ?? 'name');
-        nextErrors[key] = issue.message;
+        nextErrors[key] = localizeValidationMessage(issue.message, locale);
       }
       setErrors(nextErrors);
       return;
@@ -61,8 +64,8 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
       setActiveFirmId(firmId);
       notify({
         tone: 'success',
-        title: 'فضای کاری موسسه ایجاد شد',
-        description: `موسسه «${parsed.data.name}» با نقش مالک موسسه فعال گردید.`,
+        title: t('onboarding.firmCreatedTitle'),
+        description: t('onboarding.firmCreatedDesc', { name: parsed.data.name }),
       });
       setName('');
       setSlug('');
@@ -70,8 +73,8 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
     } catch {
       notify({
         tone: 'error',
-        title: 'خطا در ایجاد موسسه',
-        description: 'لطفاً شناسه یکتا و دسترسی خود را بررسی کرده و دوباره تلاش کنید.',
+        title: t('onboarding.firmCreateErrorTitle'),
+        description: t('onboarding.firmCreateErrorDesc'),
       });
     } finally {
       setSubmitting(false);
@@ -85,20 +88,22 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
       setActiveFirmId(invite.firmId);
       notify({
         tone: 'success',
-        title: 'عضویت در موسسه تایید شد',
-        description: `به موسسه «${invite.firmName}» پیوستید.`,
+        title: t('onboarding.inviteAcceptedTitle'),
+        description: t('onboarding.inviteAcceptedDesc', { firm: invite.firmName }),
       });
       onCompleted?.();
     } catch {
       notify({
         tone: 'error',
-        title: 'خطا در پذیرش دعوت‌نامه',
-        description: 'امکان پذیرش دعوت‌نامه وجود نداشت. ممکن است لغو شده باشد.',
+        title: t('onboarding.inviteErrorTitle'),
+        description: t('onboarding.inviteErrorDesc'),
       });
     } finally {
       setAcceptingId(null);
     }
   };
+
+  const separator = t('common.listSeparator');
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl mx-auto">
@@ -108,10 +113,15 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
             <div className="flex items-center gap-2.5">
               <Mail className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                دعوت‌نامه‌های در انتظار تایید شما
+                {t('onboarding.pendingInvitesTitle')}
               </h2>
             </div>
-            <StatusBadge tone="info" label={`${pendingInvitations.length} دعوت‌نامه`} />
+            <StatusBadge
+              tone="info"
+              label={t('onboarding.pendingInvitesCount', {
+                count: formatDigits(pendingInvitations.length),
+              })}
+            />
           </div>
           <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
             {pendingInvitations.map((invite) => (
@@ -124,8 +134,8 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
                     {invite.firmName}
                   </p>
                   <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                    نقش پیشنهادی:{' '}
-                    {invite.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، ')}
+                    {t('onboarding.proposedRole')}{' '}
+                    {invite.roles.map((r) => getRoleLabel(r, locale)).join(separator)}
                   </p>
                 </div>
                 <Button
@@ -134,7 +144,7 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
                   onClick={() => void handleAcceptInvite(invite)}
                   icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
                 >
-                  پذیرش و ورود به موسسه
+                  {t('onboarding.acceptInviteBtn')}
                 </Button>
               </div>
             ))}
@@ -149,10 +159,10 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
           </div>
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              ایجاد فضای کاری موسسه حقوقی یا دفتر وکالت
+              {t('onboarding.createFirmTitle')}
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-              هر موسسه مستاجر مستقل با داده‌ها و دسترسی‌های ایزوله است.
+              {t('onboarding.createFirmDesc')}
             </p>
           </div>
         </div>
@@ -160,8 +170,8 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
         <form onSubmit={(e) => void handleCreateFirm(e)} className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="min-w-0">
             <Input
-              label="نام موسسه یا دفتر وکالت"
-              placeholder="مثلاً: موسسه حقوقی دادآفرین سینا"
+              label={t('onboarding.firmNameLabel')}
+              placeholder={t('onboarding.firmNamePlaceholder')}
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -170,7 +180,7 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
           </div>
           <div className="min-w-0">
             <Input
-              label="شناسه یکتای انگلیسی (Slug)"
+              label={t('onboarding.slugLabel')}
               placeholder="sina-law-firm"
               dir="ltr"
               className="text-end font-mono"
@@ -178,38 +188,38 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
               error={errors.slug}
-              hint="فقط حروف کوچک انگلیسی، عدد و خط تیره"
+              hint={t('onboarding.slugHint')}
             />
           </div>
           <div className="min-w-0">
             <Select
-              label="ساختار حقوقی"
+              label={t('onboarding.firmTypeLabel')}
               value={firmType}
               onChange={(e) =>
                 setFirmType(e.target.value as 'LAW_FIRM' | 'SOLO_PRACTICE' | 'LEGAL_INSTITUTE')
               }
               options={[
-                { value: 'LAW_FIRM', label: 'موسسه حقوقی چندوکیله' },
-                { value: 'SOLO_PRACTICE', label: 'دفتر وکالت مستقل (تک‌وکیل)' },
-                { value: 'LEGAL_INSTITUTE', label: 'نهاد / مرکز حقوقی' },
+                { value: 'LAW_FIRM', label: t('onboarding.firmTypeLawFirm') },
+                { value: 'SOLO_PRACTICE', label: t('onboarding.firmTypeSolo') },
+                { value: 'LEGAL_INSTITUTE', label: t('onboarding.firmTypeInstitute') },
               ]}
             />
           </div>
           <div className="min-w-0">
             <Select
-              label="واحد پولی رسمی موسسه"
+              label={t('onboarding.currencyLabel')}
               value={currencyUnit}
               onChange={(e) => setCurrencyUnit(e.target.value as CurrencyUnit)}
               options={[
-                { value: 'IRT', label: 'تومان (IRT) — یکپارچه در کل موسسه' },
-                { value: 'IRR', label: 'ریال (IRR) — یکپارچه در کل موسسه' },
+                { value: 'IRT', label: t('onboarding.currencyIrtHint') },
+                { value: 'IRR', label: t('onboarding.currencyIrrHint') },
               ]}
-              hint="برای جلوگیری از خطای مالی، ریال و تومان با هم ترکیب نمی‌شوند."
+              hint={t('onboarding.currencyLockHint')}
             />
           </div>
           <div className="md:col-span-2 flex justify-end">
             <Button type="submit" loading={submitting}>
-              ایجاد موسسه و شروع کار
+              {t('onboarding.submitCreateFirm')}
             </Button>
           </div>
         </form>

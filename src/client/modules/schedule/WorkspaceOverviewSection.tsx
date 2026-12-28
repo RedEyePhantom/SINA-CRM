@@ -19,37 +19,31 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import { hasPermission, ROLE_LABELS_FA } from '../../../shared/auth/roles.ts';
+import { getRoleLabel, hasPermission } from '../../../shared/auth/roles.ts';
 import {
   buildCalendarActivityMap,
   computeDashboardMetrics,
 } from '../../../shared/dashboard/dashboardMetrics.ts';
-import { formatMoney } from '../../../shared/localization/currency.ts';
+import { getMatterStatusLabel } from '../../../shared/matters/matterTypes.ts';
 import {
-  formatJalaliDate,
-  formatJalaliDateTime,
-  formatJalaliWeekday,
-  toPersianDigits,
-} from '../../../shared/localization/jalali.ts';
-import { MATTER_STATUS_LABELS_FA } from '../../../shared/matters/matterTypes.ts';
-import {
-  JALALI_WEEKDAY_HEADERS_FA,
   buildJalaliMonthGrid,
   getJalaliPartsFromGregorian,
+  getJalaliWeekdayHeaders,
   getTodayTehranGregorianYmd,
   isTaskOverdue,
   stepJalaliMonthAnchor,
 } from '../../../shared/schedule/deadlineCalculator.ts';
 import {
-  CALENDAR_EVENT_KIND_LABELS_FA,
-  DEADLINE_SOURCE_LABELS_FA,
-  TASK_PRIORITY_LABELS_FA,
+  getCalendarEventKindLabel,
+  getDeadlineSourceLabel,
+  getTaskPriorityLabel,
 } from '../../../shared/schedule/scheduleTypes.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { EmptyState, LoadingState } from '../../design-system/States.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useFirmDrafts } from '../ai/useFirmDrafts.ts';
 import { useFirmCrm } from '../crm/useFirmCrm.ts';
 import { useFirmFinance } from '../finance/useFirmFinance.ts';
@@ -66,6 +60,8 @@ interface OverviewNavigationProps {
 
 function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNavigationProps) {
   const { profile, activeFirm, activeMembership, firmMemberships, firmAuditLogs } = useAuth();
+  const { locale, t, formatMoney, formatDate, formatDateTime, formatWeekday, formatDigits } =
+    useI18n();
   const { loadingMatters, matters, error: mattersError } = useFirmMatters(null, 'staff');
   const {
     loading: loadingSchedule,
@@ -124,9 +120,11 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
   );
 
   const monthGrid = useMemo(
-    () => buildJalaliMonthGrid(monthAnchorGregorian, todayGregorian),
-    [monthAnchorGregorian, todayGregorian],
+    () => buildJalaliMonthGrid(monthAnchorGregorian, todayGregorian, locale),
+    [monthAnchorGregorian, todayGregorian, locale],
   );
+
+  const weekdayHeaders = useMemo(() => getJalaliWeekdayHeaders(locale), [locale]);
 
   const activityMap = useMemo(
     () =>
@@ -231,11 +229,12 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
   };
 
   if (loadingMatters && loadingSchedule) {
-    return <LoadingState label="در حال آماده‌سازی میز کار و شاخص‌های زنده موسسه..." />;
+    return <LoadingState label={t('overview.loadingStaff')} />;
   }
 
-  const todayJalaliDisplay = `${formatJalaliWeekday(new Date())}، ${formatJalaliDate(new Date())}`;
-  const roleNames = roles.map((r) => ROLE_LABELS_FA[r] ?? r).join(' · ');
+  const sep = t('common.listSeparator');
+  const todayJalaliDisplay = `${formatWeekday(new Date())}${sep}${formatDate(new Date())}`;
+  const roleNames = roles.map((r) => getRoleLabel(r, locale)).join(' · ');
   const hasAnyCriticalAlert =
     metrics.tasks.overdueCount > 0 ||
     metrics.deadlines.unverifiedOpenCount > 0 ||
@@ -259,11 +258,11 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
       <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#526071] dark:text-[#94A3B8]">
               <span>{todayJalaliDisplay}</span>
               <span aria-hidden="true">·</span>
               <span className="text-[#8C6623] dark:text-[#D1AA63] font-medium">
-                {activeFirm?.name ?? 'موسسه حقوقی'}
+                {activeFirm?.name ?? t('overview.firmFallback')}
               </span>
               {roleNames && (
                 <>
@@ -273,10 +272,15 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               )}
             </div>
             <h2 className="text-xl font-bold text-[#0F172A] dark:text-[#F4EFE6] mt-1.5">
-              خوش آمدید، {profile?.displayName ?? activeMembership?.memberDisplayName ?? 'همکار گرامی'}
+              {t('overview.welcomeTitle', {
+                name:
+                  profile?.displayName ??
+                  activeMembership?.memberDisplayName ??
+                  t('overview.colleagueFallback'),
+              })}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              نمای یکپارچه پرونده‌ها، مهلت‌های قانونی و وضعیت امور موسسه
+            <p className="text-xs text-[#526071] dark:text-[#94A3B8] mt-1">
+              {t('overview.subtitle')}
             </p>
           </div>
 
@@ -288,7 +292,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 icon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => triggerQuick('client', 'clients')}
               >
-                موکل جدید
+                {t('overview.quickNewClient')}
               </Button>
             )}
             {canCreateMatter && (
@@ -298,7 +302,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 icon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => triggerQuick('matter', 'matters')}
               >
-                تشکیل پرونده
+                {t('overview.quickNewMatter')}
               </Button>
             )}
             {canCreateEvent && (
@@ -308,7 +312,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 icon={<Calendar className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => triggerQuick('event', 'calendar')}
               >
-                ثبت جلسه
+                {t('overview.quickNewEvent')}
               </Button>
             )}
             {canCreateTask && (
@@ -318,7 +322,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 icon={<CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => triggerQuick('task', 'tasks')}
               >
-                ثبت وظیفه
+                {t('overview.quickNewTask')}
               </Button>
             )}
           </div>
@@ -327,9 +331,9 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
         {/* Critical Alerts Strip */}
         {hasAnyCriticalAlert && (
           <div className="mt-5 pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] inline-flex items-center gap-1.5">
+            <span className="text-[11px] font-medium text-[#526071] dark:text-[#94A3B8] inline-flex items-center gap-1.5">
               <BellRing className="h-3.5 w-3.5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-              نیازمند توجه:
+              {t('overview.attentionLabel')}
             </span>
             {metrics.tasks.overdueCount > 0 && (
               <button
@@ -337,7 +341,12 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 onClick={() => onOpenSection('tasks')}
                 className="px-2.5 py-1 rounded-sm border border-[#F5C6C6] dark:border-[#7F1D1D] text-xs font-medium bg-[#FDF2F2] text-[#991B1B] dark:bg-[#281214] dark:text-[#FCA5A5] hover:opacity-85 cursor-pointer"
               >
-                {toPersianDigits(metrics.tasks.overdueCount)} وظیفه معوق
+                {t(
+                  metrics.tasks.overdueCount === 1
+                    ? 'overview.alertOverdueTasksOne'
+                    : 'overview.alertOverdueTasks',
+                  { count: metrics.tasks.overdueCount },
+                )}
               </button>
             )}
             {metrics.deadlines.unverifiedOpenCount > 0 && (
@@ -346,7 +355,12 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 onClick={() => onOpenSection('tasks')}
                 className="px-2.5 py-1 rounded-sm border border-[#E6D5B0] dark:border-[#6E5322] text-xs font-medium bg-[#FAF3E4] text-[#7D5A1D] dark:bg-[#241B0D] dark:text-[#E5C17A] hover:opacity-85 cursor-pointer"
               >
-                {toPersianDigits(metrics.deadlines.unverifiedOpenCount)} مهلت در انتظار تایید
+                {t(
+                  metrics.deadlines.unverifiedOpenCount === 1
+                    ? 'overview.alertUnverifiedDeadlinesOne'
+                    : 'overview.alertUnverifiedDeadlines',
+                  { count: metrics.deadlines.unverifiedOpenCount },
+                )}
               </button>
             )}
             {metrics.adminOversight.pendingConflictsCount > 0 && (
@@ -355,7 +369,12 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 onClick={() => onOpenSection('intake')}
                 className="px-2.5 py-1 rounded-sm border border-[#C7D2E5] dark:border-[#2B3E5E] text-xs font-medium bg-[#EEF2F7] text-[#1E3A5F] dark:bg-[#131E31] dark:text-[#93B4E8] hover:opacity-85 cursor-pointer"
               >
-                {toPersianDigits(metrics.adminOversight.pendingConflictsCount)} پایش تعارض منافع
+                {t(
+                  metrics.adminOversight.pendingConflictsCount === 1
+                    ? 'overview.alertPendingConflictsOne'
+                    : 'overview.alertPendingConflicts',
+                  { count: metrics.adminOversight.pendingConflictsCount },
+                )}
               </button>
             )}
             {canReadFinance && metrics.finance.overdueInvoicesCount > 0 && (
@@ -364,7 +383,12 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 onClick={() => onOpenSection('finance')}
                 className="px-2.5 py-1 rounded-sm border border-[#F5C6C6] dark:border-[#7F1D1D] text-xs font-medium bg-[#FDF2F2] text-[#991B1B] dark:bg-[#281214] dark:text-[#FCA5A5] hover:opacity-85 cursor-pointer"
               >
-                {toPersianDigits(metrics.finance.overdueInvoicesCount)} صورتحساب سررسیدگذشته
+                {t(
+                  metrics.finance.overdueInvoicesCount === 1
+                    ? 'overview.alertOverdueInvoicesOne'
+                    : 'overview.alertOverdueInvoices',
+                  { count: metrics.finance.overdueInvoicesCount },
+                )}
               </button>
             )}
             {unreadNotifications > 0 && (
@@ -373,7 +397,12 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 onClick={() => onOpenSection('communication')}
                 className="px-2.5 py-1 rounded-sm border border-[#BFE0D0] dark:border-[#1E543D] text-xs font-medium bg-[#ECF7F2] text-[#14533C] dark:bg-[#0D261D] dark:text-[#6EE7B7] hover:opacity-85 cursor-pointer"
               >
-                {toPersianDigits(unreadNotifications)} اعلان جدید
+                {t(
+                  unreadNotifications === 1
+                    ? 'overview.alertUnreadNotifsOne'
+                    : 'overview.alertUnreadNotifs',
+                  { count: unreadNotifications },
+                )}
               </button>
             )}
           </div>
@@ -381,22 +410,24 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
       </section>
 
       {/* Serene Horizontal Hairline KPI Strip */}
-      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42]">
+      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42]">
         <div className="p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-            <span>پرونده‌های فعال</span>
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+            <span>{t('overview.kpiActiveMatters')}</span>
             <Briefcase className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           </div>
           <div>
             <p className="text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-              {toPersianDigits(metrics.matters.active)}
-              <span className="text-xs font-normal text-[#64748B] dark:text-[#94A3B8] ms-1.5">
-                از {toPersianDigits(metrics.matters.total)}
+              {formatDigits(metrics.matters.active)}
+              <span className="text-xs font-normal text-[#526071] dark:text-[#94A3B8] ms-1.5">
+                {t('overview.kpiOfTotal', { total: metrics.matters.total })}
               </span>
             </p>
-            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums">
-              {toPersianDigits(metrics.matters.urgentOrHigh)} فوری ·{' '}
-              {toPersianDigits(metrics.matters.closedOrArchived)} مختومه
+            <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+              {t('overview.kpiMattersFoot', {
+                urgent: metrics.matters.urgentOrHigh,
+                closed: metrics.matters.closedOrArchived,
+              })}
             </p>
           </div>
           <button
@@ -404,26 +435,28 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
             onClick={() => onOpenSection('matters')}
             className="inline-flex items-center gap-1 text-xs font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer self-start"
           >
-            <span>مدیریت پرونده‌ها</span>
-            <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('overview.kpiManageMatters')}</span>
+            <ArrowUpLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-90" aria-hidden="true" />
           </button>
         </div>
 
         <div className="p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-            <span>موکلین و پذیرش</span>
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+            <span>{t('overview.kpiClientsTitle')}</span>
             <Users className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
           </div>
           <div>
             <p className="text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-              {toPersianDigits(metrics.clients.total)}
+              {formatDigits(metrics.clients.total)}
               <span className="text-xs font-normal text-[#14533C] dark:text-[#6EE7B7] ms-1.5">
-                ({toPersianDigits(metrics.clients.active)} رسمی)
+                {t('overview.kpiClientsFormal', { count: metrics.clients.active })}
               </span>
             </p>
-            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums">
-              {toPersianDigits(metrics.clients.onboardingOrPending)} در پذیرش ·{' '}
-              {toPersianDigits(metrics.clients.followUps.length)} پیگیری
+            <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+              {t('overview.kpiClientsFoot', {
+                onboarding: metrics.clients.onboardingOrPending,
+                followUps: metrics.clients.followUps.length,
+              })}
             </p>
           </div>
           <button
@@ -431,28 +464,30 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
             onClick={() => onOpenSection('clients')}
             className="inline-flex items-center gap-1 text-xs font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer self-start"
           >
-            <span>پرونده موکلین</span>
-            <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('overview.kpiClientFiles')}</span>
+            <ArrowUpLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-90" aria-hidden="true" />
           </button>
         </div>
 
         <div className="p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-            <span>وظایف و مهلت‌ها</span>
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+            <span>{t('overview.kpiTasksTitle')}</span>
             <Scale className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           </div>
           <div>
             <p className="text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-              {toPersianDigits(metrics.tasks.totalOpen)}
+              {formatDigits(metrics.tasks.totalOpen)}
               {metrics.tasks.overdueCount > 0 && (
                 <span className="text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5] ms-1.5">
-                  ({toPersianDigits(metrics.tasks.overdueCount)} معوق)
+                  {t('overview.kpiOverdueInline', { count: metrics.tasks.overdueCount })}
                 </span>
               )}
             </p>
-            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums">
-              {toPersianDigits(metrics.tasks.todayCount)} امروز ·{' '}
-              {toPersianDigits(metrics.deadlines.openCount)} مهلت باز
+            <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+              {t('overview.kpiTasksFoot', {
+                today: metrics.tasks.todayCount,
+                deadlines: metrics.deadlines.openCount,
+              })}
             </p>
           </div>
           <button
@@ -460,23 +495,25 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
             onClick={() => onOpenSection('tasks')}
             className="inline-flex items-center gap-1 text-xs font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer self-start"
           >
-            <span>وظایف و مهلت‌ها</span>
-            <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('overview.kpiTasksTitle')}</span>
+            <ArrowUpLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-90" aria-hidden="true" />
           </button>
         </div>
 
         {canReadFinance ? (
           <div className="p-5 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-              <span>خلاصه مالی موسسه</span>
+            <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+              <span>{t('overview.kpiFinanceTitle')}</span>
               <CreditCard className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
             </div>
             <div>
               <p className="text-lg font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] truncate">
                 {formatMoney(metrics.finance.totalCollected, currencyUnit)}
               </p>
-              <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums">
-                مطالبات باز: {formatMoney(metrics.finance.openReceivables, currencyUnit)}
+              <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+                {t('overview.kpiOpenReceivables', {
+                  amount: formatMoney(metrics.finance.openReceivables, currencyUnit),
+                })}
               </p>
             </div>
             <button
@@ -484,23 +521,25 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               onClick={() => onOpenSection('finance')}
               className="inline-flex items-center gap-1 text-xs font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer self-start"
             >
-              <span>صورتحساب و دفترکل</span>
-              <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('overview.kpiFinanceLink')}</span>
+              <ArrowUpLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-90" aria-hidden="true" />
             </button>
           </div>
         ) : (
           <div className="p-5 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-              <span>جلسات و مشاوره‌ها</span>
+            <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+              <span>{t('overview.kpiScheduleTitle')}</span>
               <Calendar className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
             </div>
             <div>
               <p className="text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-                {toPersianDigits(metrics.calendar.upcomingCount)}
+                {formatDigits(metrics.calendar.upcomingCount)}
               </p>
-              <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums">
-                {toPersianDigits(metrics.calendar.todayEventsCount)} امروز ·{' '}
-                {toPersianDigits(scheduledConsultationsCount)} مشاوره
+              <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+                {t('overview.kpiScheduleFoot', {
+                  today: metrics.calendar.todayEventsCount,
+                  consults: scheduledConsultationsCount,
+                })}
               </p>
             </div>
             <button
@@ -508,8 +547,8 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               onClick={() => onOpenSection('calendar')}
               className="inline-flex items-center gap-1 text-xs font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer self-start"
             >
-              <span>تقویم جلالی</span>
-              <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('overview.kpiCalendarLink')}</span>
+              <ArrowUpLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-90" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -521,38 +560,38 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
             <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-2">
               <Calendar className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-              <span>تقویم ماهانه جلالی</span>
+              <span>{t('overview.miniCalTitle')}</span>
             </h3>
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                aria-label="ماه قبل"
+                aria-label={t('overview.prevMonthAria')}
                 onClick={() => setMonthAnchorGregorian((prev) => stepJalaliMonthAnchor(prev, -1))}
                 className="p-1.5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#162032] cursor-pointer"
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />
               </button>
               <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6] px-2 min-w-[100px] text-center">
-                {monthGrid.monthTitleFa}
+                {monthGrid.monthTitle}
               </span>
               <button
                 type="button"
-                aria-label="ماه بعد"
+                aria-label={t('overview.nextMonthAria')}
                 onClick={() => setMonthAnchorGregorian((prev) => stepJalaliMonthAnchor(prev, 1))}
                 className="p-1.5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#162032] cursor-pointer"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-7 gap-1 text-center">
-            {JALALI_WEEKDAY_HEADERS_FA.map((dayName) => (
+            {weekdayHeaders.map((dayName) => (
               <div
                 key={dayName}
-                className="text-[10px] font-medium text-[#64748B] dark:text-[#94A3B8] py-1 truncate"
+                className="text-[10px] font-medium text-[#526071] dark:text-[#94A3B8] py-1 truncate"
               >
-                {dayName.slice(0, 2)}
+                {locale === 'en' ? dayName : dayName.slice(0, 2)}
               </div>
             ))}
             {Array.from({ length: monthGrid.leadingEmptyCells }).map((_, idx) => (
@@ -577,7 +616,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                         : 'text-[#334155] dark:text-[#CBD5E1] hover:bg-[#EFEAE0] dark:hover:bg-[#162032]'
                   }`}
                 >
-                  <span>{toPersianDigits(cell.jalaliDay)}</span>
+                  <span>{formatDigits(cell.jalaliDay)}</span>
                   {hasAny && (
                     <span className="flex items-center gap-0.5 mt-0.5">
                       {act!.eventsCount > 0 && (
@@ -611,7 +650,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
           <div className="pt-3 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                برنامه روز {toPersianDigits(selectedDayParts.jalaliYmd)}
+                {t('overview.dayAgendaTitle', { date: formatDigits(selectedDayParts.jalaliYmd) })}
               </span>
               <button
                 type="button"
@@ -621,14 +660,14 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 }}
                 className="text-[11px] font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer"
               >
-                امروز
+                {t('overview.todayBtn')}
               </button>
             </div>
             {selectedDayEvents.length === 0 &&
             selectedDayDeadlines.length === 0 &&
             selectedDayTasks.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-1">
-                برای این روز جلسه، مهلت یا وظیفه‌ای ثبت نشده است.
+              <p className="text-xs text-[#526071] dark:text-[#94A3B8] py-1">
+                {t('overview.dayAgendaEmpty')}
               </p>
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42] text-xs">
@@ -641,7 +680,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                       {ev.title}
                     </span>
                     <span className="font-mono text-[11px] text-[#14533C] dark:text-[#6EE7B7] shrink-0">
-                      {toPersianDigits(ev.startTime)}
+                      {formatDigits(ev.startTime)}
                     </span>
                   </div>
                 ))}
@@ -651,22 +690,22 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                     className="py-2 flex items-center justify-between gap-2"
                   >
                     <span className="truncate font-medium text-[#991B1B] dark:text-[#FCA5A5]">
-                      مهلت: {dl.title}
+                      {t('overview.deadlinePrefix', { title: dl.title })}
                     </span>
                     <span className="font-mono text-[11px] text-[#991B1B] dark:text-[#FCA5A5] shrink-0">
                       {dl.matterInternalRef}
                     </span>
                   </div>
                 ))}
-                {selectedDayTasks.map((t) => (
+                {selectedDayTasks.map((task) => (
                   <div
-                    key={t.taskId}
+                    key={task.taskId}
                     className="py-2 flex items-center justify-between gap-2"
                   >
                     <span className="truncate text-[#334155] dark:text-[#CBD5E1]">
-                      وظیفه: {t.title}
+                      {t('overview.taskPrefix', { title: task.title })}
                     </span>
-                    <StatusBadge tone="neutral" label={TASK_PRIORITY_LABELS_FA[t.priority]} />
+                    <StatusBadge tone="neutral" label={getTaskPriorityLabel(task.priority, locale)} />
                   </div>
                 ))}
               </div>
@@ -680,15 +719,15 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
             <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-2">
                 <Clock className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-                <span>جلسات دادگاه و رویدادهای پیش‌رو</span>
+                <span>{t('overview.upcomingEventsTitle')}</span>
               </h3>
               <Button size="sm" variant="ghost" onClick={() => onOpenSection('calendar')}>
-                تقویم کامل
+                {t('overview.fullCalendarBtn')}
               </Button>
             </div>
             {upcomingEvents.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-2">
-                جلسه یا رویداد آینده‌ای در تقویم موسسه ثبت نشده است.
+              <p className="text-xs text-[#526071] dark:text-[#94A3B8] py-2">
+                {t('overview.upcomingEventsEmpty')}
               </p>
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -698,13 +737,13 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                       <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                         {ev.title}
                       </p>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5 truncate">
-                        {CALENDAR_EVENT_KIND_LABELS_FA[ev.eventKind]} · {ev.assignedLawyerName}
+                      <p className="text-xs text-[#526071] dark:text-[#94A3B8] mt-0.5 truncate">
+                        {getCalendarEventKindLabel(ev.eventKind, locale)} · {ev.assignedLawyerName}
                         {ev.matterInternalRef ? ` · ${ev.matterInternalRef}` : ''}
                       </p>
                     </div>
                     <span className="font-mono text-xs tabular-nums text-[#334155] dark:text-[#CBD5E1] shrink-0">
-                      {toPersianDigits(ev.dateJalali)} · {toPersianDigits(ev.startTime)}
+                      {formatDigits(ev.dateJalali)} · {formatDigits(ev.startTime)}
                     </span>
                   </div>
                 ))}
@@ -716,15 +755,15 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
             <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-2">
                 <Scale className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-                <span>مهلت‌های قانونی باز</span>
+                <span>{t('overview.openDeadlinesTitle')}</span>
               </h3>
               <Button size="sm" variant="ghost" onClick={() => onOpenSection('tasks')}>
-                بررسی مهلت‌ها
+                {t('overview.reviewDeadlinesBtn')}
               </Button>
             </div>
             {upcomingDeadlines.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-2">
-                مهلت قانونی بازی برای پرونده‌ها ثبت نشده است.
+              <p className="text-xs text-[#526071] dark:text-[#94A3B8] py-2">
+                {t('overview.openDeadlinesEmpty')}
               </p>
             ) : (
               <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -734,17 +773,21 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                       <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                         {d.title}
                       </p>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
-                        {d.matterInternalRef} · {DEADLINE_SOURCE_LABELS_FA[d.sourceType]}
+                      <p className="text-xs text-[#526071] dark:text-[#94A3B8] truncate">
+                        {d.matterInternalRef} · {getDeadlineSourceLabel(d.sourceType, locale)}
                       </p>
                     </div>
                     <div className="flex items-center gap-2.5 shrink-0">
                       <span className="font-mono text-xs font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-                        {toPersianDigits(d.dueDateJalali)}
+                        {formatDigits(d.dueDateJalali)}
                       </span>
                       <StatusBadge
                         tone={d.isVerified ? 'success' : 'warning'}
-                        label={d.isVerified ? 'تاییدشده' : 'نیازمند تایید'}
+                        label={
+                          d.isVerified
+                            ? t('overview.verifiedBadge')
+                            : t('overview.needsVerificationBadge')
+                        }
                       />
                     </div>
                   </div>
@@ -762,49 +805,52 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
             <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-2">
               <CheckSquare className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-              <span>وظایف امروز و معوق</span>
+              <span>{t('overview.dailyTasksTitle')}</span>
             </h3>
             <Button size="sm" variant="ghost" onClick={() => onOpenSection('tasks')}>
-              همه وظایف
+              {t('overview.allTasksBtn')}
             </Button>
           </div>
           {overdueTasks.length === 0 && todayTasks.length === 0 ? (
             <EmptyState
-              title="وظیفه فوری امروز یا معوقه وجود ندارد"
-              description="تمام وظایف پیگیری زمان‌بندی‌شده انجام شده یا در روزهای آینده قرار دارند."
+              title={t('overview.dailyTasksEmptyTitle')}
+              description={t('overview.dailyTasksEmptyDesc')}
             />
           ) : (
             <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
-              {overdueTasks.map((t) => (
+              {overdueTasks.map((item) => (
                 <div
-                  key={t.taskId}
+                  key={item.taskId}
                   className="py-2.5 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5] truncate">
-                      {t.title}
+                      {item.title}
                     </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 truncate">
-                      {t.assigneeName} · سررسید: {toPersianDigits(t.dueDateJalali)}
+                    <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 truncate">
+                      {t('overview.taskOverdueMeta', {
+                        name: item.assigneeName,
+                        date: formatDigits(item.dueDateJalali),
+                      })}
                     </p>
                   </div>
-                  <StatusBadge tone="danger" label="معوق" />
+                  <StatusBadge tone="danger" label={t('overview.overdueBadge')} />
                 </div>
               ))}
-              {todayTasks.map((t) => (
+              {todayTasks.map((item) => (
                 <div
-                  key={t.taskId}
+                  key={item.taskId}
                   className="py-2.5 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
-                      {t.title}
+                      {item.title}
                     </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 truncate">
-                      {t.assigneeName} · امروز
+                    <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 truncate">
+                      {t('overview.taskTodayMeta', { name: item.assigneeName })}
                     </p>
                   </div>
-                  <StatusBadge tone="info" label={TASK_PRIORITY_LABELS_FA[t.priority]} />
+                  <StatusBadge tone="info" label={getTaskPriorityLabel(item.priority, locale)} />
                 </div>
               ))}
             </div>
@@ -816,16 +862,16 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
             <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-2">
               <UserCheck className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
-              <span>یادآور پیگیری موکلین</span>
+              <span>{t('overview.followUpsTitle')}</span>
             </h3>
             <Button size="sm" variant="ghost" onClick={() => onOpenSection('clients')}>
-              فهرست موکلین
+              {t('overview.clientListBtn')}
             </Button>
           </div>
           {metrics.clients.followUps.length === 0 ? (
             <EmptyState
-              title="تاریخ پیگیری تنظیم نشده است"
-              description="با تعیین «تاریخ پیگیری بعدی» در پرونده موکلین، یادآورها اینجا نمایش داده می‌شوند."
+              title={t('overview.followUpsEmptyTitle')}
+              description={t('overview.followUpsEmptyDesc')}
             />
           ) : (
             <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -835,13 +881,13 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                     <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                       {item.fullName}
                     </p>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
+                    <p className="text-xs text-[#526071] dark:text-[#94A3B8] truncate">
                       {item.category}
                     </p>
                   </div>
                   <StatusBadge
                     tone={item.isDueTodayOrPast ? 'warning' : 'neutral'}
-                    label={toPersianDigits(item.followUpDateJalali)}
+                    label={formatDigits(item.followUpDateJalali)}
                   />
                 </div>
               ))}
@@ -854,16 +900,16 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
             <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-2">
               <Activity className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-              <span>آخرین فعالیت‌های موسسه</span>
+              <span>{t('overview.recentActivityTitle')}</span>
             </h3>
             <Button size="sm" variant="ghost" onClick={() => onOpenSection('reports')}>
-              گزارش‌ها
+              {t('overview.reportsBtn')}
             </Button>
           </div>
           {recentLogs.length === 0 ? (
             <EmptyState
-              title="رویدادی در ممیزی ثبت نشده است"
-              description="با ثبت موکل، پرونده، سند یا رویداد، گزارش فعالیت‌ها به‌صورت خودکار ثبت می‌شود."
+              title={t('overview.recentActivityEmptyTitle')}
+              description={t('overview.recentActivityEmptyDesc')}
             />
           ) : (
             <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -873,13 +919,17 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                     <p className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] leading-relaxed">
                       {log.summary}
                     </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 font-mono">
-                      {log.createdAt ? formatJalaliDateTime(log.createdAt.toDate()) : 'اکنون'}
+                    <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 font-mono">
+                      {log.createdAt ? formatDateTime(log.createdAt.toDate()) : t('overview.justNow')}
                     </p>
                   </div>
                   <StatusBadge
                     tone={log.outcome === 'SUCCESS' ? 'success' : 'danger'}
-                    label={log.outcome === 'SUCCESS' ? 'ثبت شد' : 'مسدود'}
+                    label={
+                      log.outcome === 'SUCCESS'
+                        ? t('overview.outcomeSuccess')
+                        : t('overview.outcomeBlocked')
+                    }
                   />
                 </div>
               ))}
@@ -894,19 +944,19 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
             <div>
               <p className="text-[11px] font-medium text-[#8C6623] dark:text-[#D1AA63]">
-                مدیریت و نظارت موسسه
+                {t('overview.oversightEyebrow')}
               </p>
               <h3 className="text-base font-bold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-2 mt-0.5">
                 <ShieldCheck className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-                <span>پنل نظارت مدیر موسسه</span>
+                <span>{t('overview.oversightTitle')}</span>
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => onOpenSection('team')}>
-                مدیریت تیم ({toPersianDigits(metrics.adminOversight.activeStaffCount)})
+                {t('overview.manageTeamBtn', { count: metrics.adminOversight.activeStaffCount })}
               </Button>
               <Button size="sm" variant="outline" onClick={() => onOpenSection('settings')}>
-                تنظیمات و داده‌های آزمایشی
+                {t('overview.settingsTestDataBtn')}
               </Button>
             </div>
           </div>
@@ -914,19 +964,19 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
           <div
             className={`rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] grid grid-cols-1 sm:grid-cols-2 ${
               canReadFinance ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
-            } divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42]`}
+            } divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42]`}
           >
             <button
               type="button"
               onClick={() => onOpenSection('intake')}
               className="text-start p-4 hover:bg-[#FDFCF9] dark:hover:bg-[#162032] transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-                <span>پایش تعارض در انتظار</span>
+              <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+                <span>{t('overview.pendingConflictsCard')}</span>
                 <ShieldAlert className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               </div>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-                {toPersianDigits(metrics.adminOversight.pendingConflictsCount)}
+                {formatDigits(metrics.adminOversight.pendingConflictsCount)}
               </p>
             </button>
 
@@ -935,12 +985,12 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               onClick={() => onOpenSection('tasks')}
               className="text-start p-4 hover:bg-[#FDFCF9] dark:hover:bg-[#162032] transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-                <span>مهلت‌های تاییدنشده</span>
+              <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+                <span>{t('overview.unverifiedDeadlinesCard')}</span>
                 <Scale className="h-4 w-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
               </div>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-                {toPersianDigits(metrics.adminOversight.unverifiedDeadlinesCount)}
+                {formatDigits(metrics.adminOversight.unverifiedDeadlinesCount)}
               </p>
             </button>
 
@@ -949,12 +999,12 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               onClick={() => onOpenSection('ai-assistant')}
               className="text-start p-4 hover:bg-[#FDFCF9] dark:hover:bg-[#162032] transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-                <span>پیش‌نویس هوشمند باز</span>
+              <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+                <span>{t('overview.openAiDraftsCard')}</span>
                 <CheckSquare className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
               </div>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-                {toPersianDigits(metrics.adminOversight.pendingAiDraftsCount)}
+                {formatDigits(metrics.adminOversight.pendingAiDraftsCount)}
               </p>
             </button>
 
@@ -964,15 +1014,17 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 onClick={() => onOpenSection('finance')}
                 className="text-start p-4 hover:bg-[#FDFCF9] dark:hover:bg-[#162032] transition-colors cursor-pointer"
               >
-                <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  <span>هزینه‌ها و مطالبات باز</span>
+                <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <span>{t('overview.openReceivablesCard')}</span>
                   <CreditCard className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                 </div>
                 <p className="mt-1.5 text-sm font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] truncate">
                   {formatMoney(metrics.finance.openReceivables, currencyUnit)}
                 </p>
-                <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums">
-                  کل هزینه: {formatMoney(metrics.finance.totalExpenses, currencyUnit)}
+                <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 tabular-nums">
+                  {t('overview.totalExpensesInline', {
+                    amount: formatMoney(metrics.finance.totalExpenses, currencyUnit),
+                  })}
                 </p>
               </button>
             )}
@@ -980,12 +1032,12 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
 
           {/* Staff Caseload Distribution */}
           <div>
-            <h4 className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8] mb-3">
-              توزیع بار کاری پرونده‌ها و وظایف در میان همکاران
+            <h4 className="text-xs font-medium text-[#526071] dark:text-[#94A3B8] mb-3">
+              {t('overview.workloadHeading')}
             </h4>
             {metrics.adminOversight.lawyerWorkload.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                همکار فعالی در فهرست اعضای موسسه ثبت نشده است.
+              <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                {t('overview.workloadEmpty')}
               </p>
             ) : (
               <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] border-t border-[#DFD9CB] dark:border-[#222E42]">
@@ -998,18 +1050,20 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                       <p className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6] truncate">
                         {member.displayName}
                       </p>
-                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums">
-                        {toPersianDigits(member.activeMattersCount)} پرونده فعال ·{' '}
-                        {toPersianDigits(member.openTasksCount)} وظیفه باز
+                      <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 tabular-nums">
+                        {t('overview.workloadMeta', {
+                          matters: member.activeMattersCount,
+                          tasks: member.openTasksCount,
+                        })}
                       </p>
                     </div>
                     {member.overdueTasksCount > 0 ? (
                       <StatusBadge
                         tone="danger"
-                        label={`${toPersianDigits(member.overdueTasksCount)} معوق`}
+                        label={t('overview.workloadOverdueBadge', { count: member.overdueTasksCount })}
                       />
                     ) : (
-                      <StatusBadge tone="success" label="متعادل" />
+                      <StatusBadge tone="success" label={t('overview.workloadBalancedBadge')} />
                     )}
                   </div>
                 ))}
@@ -1023,6 +1077,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
 }
 
 function PortalWorkspaceOverview({ onOpenSection }: OverviewNavigationProps) {
+  const { locale, t, formatDigits } = useI18n();
   const { loadingMatters, matters } = useFirmMatters(null, 'portal');
   const { loading: loadingSchedule, deadlines, calendarEvents } = useFirmSchedule('portal');
   const { invoices } = useFirmFinance('portal');
@@ -1048,93 +1103,93 @@ function PortalWorkspaceOverview({ onOpenSection }: OverviewNavigationProps) {
   );
 
   if (loadingMatters && loadingSchedule) {
-    return <LoadingState label="در حال دریافت خلاصه پورتال موکل..." />;
+    return <LoadingState label={t('overview.portal.loading')} />;
   }
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42]">
+      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42]">
         <div className="p-5">
-          <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-            <span>پرونده‌های مجاز من</span>
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+            <span>{t('overview.portal.kpiMatters')}</span>
             <FolderKanban className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           </div>
           <p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-            {toPersianDigits(matters.length)}
+            {formatDigits(matters.length)}
           </p>
           <button
             type="button"
             onClick={() => onOpenSection('portal-matters')}
             className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer"
           >
-            <span>مشاهده پرونده‌ها</span>
-            <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('overview.portal.viewMatters')}</span>
+            <ArrowUpLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-90" aria-hidden="true" />
           </button>
         </div>
 
         <div className="p-5">
-          <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-            <span>جلسات پیش‌رو</span>
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+            <span>{t('overview.portal.kpiUpcoming')}</span>
             <Calendar className="h-4 w-4 text-[#1E3A5F] dark:text-[#93B4E8]" aria-hidden="true" />
           </div>
           <p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-            {toPersianDigits(upcomingEvents.length)}
+            {formatDigits(upcomingEvents.length)}
           </p>
           <button
             type="button"
             onClick={() => onOpenSection('portal-appointments')}
             className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer"
           >
-            <span>مشاهده جلسات</span>
-            <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('overview.portal.viewMeetings')}</span>
+            <ArrowUpLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-90" aria-hidden="true" />
           </button>
         </div>
 
         <div className="p-5">
-          <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-            <span>موعدهای باز</span>
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+            <span>{t('overview.portal.kpiDeadlines')}</span>
             <Clock className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           </div>
           <p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-            {toPersianDigits(openDeadlines.length)}
+            {formatDigits(openDeadlines.length)}
           </p>
           <button
             type="button"
             onClick={() => onOpenSection('portal-appointments')}
             className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer"
           >
-            <span>جزئیات موعدها</span>
-            <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('overview.portal.viewDeadlines')}</span>
+            <ArrowUpLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-90" aria-hidden="true" />
           </button>
         </div>
 
         <div className="p-5">
-          <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
-            <span>صورتحساب‌های باز</span>
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+            <span>{t('overview.portal.kpiInvoices')}</span>
             <CreditCard className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
           </div>
           <p className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-            {toPersianDigits(openInvoicesCount)}
+            {formatDigits(openInvoicesCount)}
           </p>
           <button
             type="button"
             onClick={() => onOpenSection('portal-invoices')}
             className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer"
           >
-            <span>مشاهده و پرداخت</span>
-            <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('overview.portal.viewInvoices')}</span>
+            <ArrowUpLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-90" aria-hidden="true" />
           </button>
         </div>
       </div>
 
       <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
         <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] pb-4 mb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
-          آخرین وضعیت پرونده‌های شما
+          {t('overview.portal.mattersCardTitle')}
         </h2>
         {matters.length === 0 ? (
           <EmptyState
-            title="پرونده فعالی برای حساب شما متصل نشده است"
-            description="پس از تایید وکیل مسئول و فعال‌سازی نمایش در پورتال موکل، اطلاعات پرونده اینجا ظاهر می‌شود."
+            title={t('overview.portal.mattersEmptyTitle')}
+            description={t('overview.portal.mattersEmptyDesc')}
           />
         ) : (
           <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -1145,11 +1200,14 @@ function PortalWorkspaceOverview({ onOpenSection }: OverviewNavigationProps) {
                     <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">{m.title}</p>
                     <TestDataBadge id={m.matterId} />
                   </div>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                    کد: <span className="font-mono">{m.internalRef}</span> · وکیل مسئول: {m.leadLawyerName}
+                  <p className="text-xs text-[#526071] dark:text-[#94A3B8] mt-0.5">
+                    {t('overview.portal.matterMeta', {
+                      ref: m.internalRef,
+                      lawyer: m.leadLawyerName,
+                    })}
                   </p>
                 </div>
-                <StatusBadge tone="info" label={MATTER_STATUS_LABELS_FA[m.status]} />
+                <StatusBadge tone="info" label={getMatterStatusLabel(m.status, locale)} />
               </div>
             ))}
           </div>

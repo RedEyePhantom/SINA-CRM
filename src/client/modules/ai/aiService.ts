@@ -125,7 +125,25 @@ export function getEffectiveAiPolicy(
   firm: FirmDoc,
 ): AiGovernancePolicyDoc {
   if (policy) {
-    return policy;
+    return {
+      ...policy,
+      policyId: 'default',
+      firmId: policy.firmId || firm.firmId,
+      firmOwnerUid: policy.firmOwnerUid || firm.ownerUid,
+      aiEnabled: policy.aiEnabled ?? true,
+      requireMatterConsent: policy.requireMatterConsent ?? true,
+      requireLawyerApproval: policy.requireLawyerApproval ?? true,
+      allowPrivateFirmContext: policy.allowPrivateFirmContext ?? true,
+      allowOfficialLegalSources: policy.allowOfficialLegalSources ?? true,
+      allowInternetSources: policy.allowInternetSources ?? false,
+      retentionPolicy: policy.retentionPolicy ?? 'ZERO_DATA_RETENTION',
+      consentNoticeFa:
+        typeof policy.consentNoticeFa === 'string' && policy.consentNoticeFa.trim().length > 0
+          ? policy.consentNoticeFa
+          : DEFAULT_CONSENT_NOTICE_FA,
+      updatedByUid: policy.updatedByUid || firm.ownerUid,
+      staffAccessUids: Array.isArray(policy.staffAccessUids) ? policy.staffAccessUids : [firm.ownerUid],
+    };
   }
   return {
     policyId: 'default',

@@ -1,5 +1,6 @@
 import { WEEKDAY_CODES, type WeekdayCode } from '../crm/crmTypes.ts';
-import { toLatinDigits, toPersianDigits } from '../localization/jalali.ts';
+import { formatDigits, toLatinDigits } from '../localization/jalali.ts';
+import type { LocaleMode } from '../localization/locale.ts';
 import type { TaskRecurrence } from './scheduleTypes.ts';
 
 export interface HolidayRuleInput {
@@ -15,8 +16,24 @@ export interface JalaliParts {
   day: number;
   jalaliYmd: string;
   monthNameFa: string;
+  monthNameEn: string;
   weekdayCode: WeekdayCode;
 }
+
+const JALALI_MONTH_NAMES_EN = [
+  'Farvardin',
+  'Ordibehesht',
+  'Khordad',
+  'Tir',
+  'Mordad',
+  'Shahrivar',
+  'Mehr',
+  'Aban',
+  'Azar',
+  'Dey',
+  'Bahman',
+  'Esfand',
+] as const;
 
 export interface JalaliCalendarCell {
   gregorianDate: string;
@@ -30,6 +47,7 @@ export interface JalaliCalendarCell {
 }
 
 export interface JalaliMonthGrid {
+  monthTitle: string;
   monthTitleFa: string;
   jalaliYear: number;
   jalaliMonth: number;
@@ -100,6 +118,7 @@ export function getJalaliPartsFromGregorian(gregorianYmd: string): JalaliParts {
 
   const jalaliYmd = `${String(jYear).padStart(4, '0')}/${String(jMonth).padStart(2, '0')}/${String(jDay).padStart(2, '0')}`;
   const monthNameFa = faParts.find((p) => p.type === 'month')?.value ?? '';
+  const monthNameEn = JALALI_MONTH_NAMES_EN[(jMonth - 1 + 12) % 12] ?? String(jMonth);
   const weekdayCode = JS_DAY_TO_WEEKDAY_CODE[probe.getUTCDay()] ?? 'SAT';
 
   return {
@@ -108,6 +127,7 @@ export function getJalaliPartsFromGregorian(gregorianYmd: string): JalaliParts {
     day: jDay,
     jalaliYmd,
     monthNameFa,
+    monthNameEn,
     weekdayCode,
   };
 }
@@ -172,18 +192,29 @@ export function isNonWorkingOrHoliday(
   gregorianYmd: string,
   holidays: readonly HolidayRuleInput[],
   workingDays: readonly WeekdayCode[] = ['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU'],
+  locale: LocaleMode = 'fa',
 ): { isHoliday: boolean; reasons: string[] } {
   const parts = getJalaliPartsFromGregorian(gregorianYmd);
   const reasons: string[] = [];
 
   if (parts.weekdayCode === 'FRI' || !workingDays.includes(parts.weekdayCode)) {
-    reasons.push(parts.weekdayCode === 'FRI' ? 'جمعه (تعطیل رسمی)' : `روز غیرکاری موسسه (${parts.weekdayCode})`);
+    if (locale === 'en') {
+      reasons.push(
+        parts.weekdayCode === 'FRI'
+          ? 'Friday (Official Holiday)'
+          : `Non-working firm day (${parts.weekdayCode})`,
+      );
+    } else {
+      reasons.push(
+        parts.weekdayCode === 'FRI' ? 'جمعه (تعطیل رسمی)' : `روز غیرکاری موسسه (${parts.weekdayCode})`,
+      );
+    }
   }
 
   const jalaliMonthDay = parts.jalaliYmd.slice(5);
   for (const h of holidays) {
     if (h.gregorianDate === gregorianYmd || (h.isRecurringAnnual && h.jalaliDate.slice(5) === jalaliMonthDay)) {
-      reasons.push(`تعطیل ثبت‌شده: ${h.title}`);
+      reasons.push(locale === 'en' ? `Registered holiday: ${h.title}` : `تعطیل ثبت‌شده: ${h.title}`);
     }
   }
 
@@ -201,6 +232,7 @@ export interface CalculatedDeadlinePreview {
   dueDateJalali: string;
   holidayAdjusted: boolean;
   adjustedHolidaysNote: string;
+  verificationNotice: string;
   verificationNoticeFa: string;
 }
 
@@ -209,12 +241,14 @@ export function calculateStatutoryDeadlinePreview(params: {
   statutoryDays: number;
   holidays: readonly HolidayRuleInput[];
   workingDays?: readonly WeekdayCode[];
+  locale?: LocaleMode;
 }): CalculatedDeadlinePreview {
   const {
     baseDateGregorian,
     statutoryDays,
     holidays,
     workingDays = ['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU'],
+    locale = 'fa',
   } = params;
 
   const baseParts = getJalaliPartsFromGregorian(baseDateGregorian);
@@ -223,17 +257,23 @@ export function calculateStatutoryDeadlinePreview(params: {
   let current = rawDueDateGregorian;
   const skippedReasons: string[] = [];
   for (let i = 0; i < 14; i += 1) {
-    const check = isNonWorkingOrHoliday(current, holidays, workingDays);
+    const check = isNonWorkingOrHoliday(current, holidays, workingDays, locale);
     if (!check.isHoliday) {
       break;
     }
     const cParts = getJalaliPartsFromGregorian(current);
-    skippedReasons.push(`${toPersianDigits(cParts.jalaliYmd)} (${check.reasons.join('، ')})`);
+    const sep = locale === 'en' ? ', ' : '، ';
+    skippedReasons.push(`${formatDigits(cParts.jalaliYmd, locale)} (${check.reasons.join(sep)})`);
     current = addGregorianDays(current, 1);
   }
 
   const finalParts = getJalaliPartsFromGregorian(current);
   const holidayAdjusted = current !== rawDueDateGregorian;
+
+  const verificationNoticeFa =
+    'این محاسبه بر اساس قاعده واردشده و تعطیلات ثبت‌شده انجام شده است و پیش از تایید نهایی وکیل مسئول، قطعی محسوب نمی‌شود.';
+  const verificationNoticeEn =
+    'This calculation is based on the entered statutory rule and registered holidays, and is not final until verified by responsible counsel.';
 
   return {
     baseDateGregorian,
@@ -242,11 +282,16 @@ export function calculateStatutoryDeadlinePreview(params: {
     dueDateGregorian: current,
     dueDateJalali: finalParts.jalaliYmd,
     holidayAdjusted,
-    adjustedHolidaysNote: holidayAdjusted
-      ? `به دلیل مصادف شدن سررسید با ${skippedReasons.join(' و ')} به اولین روز کاری بعد منتقل شد.`
-      : 'تاریخ سررسید بدون نیاز به جابه‌جایی تعطیلات محاسبه شده است.',
-    verificationNoticeFa:
-      'این محاسبه بر اساس قاعده واردشده و تعطیلات ثبت‌شده انجام شده است و پیش از تایید نهایی وکیل مسئول، قطعی محسوب نمی‌شود.',
+    adjustedHolidaysNote:
+      locale === 'en'
+        ? holidayAdjusted
+          ? `Moved to the next business day because the due date fell on ${skippedReasons.join(' and ')}.`
+          : 'Calculated due date required no holiday shift.'
+        : holidayAdjusted
+          ? `به دلیل مصادف شدن سررسید با ${skippedReasons.join(' و ')} به اولین روز کاری بعد منتقل شد.`
+          : 'تاریخ سررسید بدون نیاز به جابه‌جایی تعطیلات محاسبه شده است.',
+    verificationNotice: locale === 'en' ? verificationNoticeEn : verificationNoticeFa,
+    verificationNoticeFa,
   };
 }
 
@@ -294,6 +339,7 @@ export function detectScheduleConflicts(params: {
   holidays: readonly HolidayRuleInput[];
   workingDays?: readonly WeekdayCode[];
   excludeId?: string;
+  locale?: LocaleMode;
 }): TimeConflictCheckResult {
   const {
     assignedLawyerUid,
@@ -304,6 +350,7 @@ export function detectScheduleConflicts(params: {
     holidays,
     workingDays = ['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU'],
     excludeId,
+    locale = 'fa',
   } = params;
 
   const overlappingItems = existingSlots.filter((slot) => {
@@ -314,7 +361,7 @@ export function detectScheduleConflicts(params: {
     return slot.startTime < endTime && startTime < slot.endTime;
   });
 
-  const holidayCheck = isNonWorkingOrHoliday(dateGregorian, holidays, workingDays);
+  const holidayCheck = isNonWorkingOrHoliday(dateGregorian, holidays, workingDays, locale);
 
   return {
     hasConflicts: overlappingItems.length > 0 || holidayCheck.isHoliday,
@@ -326,6 +373,7 @@ export function detectScheduleConflicts(params: {
 export function buildJalaliMonthGrid(
   anchorGregorianYmd: string,
   todayGregorianYmd: string = getTodayTehranGregorianYmd(),
+  locale: LocaleMode = 'fa',
 ): JalaliMonthGrid {
   const anchorParts = getJalaliPartsFromGregorian(anchorGregorianYmd);
 
@@ -356,8 +404,15 @@ export function buildJalaliMonthGrid(
     });
   }
 
+  const monthTitleFa = `${anchorParts.monthNameFa} ${formatDigits(anchorParts.year, 'fa')}`;
+  const monthTitle =
+    locale === 'en'
+      ? `${anchorParts.monthNameEn} ${formatDigits(anchorParts.year, 'en')}`
+      : monthTitleFa;
+
   return {
-    monthTitleFa: `${anchorParts.monthNameFa} ${toPersianDigits(anchorParts.year)}`,
+    monthTitle,
+    monthTitleFa,
     jalaliYear: anchorParts.year,
     jalaliMonth: anchorParts.month,
     leadingEmptyCells: cells[0]?.weekdayIndex ?? 0,
@@ -405,3 +460,26 @@ export const JALALI_WEEKDAY_HEADERS_FA = WEEKDAY_CODES.map((code) => {
       return 'جمعه';
   }
 });
+
+export const JALALI_WEEKDAY_HEADERS_EN = WEEKDAY_CODES.map((code) => {
+  switch (code) {
+    case 'SAT':
+      return 'Saturday';
+    case 'SUN':
+      return 'Sunday';
+    case 'MON':
+      return 'Monday';
+    case 'TUE':
+      return 'Tuesday';
+    case 'WED':
+      return 'Wednesday';
+    case 'THU':
+      return 'Thursday';
+    case 'FRI':
+      return 'Friday';
+  }
+});
+
+export function getJalaliWeekdayHeaders(locale: LocaleMode = 'fa'): readonly string[] {
+  return locale === 'en' ? JALALI_WEEKDAY_HEADERS_EN : JALALI_WEEKDAY_HEADERS_FA;
+}

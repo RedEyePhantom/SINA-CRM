@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { Lock, LogIn, MailCheck } from 'lucide-react';
+import { translate } from '../../shared/localization/i18n.ts';
+import type { LocaleMode } from '../../shared/localization/locale.ts';
 import { nonEmptyPersianTextSchema, safeEmailSchema } from '../../shared/validation/primitives.ts';
+import { getFirstZodErrorMessage } from '../../shared/validation/zodLocale.ts';
 import { useAuth } from '../auth/AuthContext.tsx';
 import { Button } from '../design-system/Button.tsx';
 import { Dialog } from '../design-system/Dialog.tsx';
 import { Input } from '../design-system/Input.tsx';
 import { StatusBadge } from '../design-system/StatusBadge.tsx';
 import { useToast } from '../design-system/ToastProvider.tsx';
-import { useOptionalTheme } from '../theme/ThemeProvider.tsx';
+import { useOptionalI18n } from '../theme/ThemeProvider.tsx';
 
 interface AuthModalProps {
   open: boolean;
@@ -18,48 +21,28 @@ interface AuthModalProps {
 
 type AuthTab = 'google' | 'email_login' | 'email_register' | 'reset';
 
-function mapFirebaseAuthError(error: unknown, isEn: boolean): string {
+function mapFirebaseAuthError(error: unknown, locale: LocaleMode): string {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code: unknown }).code)
       : '';
-  if (isEn) {
-    switch (code) {
-      case 'auth/popup-closed-by-user':
-        return 'Google sign-in popup was closed. Please try again.';
-      case 'auth/operation-not-allowed':
-        return 'Email/password sign-in is disabled in Firebase Console. Use Google Sign-In or enable it first.';
-      case 'auth/invalid-credential':
-      case 'auth/wrong-password':
-      case 'auth/user-not-found':
-        return 'Invalid email address or password.';
-      case 'auth/email-already-in-use':
-        return 'This email address is already registered.';
-      case 'auth/weak-password':
-        return 'Password must be at least 6 characters.';
-      case 'auth/too-many-requests':
-        return 'Too many failed attempts. Please wait a moment.';
-      default:
-        return 'Authentication failed. Please try again.';
-    }
-  }
   switch (code) {
     case 'auth/popup-closed-by-user':
-      return 'پنجره ورود گوگل بسته شد. در صورت نیاز دوباره تلاش کنید.';
+      return translate(locale, 'auth.errPopupClosed');
     case 'auth/operation-not-allowed':
-      return 'ورود با ایمیل و رمز عبور هنوز در Firebase Console فعال نشده است. لطفاً از ورود با گوگل استفاده کنید یا روش ایمیل/رمز عبور را در کنسول Firebase فعال نمایید.';
+      return translate(locale, 'auth.errOperationDisabled');
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'ایمیل یا رمز عبور صحیح نیست.';
+      return translate(locale, 'auth.errInvalidCredential');
     case 'auth/email-already-in-use':
-      return 'این نشانی ایمیل قبلاً ثبت شده است.';
+      return translate(locale, 'auth.errEmailInUse');
     case 'auth/weak-password':
-      return 'رمز عبور باید حداقل ۶ کاراکتر باشد.';
+      return translate(locale, 'auth.errWeakPassword');
     case 'auth/too-many-requests':
-      return 'تعداد تلاش‌های ناموفق بیش از حد مجاز است. لطفاً کمی صبر کنید.';
+      return translate(locale, 'auth.errTooManyRequests');
     default:
-      return 'احراز هویت انجام نشد. لطفاً دوباره تلاش کنید.';
+      return translate(locale, 'auth.errGeneric');
   }
 }
 
@@ -69,8 +52,7 @@ export function AuthModal({
   onSuccess,
   roleHint = 'lawyer',
 }: AuthModalProps) {
-  const { locale } = useOptionalTheme();
-  const isEn = locale === 'en';
+  const { locale, isEn, t } = useOptionalI18n();
   const { signInWithGoogle, signInWithEmail, registerWithEmail, sendPasswordReset } = useAuth();
   const { notify } = useToast();
 
@@ -90,15 +72,13 @@ export function AuthModal({
       await signInWithGoogle();
       notify({
         tone: 'success',
-        title: isEn ? 'Signed in successfully' : 'ورود با موفقیت انجام شد',
-        description: isEn
-          ? 'Your session has been verified with the server.'
-          : 'نشست شما با تاییدیه سرور برقرار شد.',
+        title: t('auth.googleSuccessTitle'),
+        description: t('auth.googleSuccessDesc'),
       });
       onClose();
       onSuccess?.();
     } catch (err) {
-      setErrorMsg(mapFirebaseAuthError(err, isEn));
+      setErrorMsg(mapFirebaseAuthError(err, locale));
     } finally {
       setLoading(false);
     }
@@ -110,11 +90,7 @@ export function AuthModal({
 
     const parsedEmail = safeEmailSchema.safeParse(email);
     if (!parsedEmail.success) {
-      setErrorMsg(
-        isEn
-          ? 'Please enter a valid email address.'
-          : parsedEmail.error.issues[0]?.message ?? 'ایمیل معتبر نیست.',
-      );
+      setErrorMsg(getFirstZodErrorMessage(parsedEmail.error, locale, t('auth.errInvalidEmail')));
       return;
     }
 
@@ -124,14 +100,12 @@ export function AuthModal({
         await sendPasswordReset(parsedEmail.data);
         notify({
           tone: 'success',
-          title: isEn ? 'Reset link sent' : 'ایمیل بازیابی ارسال شد',
-          description: isEn
-            ? 'If an account exists, a password reset link will arrive shortly.'
-            : 'در صورت وجود حساب، پیوند بازیابی به ایمیل شما ارسال می‌شود.',
+          title: t('auth.resetSentTitle'),
+          description: t('auth.resetSentDesc'),
         });
         setTab('email_login');
       } catch (err) {
-        setErrorMsg(mapFirebaseAuthError(err, isEn));
+        setErrorMsg(mapFirebaseAuthError(err, locale));
       } finally {
         setLoading(false);
       }
@@ -139,9 +113,7 @@ export function AuthModal({
     }
 
     if (password.length < 6) {
-      setErrorMsg(
-        isEn ? 'Password must be at least 6 characters.' : 'رمز عبور باید حداقل ۶ کاراکتر باشد.',
-      );
+      setErrorMsg(t('auth.errWeakPassword'));
       return;
     }
 
@@ -150,11 +122,7 @@ export function AuthModal({
       if (tab === 'email_register') {
         const parsedName = nonEmptyPersianTextSchema(2, 120).safeParse(displayName);
         if (!parsedName.success) {
-          setErrorMsg(
-            isEn
-              ? 'Full name must be between 2 and 120 characters.'
-              : parsedName.error.issues[0]?.message ?? 'نام کامل معتبر نیست.',
-          );
+          setErrorMsg(getFirstZodErrorMessage(parsedName.error, locale, t('auth.errInvalidName')));
           setLoading(false);
           return;
         }
@@ -162,22 +130,20 @@ export function AuthModal({
         setVerificationSent(true);
         notify({
           tone: 'info',
-          title: isEn ? 'Verification email sent' : 'ایمیل تایید ارسال شد',
-          description: isEn
-            ? 'Please verify your email address before signing in.'
-            : 'لطفاً ایمیل خود را تایید کنید و سپس وارد شوید.',
+          title: t('auth.registerSentTitle'),
+          description: t('auth.registerSentDesc'),
         });
       } else {
         await signInWithEmail(parsedEmail.data, password);
         notify({
           tone: 'success',
-          title: isEn ? 'Signed in to your account' : 'ورود به حساب انجام شد',
+          title: t('auth.emailSuccessTitle'),
         });
         onClose();
         onSuccess?.();
       }
     } catch (err) {
-      setErrorMsg(mapFirebaseAuthError(err, isEn));
+      setErrorMsg(mapFirebaseAuthError(err, locale));
     } finally {
       setLoading(false);
     }
@@ -187,33 +153,21 @@ export function AuthModal({
     <Dialog
       open={open}
       onClose={onClose}
-      title={
-        roleHint === 'client'
-          ? isEn
-            ? 'Client Portal Sign In'
-            : 'ورود و ثبت‌نام موکل'
-          : isEn
-            ? 'Chambers & Staff Sign In'
-            : 'ورود به میز کار وکلا و همکاران'
-      }
-      description={
-        isEn
-          ? 'Firebase-backed authentication with server-side tenant authorization'
-          : 'احراز هویت امن مبتنی بر Firebase و بررسی مجوز در سرور'
-      }
+      title={roleHint === 'client' ? t('auth.clientTitle') : t('auth.lawyerTitle')}
+      description={t('auth.subtitle')}
     >
       <div className="flex flex-col gap-5">
         <div
           role="tablist"
-          aria-label={isEn ? 'Authentication method' : 'روش احراز هویت'}
+          aria-label={t('auth.methodAria')}
           className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]"
         >
           {(
             [
-              ['google', isEn ? 'Google' : 'حساب گوگل'],
-              ['email_login', isEn ? 'Email' : 'ورود ایمیلی'],
-              ['email_register', isEn ? 'Register' : 'ثبت‌نام'],
-              ['reset', isEn ? 'Reset' : 'بازیابی رمز'],
+              ['google', t('auth.tabGoogle')],
+              ['email_login', t('auth.tabEmailLogin')],
+              ['email_register', t('auth.tabRegister')],
+              ['reset', t('auth.tabReset')],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -248,11 +202,7 @@ export function AuthModal({
         {verificationSent && (
           <div className="rounded-md border border-[#B8DEC9] dark:border-[#1E4B3B] bg-[#EFF8F3] dark:bg-[#0D231C] p-3 text-xs text-[#14533C] dark:text-[#6EE7B7] flex items-start gap-2">
             <MailCheck className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>
-              {isEn
-                ? 'Verification email sent. Verify your inbox and sign in again.'
-                : 'ایمیل تایید ارسال شد. پس از تایید نشانی ایمیل خود، با همین مشخصات وارد سامانه شوید.'}
-            </span>
+            <span>{t('auth.verificationBanner')}</span>
           </div>
         )}
 
@@ -261,14 +211,12 @@ export function AuthModal({
             <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                  {isEn ? 'Continue with Google Account' : 'ورود یکپارچه با حساب Google'}
+                  {t('auth.googleTitle')}
                 </span>
-                <StatusBadge tone="success" label={isEn ? 'Recommended' : 'پیشنهادی'} />
+                <StatusBadge tone="success" label={t('auth.googleBadge')} />
               </div>
               <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
-                {isEn
-                  ? 'Instant token verification and firm membership synchronization.'
-                  : 'بلافاصله پس از تایید گوگل، حساب شما همگام‌سازی و دسترسی‌های مجاز فعال می‌شود.'}
+                {t('auth.googleDesc')}
               </p>
             </div>
             <Button
@@ -278,22 +226,22 @@ export function AuthModal({
               icon={<LogIn className="h-4 w-4" aria-hidden="true" />}
               className="w-full"
             >
-              {isEn ? 'Continue with Google' : 'ادامه با Google'}
+              {t('auth.googleBtn')}
             </Button>
           </div>
         ) : (
           <form onSubmit={(e) => void handleEmailSubmit(e)} noValidate className="flex flex-col gap-4">
             {tab === 'email_register' && (
               <Input
-                label={isEn ? 'Full Name' : 'نام و نام خانوادگی'}
-                placeholder={isEn ? 'e.g. Alireza Karimi' : 'مثلاً: علیرضا کریمی'}
+                label={t('auth.fullNameLabel')}
+                placeholder={t('auth.fullNamePlaceholder')}
                 required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
               />
             )}
             <Input
-              label={isEn ? 'Email Address' : 'نشانی ایمیل'}
+              label={t('auth.emailLabel')}
               type="email"
               dir="ltr"
               className={isEn ? 'text-start' : 'text-end'}
@@ -304,11 +252,11 @@ export function AuthModal({
             />
             {tab !== 'reset' && (
               <Input
-                label={isEn ? 'Password' : 'رمز عبور'}
+                label={t('auth.passwordLabel')}
                 type="password"
                 dir="ltr"
                 className={isEn ? 'text-start' : 'text-end'}
-                placeholder={isEn ? 'Minimum 6 characters' : 'حداقل ۶ کاراکتر'}
+                placeholder={t('auth.passwordPlaceholder')}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -321,16 +269,10 @@ export function AuthModal({
               className="w-full"
             >
               {tab === 'email_login'
-                ? isEn
-                  ? 'Sign In with Email'
-                  : 'ورود با ایمیل'
+                ? t('auth.submitLogin')
                 : tab === 'email_register'
-                  ? isEn
-                    ? 'Register & Verify Email'
-                    : 'ثبت‌نام و ارسال ایمیل تایید'
-                  : isEn
-                    ? 'Send Password Reset Link'
-                    : 'ارسال پیوند بازیابی رمز عبور'}
+                  ? t('auth.submitRegister')
+                  : t('auth.submitReset')}
             </Button>
           </form>
         )}

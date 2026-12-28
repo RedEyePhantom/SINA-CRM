@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertCircle, FolderOpen, Loader2, RefreshCw } from 'lucide-react';
+import { useOptionalI18n } from '../theme/ThemeProvider.tsx';
 import { Button } from './Button.tsx';
 
 interface EmptyStateProps {
@@ -24,14 +25,15 @@ export function EmptyState({ title, description, icon, action }: EmptyStateProps
   );
 }
 
-export function LoadingState({ label = 'در حال بارگذاری اطلاعات...' }: { label?: string }) {
+export function LoadingState({ label }: { label?: string }) {
+  const { t } = useOptionalI18n();
   return (
     <div
       role="status"
       className="flex flex-col items-center justify-center gap-3 py-12 px-4 text-sm text-[#475569] dark:text-[#CBD5E1]"
     >
       <Loader2 className="h-6 w-6 animate-spin text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-      <span>{label}</span>
+      <span>{label ?? t('common.loading')}</span>
     </div>
   );
 }
@@ -42,11 +44,8 @@ interface ErrorStateProps {
   onRetry?: () => void;
 }
 
-export function ErrorState({
-  title = 'امکان دریافت اطلاعات وجود ندارد',
-  description,
-  onRetry,
-}: ErrorStateProps) {
+export function ErrorState({ title, description, onRetry }: ErrorStateProps) {
+  const { t } = useOptionalI18n();
   return (
     <div
       role="alert"
@@ -55,7 +54,9 @@ export function ErrorState({
       <div className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#ECC5C2] dark:border-[#592323] bg-[#FDFCF9] dark:bg-[#351717] text-[#991B1B] dark:text-[#FCA5A5] mb-3">
         <AlertCircle className="h-5 w-5" aria-hidden="true" />
       </div>
-      <h3 className="text-sm font-semibold text-[#7F1D1D] dark:text-[#FCA5A5]">{title}</h3>
+      <h3 className="text-sm font-semibold text-[#7F1D1D] dark:text-[#FCA5A5]">
+        {title ?? t('common.errorTitle')}
+      </h3>
       <p className="mt-1.5 text-xs text-[#991B1B] dark:text-[#FECACA] leading-relaxed">
         {description}
       </p>
@@ -67,10 +68,23 @@ export function ErrorState({
             onClick={onRetry}
             icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
           >
-            تلاش مجدد
+            {t('common.retry')}
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+function BoundaryErrorView({ onRetry }: { onRetry: () => void }) {
+  const { t } = useOptionalI18n();
+  return (
+    <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F4EC] dark:bg-[#090E17]">
+      <ErrorState
+        title={t('common.errorBoundaryTitle')}
+        description={t('common.errorBoundaryDesc')}
+        onRetry={onRetry}
+      />
     </div>
   );
 }
@@ -94,15 +108,7 @@ export class AppErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
-      return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F4EC] dark:bg-[#090E17]">
-          <ErrorState
-            title="خطای غیرمنتظره در رابط کاربری"
-            description="بخشی از صفحه با خطا مواجه شد. می‌توانید صفحه را بازنشانی کنید."
-            onRetry={() => this.setState({ hasError: false })}
-          />
-        </div>
-      );
+      return <BoundaryErrorView onRetry={() => this.setState({ hasError: false })} />;
     }
     return this.props.children;
   }

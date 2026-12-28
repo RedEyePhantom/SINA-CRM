@@ -1,19 +1,20 @@
 import React from 'react';
 import { Calendar, Clock, MapPin } from 'lucide-react';
-import { toPersianDigits } from '../../../shared/localization/jalali.ts';
 import {
-  CALENDAR_EVENT_KIND_LABELS_FA,
-  CALENDAR_EVENT_STATUS_LABELS_FA,
-  DEADLINE_STATUS_LABELS_FA,
+  getCalendarEventKindLabel,
+  getCalendarEventStatusLabel,
+  getDeadlineStatusLabel,
 } from '../../../shared/schedule/scheduleTypes.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { EmptyState, LoadingState } from '../../design-system/States.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useFirmSchedule } from './useFirmSchedule.ts';
 
 export function PortalScheduleSection() {
   const { user, activeFirm, activeMembership } = useAuth();
+  const { locale, t, formatDigits } = useI18n();
   const { loading, calendarEvents, deadlines } = useFirmSchedule('portal');
 
   if (!user || !activeFirm || !activeMembership) {
@@ -21,7 +22,7 @@ export function PortalScheduleSection() {
   }
 
   if (loading) {
-    return <LoadingState label="در حال دریافت زمان‌بندی جلسات و موعدها..." />;
+    return <LoadingState label={t('schedule.portal.loading')} />;
   }
 
   return (
@@ -30,10 +31,10 @@ export function PortalScheduleSection() {
         <div className="flex items-center justify-between gap-3 pb-4 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              نوبت‌ها و جلسات دادگاه ({toPersianDigits(calendarEvents.length)})
+              {t('schedule.portal.eventsTitleCount', { count: calendarEvents.length })}
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              تنها جلسات و زمان‌بندی‌هایی که وکیل پرونده برای مشاهده در پورتال موکل تایید کرده است نمایش داده می‌شوند.
+              {t('schedule.portal.eventsSubtitle')}
             </p>
           </div>
           <Calendar className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
@@ -41,8 +42,8 @@ export function PortalScheduleSection() {
 
         {calendarEvents.length === 0 ? (
           <EmptyState
-            title="جلسه‌ای برای نمایش در پورتال ثبت نشده است"
-            description="در صورت تعیین وقت رسیدگی یا جلسه مشاوره حضوری، جزئیات ساعت و نشانی در این بخش قرار می‌گیرد."
+            title={t('schedule.portal.eventsEmptyTitle')}
+            description={t('schedule.portal.eventsEmptyDesc')}
           />
         ) : (
           <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -56,11 +57,14 @@ export function PortalScheduleSection() {
                     <TestDataBadge id={ev.eventId} />
                     <StatusBadge
                       tone={ev.status === 'COMPLETED' ? 'success' : ev.status === 'CANCELLED' ? 'danger' : 'info'}
-                      label={CALENDAR_EVENT_STATUS_LABELS_FA[ev.status]}
+                      label={getCalendarEventStatusLabel(ev.status, locale)}
                     />
                   </div>
                   <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                    {CALENDAR_EVENT_KIND_LABELS_FA[ev.eventKind]} · وکیل: {ev.assignedLawyerName}
+                    {t('schedule.portal.eventMeta', {
+                      kind: getCalendarEventKindLabel(ev.eventKind, locale),
+                      lawyer: ev.assignedLawyerName,
+                    })}
                     {ev.location ? (
                       <span className="inline-flex items-center gap-1 ms-2">
                         <MapPin className="h-3 w-3" aria-hidden="true" />
@@ -70,7 +74,11 @@ export function PortalScheduleSection() {
                   </p>
                 </div>
                 <span className="font-mono text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  {toPersianDigits(ev.dateJalali)} · {toPersianDigits(ev.startTime)} تا {toPersianDigits(ev.endTime)}
+                  {formatDigits(ev.dateJalali)} ·{' '}
+                  {t('schedule.cal.timeRange', {
+                    start: formatDigits(ev.startTime),
+                    end: formatDigits(ev.endTime),
+                  })}
                 </span>
               </div>
             ))}
@@ -82,10 +90,10 @@ export function PortalScheduleSection() {
         <div className="flex items-center justify-between gap-3 pb-4 mb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              موعدها و مهلت‌های اعلام‌شده ({toPersianDigits(deadlines.length)})
+              {t('schedule.portal.deadlinesTitleCount', { count: deadlines.length })}
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              اطلاع‌رسانی سررسیدهای قانونی تاییدشده برای اقدام یا پیگیری موکل.
+              {t('schedule.portal.deadlinesSubtitle')}
             </p>
           </div>
           <Clock className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
@@ -93,8 +101,8 @@ export function PortalScheduleSection() {
 
         {deadlines.length === 0 ? (
           <EmptyState
-            title="مهلت عمومی فعالی برای پورتال شما ثبت نشده است"
-            description="موعدهای داخلی و محاسبات تخصصی تیم حقوقی تا زمان تایید نمایش عمومی، محرمانه باقی می‌مانند."
+            title={t('schedule.portal.deadlinesEmptyTitle')}
+            description={t('schedule.portal.deadlinesEmptyDesc')}
           />
         ) : (
           <div className="flex flex-col divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
@@ -106,16 +114,19 @@ export function PortalScheduleSection() {
                     <TestDataBadge id={d.deadlineId} />
                   </div>
                   <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                    پرونده {d.matterInternalRef} — {d.matterTitle}
+                    {t('schedule.portal.matterRefLine', {
+                      ref: d.matterInternalRef,
+                      title: d.matterTitle,
+                    })}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
                   <span className="font-mono text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                    {toPersianDigits(d.dueDateJalali)}
+                    {formatDigits(d.dueDateJalali)}
                   </span>
                   <StatusBadge
                     tone={d.status === 'MET' ? 'success' : d.status === 'MISSED' ? 'danger' : 'info'}
-                    label={DEADLINE_STATUS_LABELS_FA[d.status]}
+                    label={getDeadlineStatusLabel(d.status, locale)}
                   />
                 </div>
               </div>

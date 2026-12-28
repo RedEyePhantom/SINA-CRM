@@ -100,6 +100,69 @@ export function getAiDraftStatusLabel(status: AiDraftStatus, locale: LocaleMode 
   return (locale === 'en' ? AI_DRAFT_STATUS_LABELS_EN : AI_DRAFT_STATUS_LABELS_FA)[status] ?? status;
 }
 
+export const AI_DRAFT_SHORT_STATUS_LABELS_FA: Record<AiDraftStatus, string> = {
+  PENDING_LAWYER_REVIEW: 'در انتظار تایید',
+  APPROVED: 'تایید وکیل',
+  NEEDS_REVISION: 'نیازمند اصلاح',
+  REJECTED: 'رد شده',
+  FINALIZED: 'نهایی‌شده',
+};
+
+export const AI_DRAFT_SHORT_STATUS_LABELS_EN: Record<AiDraftStatus, string> = {
+  PENDING_LAWYER_REVIEW: 'Pending Review',
+  APPROVED: 'Approved',
+  NEEDS_REVISION: 'Needs Revision',
+  REJECTED: 'Rejected',
+  FINALIZED: 'Finalized',
+};
+
+export function getAiDraftShortStatusLabel(status: AiDraftStatus, locale: LocaleMode = 'fa'): string {
+  return (
+    (locale === 'en' ? AI_DRAFT_SHORT_STATUS_LABELS_EN : AI_DRAFT_SHORT_STATUS_LABELS_FA)[status] ??
+    status
+  );
+}
+
+export const RISK_LEVEL_LABELS_FA: Record<'HIGH' | 'MEDIUM' | 'LOW', string> = {
+  HIGH: 'ریسک بالا',
+  MEDIUM: 'ریسک متوسط',
+  LOW: 'ریسک پایین',
+};
+
+export const RISK_LEVEL_LABELS_EN: Record<'HIGH' | 'MEDIUM' | 'LOW', string> = {
+  HIGH: 'High Risk',
+  MEDIUM: 'Medium Risk',
+  LOW: 'Low Risk',
+};
+
+export function getClauseRiskLevelLabel(
+  level: 'HIGH' | 'MEDIUM' | 'LOW',
+  locale: LocaleMode = 'fa',
+): string {
+  return (locale === 'en' ? RISK_LEVEL_LABELS_EN : RISK_LEVEL_LABELS_FA)[level] ?? level;
+}
+
+export type AiDraftChangeOrigin = 'AI_GENERATED' | 'AI_REGENERATED' | 'LAWYER_MANUAL_EDIT';
+
+export const VERSION_ORIGIN_LABELS_FA: Record<AiDraftChangeOrigin, string> = {
+  AI_GENERATED: 'تولید اولیه با هوش مصنوعی',
+  AI_REGENERATED: 'بازنویسی با هوش مصنوعی',
+  LAWYER_MANUAL_EDIT: 'ویرایش دستی وکیل',
+};
+
+export const VERSION_ORIGIN_LABELS_EN: Record<AiDraftChangeOrigin, string> = {
+  AI_GENERATED: 'Initial AI Draft',
+  AI_REGENERATED: 'AI Regenerated',
+  LAWYER_MANUAL_EDIT: 'Attorney Manual Edit',
+};
+
+export function getVersionOriginLabel(
+  origin: AiDraftChangeOrigin,
+  locale: LocaleMode = 'fa',
+): string {
+  return (locale === 'en' ? VERSION_ORIGIN_LABELS_EN : VERSION_ORIGIN_LABELS_FA)[origin] ?? origin;
+}
+
 export const MAX_ANALYSIS_SOURCE_TEXT_CHARS = 24_000;
 export const MAX_DRAFT_BODY_CHARS = 30_000;
 

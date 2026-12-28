@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, ShieldAlert, Trash2 } from 'lucide-react';
+import { useOptionalI18n } from '../theme/ThemeProvider.tsx';
 import { Button } from './Button.tsx';
 import { Dialog } from './Dialog.tsx';
 import { Input } from './Input.tsx';
@@ -31,8 +32,8 @@ export function ConfirmDialog({
   onConfirm,
   title,
   description,
-  confirmLabel = 'تأیید و حذف',
-  cancelLabel = 'انصراف',
+  confirmLabel,
+  cancelLabel,
   tone = 'danger',
   loading = false,
   blockingReasons = [],
@@ -41,6 +42,7 @@ export function ConfirmDialog({
   confirmKeywordLabel,
   secondaryAction,
 }: ConfirmDialogProps) {
+  const { t } = useOptionalI18n();
   const [typedKeyword, setTypedKeyword] = useState('');
 
   useEffect(() => {
@@ -49,6 +51,8 @@ export function ConfirmDialog({
     }
   }, [open]);
 
+  const resolvedConfirmLabel = confirmLabel ?? t('common.confirmDeleteLabel');
+  const resolvedCancelLabel = cancelLabel ?? t('common.cancel');
   const hasBlockers = blockingReasons.length > 0;
   const keywordOk = !confirmKeyword || typedKeyword.trim() === confirmKeyword;
   const canConfirm = !hasBlockers && keywordOk && !loading;
@@ -62,7 +66,7 @@ export function ConfirmDialog({
         }
       }}
       title={title}
-      description={tone === 'danger' ? 'عملیات نیازمند تأیید امنیتی' : 'تأیید پیش از انجام عملیات'}
+      description={tone === 'danger' ? t('common.securityConfirmDesc') : t('common.actionConfirmDesc')}
       maxWidthClass="max-w-lg"
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2.5 w-full">
@@ -83,7 +87,7 @@ export function ConfirmDialog({
             disabled={loading}
             onClick={onClose}
           >
-            {cancelLabel}
+            {resolvedCancelLabel}
           </Button>
           {!hasBlockers && (
             <Button
@@ -94,7 +98,7 @@ export function ConfirmDialog({
               icon={tone === 'danger' ? <Trash2 className="h-4 w-4" aria-hidden="true" /> : undefined}
               onClick={() => void onConfirm()}
             >
-              {confirmLabel}
+              {resolvedConfirmLabel}
             </Button>
           )}
         </div>
@@ -125,7 +129,7 @@ export function ConfirmDialog({
           )}
           <div className="flex flex-col gap-1.5 text-xs leading-6 text-[#334155] dark:text-[#CBD5E1]">
             <p className="font-medium text-sm text-[#0F172A] dark:text-[#F4EFE6]">
-              {hasBlockers ? 'حذف به دلیل وابستگی اطلاعات متوقف شد' : description}
+              {hasBlockers ? t('common.blockedByDeps') : description}
             </p>
             {hasBlockers && (
               <ul className="list-disc ps-5 space-y-1 text-[#991B1B] dark:text-[#FCA5A5]">
@@ -147,12 +151,12 @@ export function ConfirmDialog({
 
         {!hasBlockers && confirmKeyword && (
           <Input
-            label={confirmKeywordLabel ?? `برای تأیید نهایی، عبارت ${confirmKeyword} را دقیقاً تایپ کنید`}
+            label={confirmKeywordLabel ?? t('common.confirmKeywordPrompt', { keyword: confirmKeyword })}
             placeholder={confirmKeyword}
             dir="ltr"
             value={typedKeyword}
             onChange={(e) => setTypedKeyword(e.target.value)}
-            hint={`عبارت مورد نیاز: ${confirmKeyword}`}
+            hint={t('common.confirmKeywordHint', { keyword: confirmKeyword })}
           />
         )}
       </div>

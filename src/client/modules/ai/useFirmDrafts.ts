@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { hasPermission } from '../../../shared/auth/roles.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { db } from '../../lib/firebase.ts';
+import { useOptionalI18n } from '../../theme/ThemeProvider.tsx';
 import type { AiDraftDoc, AiDraftVersionDoc } from './draftingService.ts';
 
 export interface FirmDraftsState {
@@ -15,12 +17,13 @@ export interface FirmDraftsState {
 
 export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
   const { authReady, user, activeFirm, activeMembership } = useAuth();
+  const { locale } = useOptionalI18n();
 
   const [loadingDrafts, setLoadingDrafts] = useState(true);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [drafts, setDrafts] = useState<AiDraftDoc[]>([]);
   const [versions, setVersions] = useState<AiDraftVersionDoc[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<string | null>(null);
 
   const isActiveMember = Boolean(activeMembership && activeMembership.status === 'ACTIVE');
   const roles = activeMembership?.roles ?? [];
@@ -37,7 +40,7 @@ export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
     }
 
     setLoadingDrafts(true);
-    setError(null);
+    setRawError(null);
     const firmId = activeFirm.firmId;
     const isOwner = activeFirm.ownerUid === user.uid;
 
@@ -62,7 +65,7 @@ export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
         setLoadingDrafts(false);
       },
       (err) => {
-        setError(`خطا در دریافت فهرست پیش‌نویس‌ها: ${err.message}`);
+        setRawError(err instanceof Error && err.message.trim() ? err.message : ' ');
         setLoadingDrafts(false);
       },
     );
@@ -106,13 +109,17 @@ export function useFirmDrafts(selectedDraftId: string | null): FirmDraftsState {
         setLoadingVersions(false);
       },
       (err) => {
-        setError(`خطا در دریافت تاریخچه نسخه‌های پیش‌نویس: ${err.message}`);
+        setRawError(err instanceof Error && err.message.trim() ? err.message : ' ');
         setLoadingVersions(false);
       },
     );
 
     return () => unsubVersions();
   }, [authReady, user, activeFirm, isActiveMember, canUseAi, selectedDraftId]);
+
+  const error = rawError
+    ? localizeErrorMessage(rawError, locale, 'ai.draftsLoadFailed')
+    : null;
 
   return {
     loadingDrafts,

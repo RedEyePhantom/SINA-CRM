@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { hasPermission } from '../../../shared/auth/roles.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { db } from '../../lib/firebase.ts';
+import { useOptionalI18n } from '../../theme/ThemeProvider.tsx';
 import type {
   CaseExpenseDoc,
   InvoiceDoc,
@@ -23,9 +25,10 @@ export interface FirmFinanceState {
 
 export function useFirmFinance(audience: 'staff' | 'portal' = 'staff'): FirmFinanceState {
   const { authReady, user, activeFirm, activeMembership } = useAuth();
+  const { locale } = useOptionalI18n();
 
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<InvoiceDoc[]>([]);
   const [installments, setInstallments] = useState<InvoiceInstallmentDoc[]>([]);
   const [payments, setPayments] = useState<PaymentRecordDoc[]>([]);
@@ -50,13 +53,13 @@ export function useFirmFinance(audience: 'staff' | 'portal' = 'staff'): FirmFina
       setPayments([]);
       setExpenses([]);
       setLedgerEntries([]);
-      setError(null);
+      setRawError(null);
       setLoading(false);
       return;
     }
 
     setLoading(true);
-    setError(null);
+    setRawError(null);
     const firmId = activeFirm.firmId;
     const isOwner = activeFirm.ownerUid === user.uid;
 
@@ -82,7 +85,7 @@ export function useFirmFinance(audience: 'staff' | 'portal' = 'staff'): FirmFina
 
     const onFinErr = (sub: string) => (err: unknown) => {
       console.error(`[useFirmFinance] listener error on ${sub}`, err);
-      setError(err instanceof Error ? err.message : 'خطا در همگام‌سازی اطلاعات مالی');
+      setRawError(err instanceof Error ? err.message : ' ');
       setLoading(false);
     };
 
@@ -158,6 +161,8 @@ export function useFirmFinance(audience: 'staff' | 'portal' = 'staff'): FirmFina
     canReadStaffFinance,
     canReadPortalFinance,
   ]);
+
+  const error = rawError ? localizeErrorMessage(rawError, locale, 'common.actionFailed') : null;
 
   return {
     loading,

@@ -8,9 +8,12 @@ import {
   where,
 } from 'firebase/firestore';
 import { isStaffRoleList } from '../../../shared/auth/roles.ts';
+import { translate } from '../../../shared/localization/i18n.ts';
+import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { db } from '../../lib/firebase.ts';
 import { OperationType } from '../../lib/firestoreErrors.ts';
+import { useOptionalI18n } from '../../theme/ThemeProvider.tsx';
 import type {
   ClientInquiryDoc,
   ClientRecordDoc,
@@ -35,16 +38,23 @@ export interface FirmCrmState {
   consultations: ConsultationDoc[];
 }
 
-function formatListenerError(err: unknown, op: OperationType, path: string): string {
+function formatListenerError(
+  err: unknown,
+  op: OperationType,
+  path: string,
+  locale: LocaleMode,
+): string {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
-    return `دسترسی خواندن اطلاعات در مسیر ${path} تایید نشد.`;
+    return translate(locale, 'crm.listener.permissionDenied', { path });
   }
-  return `خطا در همگام‌سازی لحظه‌ای (${op}): ${msg}`;
+  return translate(locale, 'crm.listener.syncFailed', { op, msg });
 }
 
 export function useFirmCrm(): FirmCrmState {
   const { authReady, user, activeFirm, activeMembership } = useAuth();
+  const i18n = useOptionalI18n();
+  const locale: LocaleMode = i18n?.locale ?? 'fa';
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +106,7 @@ export function useFirmCrm(): FirmCrmState {
 
     const onSubError = (op: OperationType, path: string) => (err: unknown) => {
       console.error(`[useFirmCrm] listener error on ${path}`, err);
-      setError(formatListenerError(err, op, path));
+      setError(formatListenerError(err, op, path, locale));
       setLoading(false);
     };
 
@@ -190,7 +200,7 @@ export function useFirmCrm(): FirmCrmState {
       unsubConflicts();
       unsubConsultations();
     };
-  }, [authReady, user, activeFirm, isStaff]);
+  }, [authReady, user, activeFirm, isStaff, locale]);
 
   return {
     loading,

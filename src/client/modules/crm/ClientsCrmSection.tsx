@@ -14,18 +14,18 @@ import {
 import { isTestDataId } from '../../../shared/admin/dataLifecycle.ts';
 import { hasPermission, isStaffRoleList } from '../../../shared/auth/roles.ts';
 import {
-  CLIENT_LIFECYCLE_LABELS_FA,
   CLIENT_LIFECYCLE_STAGES,
-  CONFLICT_REVIEW_LABELS_FA,
-  CONSULTATION_STATUS_LABELS_FA,
   clientRecordSchema,
   findDuplicateClientMatch,
+  getClientLifecycleLabel,
+  getConflictReviewLabel,
+  getConsultationStatusLabel,
   type ClientLifecycleStage,
 } from '../../../shared/crm/crmTypes.ts';
-import { formatMoney } from '../../../shared/localization/currency.ts';
-import { formatJalaliDateTime, toLatinDigits, toPersianDigits } from '../../../shared/localization/jalali.ts';
-import { MATTER_STATUS_LABELS_FA } from '../../../shared/matters/matterTypes.ts';
-import { INVOICE_STATUS_LABELS_FA } from '../../../shared/finance/financeTypes.ts';
+import { getInvoiceStatusLabel } from '../../../shared/finance/financeTypes.ts';
+import { toLatinDigits } from '../../../shared/localization/jalali.ts';
+import { getMatterStatusLabel } from '../../../shared/matters/matterTypes.ts';
+import { localizeValidationMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
@@ -35,6 +35,7 @@ import { ErrorState } from '../../design-system/States.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { seedIsolatedTestData } from '../admin/dataManagementService.ts';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import { useFirmFinance } from '../finance/useFirmFinance.ts';
@@ -82,6 +83,7 @@ export function ClientsCrmSection({
   const { matters } = useFirmMatters(null, 'staff');
   const { invoices } = useFirmFinance('staff');
   const { notify } = useToast();
+  const { locale, t, localizeError, formatMoney, formatDateTime, formatDigits } = useI18n();
   const { requestDelete, DeleteConfirmModal } = useTrashableDelete(() => setEditingClient(null));
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -99,7 +101,7 @@ export function ClientsCrmSection({
   const [email, setEmail] = useState('');
   const [organizationName, setOrganizationName] = useState('');
   const [address, setAddress] = useState('');
-  const [category, setCategory] = useState('موکل حقیقی');
+  const [category, setCategory] = useState(() => t('crm.clients.defaultCategory'));
   const [lifecycleStage, setLifecycleStage] = useState<ClientLifecycleStage>('LEAD');
   const [assignedLawyerUid, setAssignedLawyerUid] = useState('');
   const [followUpDateJalali, setFollowUpDateJalali] = useState('');
@@ -132,6 +134,17 @@ export function ClientsCrmSection({
       setCreateOpen(true);
     }
   }, [autoOpenCreateSignal]);
+
+  useEffect(() => {
+    setCategory((prev) => {
+      const faDefault = 'موکل حقیقی';
+      const enDefault = 'Individual Client';
+      if (prev === faDefault || prev === enDefault) {
+        return t('crm.clients.defaultCategory');
+      }
+      return prev;
+    });
+  }, [locale, t]);
 
   const staffLawyers = useMemo(
     () => firmMemberships.filter((m) => m.status === 'ACTIVE' && isStaffRoleList(m.roles)),
@@ -193,23 +206,25 @@ export function ClientsCrmSection({
   const handleSeedQuickTestData = async () => {
     setSeedingSample(true);
     try {
-      const actorName = profile?.displayName ?? user.displayName ?? user.email ?? 'وکیل موسسه';
+      const actorName =
+        profile?.displayName ?? user.displayName ?? user.email ?? t('crm.clients.defaultLawyerActor');
       const res = await seedIsolatedTestData({
         firm: activeFirm,
         actorUid: user.uid,
         actorName,
         memberships: firmMemberships,
+        locale,
       });
       notify({
         tone: 'success',
-        title: 'داده‌های آزمایشی با موفقیت ثبت شدند',
-        description: `${toPersianDigits(res.createdCount)} رکورد نمونه در ماژول‌های موکلین، پرونده‌ها، وظایف و مالی ایجاد شد.`,
+        title: t('crm.clients.seedDoneTitle'),
+        description: t('crm.clients.seedDoneDesc', { count: res.createdCount }),
       });
     } catch (err) {
       notify({
         tone: 'error',
-        title: 'خطا در ایجاد داده‌های آزمایشی',
-        description: err instanceof Error ? err.message : 'عملیات ثبت داده‌های نمونه انجام نشد.',
+        title: t('crm.clients.seedErrTitle'),
+        description: localizeError(err, 'crm.clients.seedErrDefault'),
       });
     } finally {
       setSeedingSample(false);
@@ -234,8 +249,12 @@ export function ClientsCrmSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای اعتبارسنجی فرم موکل',
-        description: parsed.error.issues[0]?.message ?? 'ورودی‌ها را بررسی کنید.',
+        title: t('crm.clients.validationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -247,10 +266,14 @@ export function ClientsCrmSection({
     if (dup) {
       notify({
         tone: 'error',
-        title: 'رکورد تکراری شناسایی شد',
-        description: `${
-          dup.field === 'nationalId' ? 'شناسه ملی' : 'شماره موبایل'
-        } واردشده قبلاً برای «${dup.client.fullName}» ثبت شده است.`,
+        title: t('crm.clients.dupTitle'),
+        description: t('crm.clients.dupDesc', {
+          field:
+            dup.field === 'nationalId'
+              ? t('crm.clients.dupFieldNid')
+              : t('crm.clients.dupFieldMobile'),
+          name: dup.client.fullName,
+        }),
       });
       return;
     }
@@ -272,9 +295,13 @@ export function ClientsCrmSection({
       setAddress('');
       setFollowUpDateJalali('');
       setInternalNotes('');
-      notify({ tone: 'success', title: 'پرونده ارتباطی موکل با موفقیت ثبت شد' });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در ثبت موکل' });
+      notify({ tone: 'success', title: t('crm.clients.createdToast') });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.clients.createErr'),
+        description: localizeError(err),
+      });
     } finally {
       setCreating(false);
     }
@@ -319,8 +346,12 @@ export function ClientsCrmSection({
     if (!parsed.success) {
       notify({
         tone: 'error',
-        title: 'خطای اعتبارسنجی مشخصات موکل',
-        description: parsed.error.issues[0]?.message ?? 'لطفاً فیلدهای فرم را بررسی کنید.',
+        title: t('crm.clients.editValidationTitle'),
+        description: localizeValidationMessage(
+          parsed.error.issues[0]?.message,
+          locale,
+          t('common.invalidValue'),
+        ),
       });
       return;
     }
@@ -333,10 +364,14 @@ export function ClientsCrmSection({
     if (dup) {
       notify({
         tone: 'error',
-        title: 'تداخل اطلاعات تکراری',
-        description: `${
-          dup.field === 'nationalId' ? 'شناسه ملی' : 'شماره موبایل'
-        } واردشده متعلق به «${dup.client.fullName}» است.`,
+        title: t('crm.clients.editDupTitle'),
+        description: t('crm.clients.editDupDesc', {
+          field:
+            dup.field === 'nationalId'
+              ? t('crm.clients.dupFieldNid')
+              : t('crm.clients.dupFieldMobile'),
+          name: dup.client.fullName,
+        }),
       });
       return;
     }
@@ -354,9 +389,13 @@ export function ClientsCrmSection({
         onboardingEngagementSigned: chkEngagement,
       });
       setEditingClient(null);
-      notify({ tone: 'success', title: 'اطلاعات و چک‌لیست موکل به‌روزرسانی شد' });
-    } catch {
-      notify({ tone: 'error', title: 'خطا در ذخیره تغییرات موکل' });
+      notify({ tone: 'success', title: t('crm.clients.updatedToast') });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.clients.updateErr'),
+        description: localizeError(err),
+      });
     } finally {
       setSavingEdit(false);
     }
@@ -385,12 +424,16 @@ export function ClientsCrmSection({
       setEditingClient(null);
       notify({
         tone: result.matchCount > 0 ? 'warning' : 'info',
-        title: 'پایش تعارض منافع ثبت شد',
-        description: `${toPersianDigits(result.matchCount)} مورد تشابه یافت شد؛ نتیجه برای تصمیم انسانی به بخش تعارض منافع ارسال گردید.`,
+        title: t('crm.clients.conflictRanToastTitle'),
+        description: t('crm.clients.conflictRanToastDesc', { count: result.matchCount }),
       });
       onOpenConflictsTab?.();
-    } catch {
-      notify({ tone: 'error', title: 'خطا در اجرای پایش تعارض' });
+    } catch (err) {
+      notify({
+        tone: 'error',
+        title: t('crm.clients.conflictRunErr'),
+        description: localizeError(err),
+      });
     } finally {
       setRunningConflict(false);
     }
@@ -399,7 +442,7 @@ export function ClientsCrmSection({
   const columns: ColumnDef<ClientRecordDoc>[] = [
     {
       key: 'name',
-      header: 'نام موکل / متقاضی',
+      header: t('crm.clients.colName'),
       sortValue: (c) => c.fullName,
       render: (c) => (
         <div>
@@ -408,7 +451,7 @@ export function ClientsCrmSection({
             <TestDataBadge id={c.clientId} />
           </div>
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-            {c.clientType === 'LEGAL_ENTITY' ? 'شخص حقوقی' : 'شخص حقیقی'}
+            {c.clientType === 'LEGAL_ENTITY' ? t('crm.clients.typeLegal') : t('crm.clients.typeNatural')}
             {c.organizationName ? ` · ${c.organizationName}` : ''}
           </p>
         </div>
@@ -416,32 +459,32 @@ export function ClientsCrmSection({
     },
     {
       key: 'contact',
-      header: 'تماس و شناسه',
+      header: t('crm.clients.colContact'),
       render: (c) => (
         <div className="text-xs font-mono tabular-nums text-[#475569] dark:text-[#CBD5E1]">
-          <p>{c.mobile ? toPersianDigits(c.mobile) : '—'}</p>
+          <p>{c.mobile ? formatDigits(c.mobile) : '—'}</p>
           <p className="text-[#64748B] dark:text-[#94A3B8]">
-            {c.nationalId ? `شناسه: ${toPersianDigits(c.nationalId)}` : 'بدون شناسه'}
+            {c.nationalId ? t('crm.clients.idPrefix', { id: formatDigits(c.nationalId) }) : t('crm.clients.noId')}
           </p>
         </div>
       ),
     },
     {
       key: 'stage',
-      header: 'مرحله چرخه حیات',
+      header: t('crm.clients.colStage'),
       render: (c) => (
         <StatusBadge
           tone={lifecycleTone(c.lifecycleStage)}
-          label={CLIENT_LIFECYCLE_LABELS_FA[c.lifecycleStage]}
+          label={getClientLifecycleLabel(c.lifecycleStage, locale)}
         />
       ),
     },
     {
       key: 'conflict',
-      header: 'تعارض منافع',
+      header: t('crm.clients.colConflict'),
       render: (c) => {
         if (c.conflictCheckStatus === 'NOT_RUN') {
-          return <StatusBadge tone="neutral" label="اجرا نشده" />;
+          return <StatusBadge tone="neutral" label={t('crm.clients.conflictNotRun')} />;
         }
         const tone: StatusTone =
           c.conflictCheckStatus === 'CLEARED'
@@ -452,14 +495,14 @@ export function ClientsCrmSection({
         return (
           <StatusBadge
             tone={tone}
-            label={CONFLICT_REVIEW_LABELS_FA[c.conflictCheckStatus]}
+            label={getConflictReviewLabel(c.conflictCheckStatus, locale)}
           />
         );
       },
     },
     {
       key: 'checklist',
-      header: 'تکمیل پذیرش',
+      header: t('crm.clients.colChecklist'),
       numeric: true,
       render: (c) => {
         const done = [
@@ -470,28 +513,28 @@ export function ClientsCrmSection({
         ].filter(Boolean).length;
         return (
           <span className="text-xs font-mono tabular-nums">
-            {toPersianDigits(done)} / ۴
+            {t('crm.clients.checklistFraction', { done })}
           </span>
         );
       },
     },
     {
       key: 'lawyer',
-      header: 'وکیل مسئول',
+      header: t('crm.clients.colLawyer'),
       render: (c) => (
         <span className="text-xs text-[#475569] dark:text-[#CBD5E1]">
-          {c.assignedLawyerName || 'تعیین نشده'}
+          {c.assignedLawyerName || t('crm.clients.unassignedLawyer')}
         </span>
       ),
     },
     {
       key: 'actions',
-      header: 'اقدام',
+      header: t('common.edit'),
       align: 'end',
       render: (c) => (
         <div className="inline-flex items-center gap-1.5">
           <Button size="sm" variant="outline" onClick={() => openEditDialog(c)}>
-            جزئیات و ویرایش
+            {t('crm.clients.detailsEditBtn')}
           </Button>
           {canWrite && (
             <Button
@@ -503,13 +546,13 @@ export function ClientsCrmSection({
                   collectionPath: `firms/${activeFirm.firmId}/clients`,
                   docId: c.clientId,
                   title: c.fullName,
-                  subtitle: c.mobile ? toPersianDigits(c.mobile) : c.category,
+                  subtitle: c.mobile ? formatDigits(c.mobile) : c.category,
                   record: c as unknown as Record<string, unknown>,
                   dependencyContext: { matters, invoices, consultations },
                 })
               }
               icon={<Trash2 className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />}
-              aria-label={`حذف موکل ${c.fullName}`}
+              aria-label={t('crm.clients.deleteAria', { name: c.fullName })}
             />
           )}
         </div>
@@ -524,11 +567,11 @@ export function ClientsCrmSection({
           <Users className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           <div>
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              مدیریت موکلین و چرخه ۱۱ مرحله‌ای ارتباط (CRM)
+              {t('crm.clients.title')}
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-              مجموع پرونده‌های ارتباطی ثبت‌شده: {toPersianDigits(clients.length)} مورد
-              {testClientsCount > 0 && ` (شامل ${toPersianDigits(testClientsCount)} موکل آزمایشی)`}
+              {t('crm.clients.countSummary', { count: clients.length })}
+              {testClientsCount > 0 && t('crm.clients.countTestSuffix', { count: testClientsCount })}
             </p>
           </div>
         </div>
@@ -542,7 +585,7 @@ export function ClientsCrmSection({
               onClick={() => void handleSeedQuickTestData()}
               icon={<FlaskConical className="h-4 w-4" aria-hidden="true" />}
             >
-              ایجاد داده‌های آزمایشی
+              {t('crm.clients.seedTestBtn')}
             </Button>
           )}
           {canWrite && (
@@ -550,7 +593,7 @@ export function ClientsCrmSection({
               onClick={() => setCreateOpen(true)}
               icon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
             >
-              ثبت موکل یا سرنخ جدید
+              {t('crm.clients.createBtn')}
             </Button>
           )}
         </div>
@@ -558,8 +601,8 @@ export function ClientsCrmSection({
 
       {crmError && (
         <ErrorState
-          title="خطا در دریافت فهرست موکلین"
-          description={crmError}
+          title={t('crm.clients.loadErrTitle')}
+          description={localizeError(crmError)}
         />
       )}
 
@@ -568,37 +611,37 @@ export function ClientsCrmSection({
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
           <div className="md:col-span-2">
             <Input
-              label="جستجو در نام، شناسه ملی، موبایل، ایمیل یا سازمان"
-              placeholder="نام موکل، شماره تماس یا عنوان شرکت..."
+              label={t('crm.clients.searchLabel')}
+              placeholder={t('crm.clients.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
           <Select
-            label="مرحله چرخه حیات"
+            label={t('crm.clients.stageFilterLabel')}
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value as 'ALL' | ClientLifecycleStage)}
             options={[
-              { value: 'ALL', label: `همه مراحل (${toPersianDigits(clients.length)})` },
+              { value: 'ALL', label: t('crm.clients.stageAll', { count: clients.length }) },
               ...CLIENT_LIFECYCLE_STAGES.map((stage) => ({
                 value: stage,
-                label: CLIENT_LIFECYCLE_LABELS_FA[stage],
+                label: getClientLifecycleLabel(stage, locale),
               })),
             ]}
           />
           <Select
-            label="نوع رکورد (واقعی / آزمایشی)"
+            label={t('crm.clients.sourceFilterLabel')}
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value as 'ALL' | 'REAL_ONLY' | 'TEST_ONLY')}
             options={[
-              { value: 'ALL', label: `همه رکوردها (${toPersianDigits(clients.length)})` },
+              { value: 'ALL', label: t('crm.clients.sourceAll', { count: clients.length }) },
               {
                 value: 'REAL_ONLY',
-                label: `موکلین واقعی (${toPersianDigits(clients.length - testClientsCount)})`,
+                label: t('crm.clients.sourceReal', { count: clients.length - testClientsCount }),
               },
               {
                 value: 'TEST_ONLY',
-                label: `داده‌های آزمایشی (${toPersianDigits(testClientsCount)})`,
+                label: t('crm.clients.sourceTest', { count: testClientsCount }),
               },
             ]}
           />
@@ -611,17 +654,15 @@ export function ClientsCrmSection({
         rowKey={(c) => c.clientId}
         loading={loading}
         pageSize={10}
-        emptyTitle="موکلی با این شرایط یافت نشد"
+        emptyTitle={t('crm.clients.emptyTitle')}
         emptyDescription={
-          clients.length === 0
-            ? 'هنوز موکل یا داده آزمایشی در این موسسه ثبت نشده است. می‌توانید اولین موکل را ثبت کنید یا مجموعه داده‌های آزمایشی را ایجاد نمایید.'
-            : 'جستجو یا فیلترهای انتخاب‌شده را تغییر دهید تا موکلین موجود نمایش داده شوند.'
+          clients.length === 0 ? t('crm.clients.emptyDescZero') : t('crm.clients.emptyDescFiltered')
         }
         emptyAction={
           <div className="flex flex-wrap items-center justify-center gap-2.5">
             {canWrite && (
               <Button onClick={() => setCreateOpen(true)} icon={<UserPlus className="h-4 w-4" />}>
-                ثبت اولین موکل
+                {t('crm.clients.createFirstBtn')}
               </Button>
             )}
             {canManageData && testClientsCount === 0 && (
@@ -631,7 +672,7 @@ export function ClientsCrmSection({
                 onClick={() => void handleSeedQuickTestData()}
                 icon={<FlaskConical className="h-4 w-4" />}
               >
-                تولید داده‌های آزمایشی
+                {t('crm.clients.seedTestEmptyBtn')}
               </Button>
             )}
           </div>
@@ -643,37 +684,37 @@ export function ClientsCrmSection({
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         size="lg"
-        title="ثبت موکل یا سرنخ جدید"
-        description="اطلاعات موکل به‌صورت ایزوله در فضای همین موسسه ذخیره می‌شود."
+        title={t('crm.clients.createDialogTitle')}
+        description={t('crm.clients.createDialogDesc')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setCreateOpen(false)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button type="submit" form="create-client-form" loading={creating}>
-              ثبت رکورد موکل
+              {t('crm.clients.createSubmitBtn')}
             </Button>
           </>
         }
       >
         <form id="create-client-form" onSubmit={(e) => void handleCreateClient(e)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input
-            label="نام کامل / عنوان شرکت"
+            label={t('crm.clients.fieldFullName')}
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
           />
           <Select
-            label="نوع شخصیت"
+            label={t('crm.clients.fieldClientType')}
             value={clientType}
             onChange={(e) => setClientType(e.target.value as 'NATURAL_PERSON' | 'LEGAL_ENTITY')}
             options={[
-              { value: 'NATURAL_PERSON', label: 'شخص حقیقی' },
-              { value: 'LEGAL_ENTITY', label: 'شخص حقوقی (شرکت/موسسه)' },
+              { value: 'NATURAL_PERSON', label: t('crm.clients.typeNatural') },
+              { value: 'LEGAL_ENTITY', label: t('crm.clients.typeLegalFull') },
             ]}
           />
           <Input
-            label="شناسه ملی (۱۰ یا ۱۱ رقم)"
+            label={t('crm.clients.fieldNationalId')}
             dir="ltr"
             className="text-end font-mono tabular-nums"
             placeholder="0079421792"
@@ -681,7 +722,7 @@ export function ClientsCrmSection({
             onChange={(e) => setNationalId(e.target.value)}
           />
           <Input
-            label="شماره موبایل"
+            label={t('crm.clients.fieldMobile')}
             dir="ltr"
             className="text-end font-mono tabular-nums"
             placeholder="09123456789"
@@ -689,7 +730,7 @@ export function ClientsCrmSection({
             onChange={(e) => setMobile(e.target.value)}
           />
           <Input
-            label="ایمیل (اختیاری)"
+            label={t('crm.clients.fieldEmailOptional')}
             type="email"
             dir="ltr"
             className="text-end"
@@ -697,30 +738,30 @@ export function ClientsCrmSection({
             onChange={(e) => setEmail(e.target.value)}
           />
           <Input
-            label="سازمان / شرکت مرتبط"
+            label={t('crm.clients.fieldOrg')}
             value={organizationName}
             onChange={(e) => setOrganizationName(e.target.value)}
           />
           <Input
-            label="دسته‌بندی موکل"
+            label={t('crm.clients.fieldCategory')}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           />
           <Select
-            label="مرحله اولیه چرخه"
+            label={t('crm.clients.fieldInitialStage')}
             value={lifecycleStage}
             onChange={(e) => setLifecycleStage(e.target.value as ClientLifecycleStage)}
             options={CLIENT_LIFECYCLE_STAGES.map((stage) => ({
               value: stage,
-              label: CLIENT_LIFECYCLE_LABELS_FA[stage],
+              label: getClientLifecycleLabel(stage, locale),
             }))}
           />
           <Select
-            label="وکیل مسئول (اختیاری)"
+            label={t('crm.clients.fieldLawyerOptional')}
             value={assignedLawyerUid}
             onChange={(e) => setAssignedLawyerUid(e.target.value)}
             options={[
-              { value: '', label: 'انتخاب نشده' },
+              { value: '', label: t('crm.clients.unselectedOption') },
               ...staffLawyers.map((m) => ({
                 value: m.uid,
                 label: m.memberDisplayName,
@@ -728,7 +769,7 @@ export function ClientsCrmSection({
             ]}
           />
           <Input
-            label="یادآور پیگیری (جلالی)"
+            label={t('crm.clients.fieldFollowUp')}
             dir="ltr"
             className="text-end font-mono tabular-nums"
             placeholder="1405/02/15"
@@ -737,14 +778,14 @@ export function ClientsCrmSection({
           />
           <div className="sm:col-span-2">
             <Input
-              label="نشانی (اختیاری)"
+              label={t('crm.clients.fieldAddressOptional')}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
             />
           </div>
           <div className="sm:col-span-2">
             <Textarea
-              label="یادداشت داخلی تیم حقوقی"
+              label={t('crm.clients.fieldInternalNotes')}
               value={internalNotes}
               onChange={(e) => setInternalNotes(e.target.value)}
             />
@@ -757,10 +798,10 @@ export function ClientsCrmSection({
         open={Boolean(editingClient)}
         onClose={() => setEditingClient(null)}
         size="lg"
-        title={`پرونده ارتباطی: ${editingClient?.fullName ?? ''}`}
+        title={t('crm.clients.editDialogTitle', { name: editingClient?.fullName ?? '' })}
         description={
           editingClient?.createdAt
-            ? `تاریخ ثبت: ${formatJalaliDateTime(editingClient.createdAt.toDate())}`
+            ? t('crm.clients.registeredAt', { date: formatDateTime(editingClient.createdAt.toDate()) })
             : undefined
         }
         footer={
@@ -775,14 +816,14 @@ export function ClientsCrmSection({
                     collectionPath: `firms/${activeFirm.firmId}/clients`,
                     docId: editingClient.clientId,
                     title: editingClient.fullName,
-                    subtitle: editingClient.mobile ? toPersianDigits(editingClient.mobile) : editingClient.category,
+                    subtitle: editingClient.mobile ? formatDigits(editingClient.mobile) : editingClient.category,
                     record: editingClient as unknown as Record<string, unknown>,
                     dependencyContext: { matters, invoices, consultations },
                   })
                 }
                 icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
               >
-                حذف موکل
+                {t('crm.clients.deleteBtn')}
               </Button>
             )}
             {canRunConflict && editingClient && (
@@ -793,15 +834,15 @@ export function ClientsCrmSection({
                 onClick={() => void handleRunConflictForClient(editingClient)}
                 icon={<ShieldAlert className="h-4 w-4" aria-hidden="true" />}
               >
-                پایش تعارض منافع
+                {t('crm.clients.runConflictBtn')}
               </Button>
             )}
             <Button variant="ghost" size="sm" onClick={() => setEditingClient(null)}>
-              بستن
+              {t('common.close')}
             </Button>
             {canWrite && detailTab === 'profile' && (
               <Button size="sm" loading={savingEdit} onClick={() => void handleSaveClientChanges()}>
-                ذخیره تغییرات
+                {t('common.save')}
               </Button>
             )}
           </>
@@ -810,7 +851,7 @@ export function ClientsCrmSection({
         {editingClient && (
           <div className="flex flex-col gap-5">
             {/* Dialog Tabs */}
-            <div className="flex flex-wrap items-center gap-6 border-b border-[#DFD9CB] dark:border-[#222E42]" role="tablist" aria-label="جزئیات پرونده ارتباطی موکل">
+            <div className="flex flex-wrap items-center gap-6 border-b border-[#DFD9CB] dark:border-[#222E42]" role="tablist" aria-label={t('crm.clients.tabsAria')}>
               <button
                 type="button"
                 role="tab"
@@ -822,7 +863,7 @@ export function ClientsCrmSection({
                     : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
                 }`}
               >
-                مشخصات و چک‌لیست پذیرش
+                {t('crm.clients.tabProfile')}
               </button>
               <button
                 type="button"
@@ -835,13 +876,12 @@ export function ClientsCrmSection({
                     : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
                 }`}
               >
-                سوابق مرتبط (
-                {toPersianDigits(
-                  selectedClientMatters.length +
+                {t('crm.clients.tabRelations', {
+                  count:
+                    selectedClientMatters.length +
                     selectedClientConsultations.length +
                     selectedClientInvoices.length,
-                )}
-                )
+                })}
               </button>
             </div>
 
@@ -849,26 +889,26 @@ export function ClientsCrmSection({
               <div className="flex flex-col gap-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Input
-                    label="نام کامل / عنوان شرکت"
+                    label={t('crm.clients.fieldFullName')}
                     required
                     disabled={!canWrite}
                     value={editFullName}
                     onChange={(e) => setEditFullName(e.target.value)}
                   />
                   <Select
-                    label="نوع شخصیت"
+                    label={t('crm.clients.fieldClientType')}
                     disabled={!canWrite}
                     value={editClientType}
                     onChange={(e) =>
                       setEditClientType(e.target.value as 'NATURAL_PERSON' | 'LEGAL_ENTITY')
                     }
                     options={[
-                      { value: 'NATURAL_PERSON', label: 'شخص حقیقی' },
-                      { value: 'LEGAL_ENTITY', label: 'شخص حقوقی (شرکت/موسسه)' },
+                      { value: 'NATURAL_PERSON', label: t('crm.clients.typeNatural') },
+                      { value: 'LEGAL_ENTITY', label: t('crm.clients.typeLegalFull') },
                     ]}
                   />
                   <Input
-                    label="شناسه ملی (۱۰ یا ۱۱ رقم)"
+                    label={t('crm.clients.fieldNationalId')}
                     dir="ltr"
                     className="text-end font-mono tabular-nums"
                     disabled={!canWrite}
@@ -876,7 +916,7 @@ export function ClientsCrmSection({
                     onChange={(e) => setEditNationalId(e.target.value)}
                   />
                   <Input
-                    label="شماره موبایل"
+                    label={t('crm.clients.fieldMobile')}
                     dir="ltr"
                     className="text-end font-mono tabular-nums"
                     disabled={!canWrite}
@@ -884,7 +924,7 @@ export function ClientsCrmSection({
                     onChange={(e) => setEditMobile(e.target.value)}
                   />
                   <Input
-                    label="ایمیل"
+                    label={t('crm.clients.fieldEmail')}
                     type="email"
                     dir="ltr"
                     className="text-end"
@@ -893,35 +933,35 @@ export function ClientsCrmSection({
                     onChange={(e) => setEditEmail(e.target.value)}
                   />
                   <Input
-                    label="سازمان / شرکت مرتبط"
+                    label={t('crm.clients.fieldOrg')}
                     disabled={!canWrite}
                     value={editOrganization}
                     onChange={(e) => setEditOrganization(e.target.value)}
                   />
                   <Input
-                    label="دسته‌بندی موکل"
+                    label={t('crm.clients.fieldCategory')}
                     required
                     disabled={!canWrite}
                     value={editCategory}
                     onChange={(e) => setEditCategory(e.target.value)}
                   />
                   <Select
-                    label="مرحله چرخه حیات"
+                    label={t('crm.clients.colStage')}
                     disabled={!canWrite}
                     value={editStage}
                     onChange={(e) => setEditStage(e.target.value as ClientLifecycleStage)}
                     options={CLIENT_LIFECYCLE_STAGES.map((stage) => ({
                       value: stage,
-                      label: CLIENT_LIFECYCLE_LABELS_FA[stage],
+                      label: getClientLifecycleLabel(stage, locale),
                     }))}
                   />
                   <Select
-                    label="وکیل مسئول"
+                    label={t('crm.clients.fieldLawyer')}
                     disabled={!canWrite}
                     value={editLawyerUid}
                     onChange={(e) => setEditLawyerUid(e.target.value)}
                     options={[
-                      { value: '', label: 'انتخاب نشده' },
+                      { value: '', label: t('crm.clients.unselectedOption') },
                       ...staffLawyers.map((m) => ({
                         value: m.uid,
                         label: m.memberDisplayName,
@@ -929,7 +969,7 @@ export function ClientsCrmSection({
                     ]}
                   />
                   <Input
-                    label="تاریخ یادآور پیگیری (جلالی)"
+                    label={t('crm.clients.fieldFollowUpEdit')}
                     dir="ltr"
                     className="text-end font-mono tabular-nums"
                     placeholder="1405/02/20"
@@ -939,7 +979,7 @@ export function ClientsCrmSection({
                   />
                   <div className="sm:col-span-2">
                     <Input
-                      label="نشانی"
+                      label={t('crm.clients.fieldAddress')}
                       disabled={!canWrite}
                       value={editAddress}
                       onChange={(e) => setEditAddress(e.target.value)}
@@ -950,7 +990,7 @@ export function ClientsCrmSection({
                 <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-4">
                   <div className="flex items-center gap-2 mb-3 text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     <CheckSquare className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-                    <span>چک‌لیست پذیرش موکل</span>
+                    <span>{t('crm.clients.checklistTitle')}</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -960,7 +1000,7 @@ export function ClientsCrmSection({
                         checked={chkIdentity}
                         onChange={(e) => setChkIdentity(e.target.checked)}
                       />
-                      <span>احراز هویت و شناسه ملی</span>
+                      <span>{t('crm.clients.chkIdentity')}</span>
                     </label>
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
@@ -969,7 +1009,7 @@ export function ClientsCrmSection({
                         checked={chkConflict}
                         onChange={(e) => setChkConflict(e.target.checked)}
                       />
-                      <span>تایید انسانی عدم تعارض منافع</span>
+                      <span>{t('crm.clients.chkConflict')}</span>
                     </label>
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
@@ -978,7 +1018,7 @@ export function ClientsCrmSection({
                         checked={chkContact}
                         onChange={(e) => setChkContact(e.target.checked)}
                       />
-                      <span>تایید شماره تماس و نشانی</span>
+                      <span>{t('crm.clients.chkContact')}</span>
                     </label>
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
@@ -987,13 +1027,13 @@ export function ClientsCrmSection({
                         checked={chkEngagement}
                         onChange={(e) => setChkEngagement(e.target.checked)}
                       />
-                      <span>امضای قرارداد وکالت / مشاوره</span>
+                      <span>{t('crm.clients.chkEngagement')}</span>
                     </label>
                   </div>
                 </div>
 
                 <Textarea
-                  label="یادداشت داخلی (غیرقابل نمایش برای موکل)"
+                  label={t('crm.clients.fieldInternalNotesPrivate')}
                   disabled={!canWrite}
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
@@ -1002,10 +1042,12 @@ export function ClientsCrmSection({
                 <div className="flex items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
                   <UserCheck className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
                   <span>
-                    وضعیت فعلی تعارض منافع:{' '}
-                    {editingClient.conflictCheckStatus === 'NOT_RUN'
-                      ? 'هنوز اجرا نشده'
-                      : CONFLICT_REVIEW_LABELS_FA[editingClient.conflictCheckStatus]}
+                    {t('crm.clients.currentConflictStatus', {
+                      status:
+                        editingClient.conflictCheckStatus === 'NOT_RUN'
+                          ? t('crm.clients.conflictNotRunLong')
+                          : getConflictReviewLabel(editingClient.conflictCheckStatus, locale),
+                    })}
                   </span>
                 </div>
               </div>
@@ -1014,11 +1056,11 @@ export function ClientsCrmSection({
                 <section className="flex flex-col gap-2">
                   <h3 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-1.5">
                     <Briefcase className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-                    <span>پرونده‌های حقوقی مرتبط ({toPersianDigits(selectedClientMatters.length)})</span>
+                    <span>{t('crm.clients.relMattersTitle', { count: selectedClientMatters.length })}</span>
                   </h3>
                   {selectedClientMatters.length === 0 ? (
                     <p className="text-[#64748B] dark:text-[#94A3B8] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
-                      هنوز پرونده‌ای برای این موکل تشکیل نشده است.
+                      {t('crm.clients.relMattersEmpty')}
                     </p>
                   ) : (
                     <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
@@ -1027,10 +1069,13 @@ export function ClientsCrmSection({
                           <div>
                             <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{m.title}</p>
                             <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5 font-mono">
-                              {m.internalRef} · وکیل: {m.leadLawyerName}
+                              {t('crm.clients.relLawyerPrefix', {
+                                ref: m.internalRef,
+                                lawyer: m.leadLawyerName,
+                              })}
                             </p>
                           </div>
-                          <StatusBadge tone="info" label={MATTER_STATUS_LABELS_FA[m.status]} />
+                          <StatusBadge tone="info" label={getMatterStatusLabel(m.status, locale)} />
                         </div>
                       ))}
                     </div>
@@ -1040,11 +1085,11 @@ export function ClientsCrmSection({
                 <section className="flex flex-col gap-2">
                   <h3 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-1.5">
                     <MessageSquare className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-                    <span>سوابق مشاوره ({toPersianDigits(selectedClientConsultations.length)})</span>
+                    <span>{t('crm.clients.relConsultsTitle', { count: selectedClientConsultations.length })}</span>
                   </h3>
                   {selectedClientConsultations.length === 0 ? (
                     <p className="text-[#64748B] dark:text-[#94A3B8] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
-                      مشاوره‌ای برای این موکل ثبت نشده است.
+                      {t('crm.clients.relConsultsEmpty')}
                     </p>
                   ) : (
                     <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
@@ -1055,10 +1100,13 @@ export function ClientsCrmSection({
                               {con.assignedLawyerName}
                             </p>
                             <p className="text-[#64748B] dark:text-[#94A3B8] font-mono mt-0.5">
-                              {toPersianDigits(con.scheduledAtIso.replace('T', ' ').slice(0, 16))}
+                              {formatDigits(con.scheduledAtIso.replace('T', ' ').slice(0, 16))}
                             </p>
                           </div>
-                          <StatusBadge tone="neutral" label={CONSULTATION_STATUS_LABELS_FA[con.status]} />
+                          <StatusBadge
+                            tone="neutral"
+                            label={getConsultationStatusLabel(con.status, locale)}
+                          />
                         </div>
                       ))}
                     </div>
@@ -1068,11 +1116,11 @@ export function ClientsCrmSection({
                 <section className="flex flex-col gap-2">
                   <h3 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] inline-flex items-center gap-1.5">
                     <CreditCard className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
-                    <span>صورتحساب‌ها ({toPersianDigits(selectedClientInvoices.length)})</span>
+                    <span>{t('crm.clients.relInvoicesTitle', { count: selectedClientInvoices.length })}</span>
                   </h3>
                   {selectedClientInvoices.length === 0 ? (
                     <p className="text-[#64748B] dark:text-[#94A3B8] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
-                      صورتحسابی برای این موکل صادر نشده است.
+                      {t('crm.clients.relInvoicesEmpty')}
                     </p>
                   ) : (
                     <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
@@ -1081,12 +1129,15 @@ export function ClientsCrmSection({
                           <div>
                             <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{inv.title}</p>
                             <p className="text-[#64748B] dark:text-[#94A3B8] font-mono tabular-nums mt-0.5">
-                              {inv.invoiceNumber} · کل: {formatMoney(inv.totalAmount, inv.currencyUnit)}
+                              {t('crm.clients.relInvoiceAmount', {
+                                number: inv.invoiceNumber,
+                                amount: formatMoney(inv.totalAmount, inv.currencyUnit),
+                              })}
                             </p>
                           </div>
                           <StatusBadge
                             tone={inv.status === 'PAID' ? 'success' : 'warning'}
-                            label={INVOICE_STATUS_LABELS_FA[inv.status]}
+                            label={getInvoiceStatusLabel(inv.status, locale)}
                           />
                         </div>
                       ))}

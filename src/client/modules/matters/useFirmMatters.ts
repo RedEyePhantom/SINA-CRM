@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { isStaffRoleList } from '../../../shared/auth/roles.ts';
+import { translate } from '../../../shared/localization/i18n.ts';
+import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { db } from '../../lib/firebase.ts';
+import { useOptionalI18n } from '../../theme/ThemeProvider.tsx';
 import type {
   CaseReferenceDoc,
   MatterDoc,
@@ -29,6 +32,8 @@ export function useFirmMatters(
   audience: 'staff' | 'portal' = 'staff',
 ): FirmMattersState {
   const { authReady, user, activeFirm, activeMembership } = useAuth();
+  const i18n = useOptionalI18n();
+  const locale: LocaleMode = i18n?.locale ?? 'fa';
 
   const [loadingMatters, setLoadingMatters] = useState(true);
   const [loadingDetails, setLoadingDetails] = useState(false);
@@ -95,13 +100,13 @@ export function useFirmMatters(
       },
       (err) => {
         console.error('[useFirmMatters] listener error', err);
-        setError(err instanceof Error ? err.message : 'خطا در دریافت فهرست پرونده‌ها');
+        setError(err instanceof Error ? err.message : translate(locale, 'matters.loadErrDefault'));
         setLoadingMatters(false);
       },
     );
 
     return () => unsubMatters();
-  }, [authReady, user, activeFirm, isActiveMember, isStaff, audience]);
+  }, [authReady, user, activeFirm, isActiveMember, isStaff, audience, locale]);
 
   useEffect(() => {
     if (

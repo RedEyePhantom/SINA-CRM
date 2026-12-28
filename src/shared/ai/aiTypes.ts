@@ -53,6 +53,22 @@ export function getAiSourceCategoryLabel(category: AiSourceCategory, locale: Loc
   return (locale === 'en' ? AI_SOURCE_CATEGORY_LABELS_EN : AI_SOURCE_CATEGORY_LABELS_FA)[category] ?? category;
 }
 
+export const AI_SOURCE_SHORT_LABELS_FA: Record<AiSourceCategory, string> = {
+  PRIVATE_FIRM: 'داخلی',
+  OFFICIAL_LEGAL: 'قوانین',
+  INTERNET_RESEARCH: 'اینترنت',
+};
+
+export const AI_SOURCE_SHORT_LABELS_EN: Record<AiSourceCategory, string> = {
+  PRIVATE_FIRM: 'Internal',
+  OFFICIAL_LEGAL: 'Statutes',
+  INTERNET_RESEARCH: 'Web',
+};
+
+export function getAiSourceShortLabel(category: AiSourceCategory, locale: LocaleMode = 'fa'): string {
+  return (locale === 'en' ? AI_SOURCE_SHORT_LABELS_EN : AI_SOURCE_SHORT_LABELS_FA)[category] ?? category;
+}
+
 export const AI_REVIEW_STATUSES = [
   'PENDING_LAWYER_REVIEW',
   'APPROVED',
@@ -86,6 +102,27 @@ export const AI_CITATION_VERIFICATION_STATUSES = [
 ] as const;
 
 export type AiCitationVerificationStatus = (typeof AI_CITATION_VERIFICATION_STATUSES)[number];
+
+export const AI_CITATION_VERIFICATION_LABELS_FA: Record<AiCitationVerificationStatus, string> = {
+  GROUNDED_FIRM: 'مستند به پرونده',
+  UNVERIFIED_EXTERNAL: 'نیازمند تطبیق رسمی',
+};
+
+export const AI_CITATION_VERIFICATION_LABELS_EN: Record<AiCitationVerificationStatus, string> = {
+  GROUNDED_FIRM: 'Grounded in Matter',
+  UNVERIFIED_EXTERNAL: 'Needs Official Verification',
+};
+
+export function getAiCitationVerificationLabel(
+  status: AiCitationVerificationStatus,
+  locale: LocaleMode = 'fa',
+): string {
+  return (
+    (locale === 'en' ? AI_CITATION_VERIFICATION_LABELS_EN : AI_CITATION_VERIFICATION_LABELS_FA)[
+      status
+    ] ?? status
+  );
+}
 
 export const AI_RETENTION_POLICIES = [
   'ZERO_DATA_RETENTION',

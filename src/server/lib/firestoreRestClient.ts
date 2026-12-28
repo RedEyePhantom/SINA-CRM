@@ -384,7 +384,13 @@ export function createFirestoreRestClient(
   const maxReadRetries = Math.max(0, options.maxReadRetries ?? 2);
   const readBaseDelayMs = Math.max(0, options.readBaseDelayMs ?? 15);
 
-  const docsBaseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+  const rawEmulatorHost =
+    process.env.NODE_ENV !== 'production' ? process.env.FIRESTORE_EMULATOR_HOST?.trim() : undefined;
+  const firestoreOrigin = rawEmulatorHost
+    ? `http://${rawEmulatorHost.replace(/^https?:\/\//, '')}`
+    : 'https://firestore.googleapis.com';
+
+  const docsBaseUrl = `${firestoreOrigin}/v1/projects/${encodeURIComponent(
     projectId,
   )}/databases/${encodeURIComponent(databaseId)}/documents`;
 

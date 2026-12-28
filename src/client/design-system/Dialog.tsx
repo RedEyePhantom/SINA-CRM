@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
-import { useOptionalTheme } from '../theme/ThemeProvider.tsx';
+import { useOptionalI18n } from '../theme/ThemeProvider.tsx';
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -32,8 +32,7 @@ export function Dialog({
   size = 'md',
   maxWidthClass,
 }: DialogProps) {
-  const { locale } = useOptionalTheme();
-  const isEn = locale === 'en';
+  const { t } = useOptionalI18n();
   const titleId = useId();
   const descId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -97,7 +96,7 @@ export function Dialog({
           <button
             type="button"
             onClick={onClose}
-            aria-label={isEn ? 'Close dialog' : 'بستن پنجره'}
+            aria-label={t('common.closeDialogAria')}
             className="shrink-0 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-[#64748B] hover:text-[#0F172A] hover:bg-[#EFEAE0] dark:text-[#94A3B8] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63]"
           >
             <X className="h-4 w-4" aria-hidden="true" />

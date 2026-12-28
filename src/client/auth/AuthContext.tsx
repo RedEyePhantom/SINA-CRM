@@ -65,6 +65,7 @@ interface AuthContextValue {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (displayName: string, email: string, password: string) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
+  markCurrentSessionRevoked: () => void;
   signOutUser: () => Promise<void>;
 }
 
@@ -91,12 +92,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firmAuditLogs, setFirmAuditLogs] = useState<AuditLogDoc[]>([]);
 
   const prevUserUidRef = useRef<string | null>(null);
+  const currentSessionRevokedRef = useRef(false);
 
   useEffect(() => {
     void testFirestoreConnection();
 
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       const nextUid = nextUser?.uid ?? null;
+      if (prevUserUidRef.current !== nextUid) {
+        currentSessionRevokedRef.current = false;
+      }
       if (prevUserUidRef.current && prevUserUidRef.current !== nextUid) {
         clearRagCaches();
       }
@@ -409,23 +414,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await sendPasswordResetEmail(auth, email.trim().toLowerCase());
   }, []);
 
+  const markCurrentSessionRevoked = useCallback(() => {
+    currentSessionRevokedRef.current = true;
+  }, []);
+
   const signOutUser = useCallback(async () => {
     if (user) {
-      try {
-        await revokeServerSession(user, 'CURRENT_TOKEN');
-      } catch {
-        // Continue client logout even if offline
-      }
-      if (currentSessionId) {
+      const currentSessionDoc = currentSessionId
+        ? sessions.find((s) => s.sessionId === currentSessionId)
+        : undefined;
+      const alreadyRevoked =
+        currentSessionRevokedRef.current || currentSessionDoc?.status === 'REVOKED';
+      if (!alreadyRevoked) {
         try {
-          await revokeSession(user.uid, currentSessionId);
+          await revokeServerSession(user, 'CURRENT_TOKEN');
         } catch {
-          // Proceed with local signOut even if session revocation fails
+          // Continue client logout even if offline
+        }
+        if (currentSessionId) {
+          try {
+            await revokeSession(user.uid, currentSessionId);
+          } catch {
+            // Proceed with local signOut even if session revocation fails
+          }
         }
       }
     }
+    currentSessionRevokedRef.current = false;
     await signOut(auth);
-  }, [user, currentSessionId]);
+  }, [user, currentSessionId, sessions]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -451,6 +468,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithEmail,
       registerWithEmail,
       sendPasswordReset,
+      markCurrentSessionRevoked,
       signOutUser,
     }),
     [
@@ -475,6 +493,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithEmail,
       registerWithEmail,
       sendPasswordReset,
+      markCurrentSessionRevoked,
       signOutUser,
     ],
   );

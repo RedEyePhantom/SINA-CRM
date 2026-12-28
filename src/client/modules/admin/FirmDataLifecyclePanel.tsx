@@ -15,11 +15,10 @@ import {
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import {
   FACTORY_RESET_KEYWORD,
+  getTrashResourceLabel,
   parseAndVerifyBackupEnvelope,
-  TRASH_RESOURCE_LABELS_FA,
   type FirmBackupBundle,
 } from '../../../shared/admin/dataLifecycle.ts';
-import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog.tsx';
@@ -28,6 +27,7 @@ import { Input, Select } from '../../design-system/Input.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import {
   createFullFirmBackup,
   deleteFirmBackup,
@@ -49,21 +49,26 @@ import {
   type TrashEntryItem,
 } from './useFirmBackupsAndTrash.ts';
 
-function formatBytesFa(bytes: number): string {
-  if (bytes < 1024) return `${toPersianDigits(bytes)} بایت`;
-  if (bytes < 1024 * 1024) return `${toPersianDigits((bytes / 1024).toFixed(1))} کیلوبایت`;
-  return `${toPersianDigits((bytes / (1024 * 1024)).toFixed(2))} مگابایت`;
-}
-
 export function FirmDataLifecyclePanel() {
   const { user, profile, activeFirm, activeMembership, firmMemberships } = useAuth();
   const { notify } = useToast();
+  const { locale, t, formatDateTime, formatDigits, localizeError } = useI18n();
   const { trashEntries, backups, loading: hooksLoading } = useFirmBackupsAndTrash(true);
 
   const canManageData = activeMembership
     ? hasPermission(activeMembership.roles, 'firm.data.manage')
     : false;
-  const actorName = profile?.displayName ?? user?.displayName ?? user?.email ?? 'مدیر سامانه';
+  const actorName = profile?.displayName ?? user?.displayName ?? user?.email ?? t('lifecycle.defaultActor');
+
+  const formatBytesLocalized = (bytes: number): string => {
+    if (bytes < 1024) {
+      return t('lifecycle.bytesUnit', { value: formatDigits(bytes) });
+    }
+    if (bytes < 1024 * 1024) {
+      return t('lifecycle.kbUnit', { value: formatDigits((bytes / 1024).toFixed(1)) });
+    }
+    return t('lifecycle.mbUnit', { value: formatDigits((bytes / (1024 * 1024)).toFixed(2)) });
+  };
 
   // Progress & Status Banner
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -109,7 +114,7 @@ export function FirmDataLifecyclePanel() {
     if (!activeFirm || !user) return;
     setLoadingSummary(true);
     try {
-      const summary = await getTestDataSummary(activeFirm, user.uid);
+      const summary = await getTestDataSummary(activeFirm, user.uid, locale);
       setTestSummary(summary);
     } catch {
       // Keep quiet on initial transient checks
@@ -122,7 +127,7 @@ export function FirmDataLifecyclePanel() {
     if (canManageData && activeFirm && user) {
       void refreshTestSummary();
     }
-  }, [canManageData, activeFirm?.firmId, user?.uid]);
+  }, [canManageData, activeFirm?.firmId, user?.uid, locale]);
 
   const filteredTrash = useMemo(() => {
     const q = trashSearch.trim().toLowerCase();
@@ -130,7 +135,7 @@ export function FirmDataLifecyclePanel() {
       if (trashFilter === 'REAL_ONLY' && entry.isTestData) return false;
       if (trashFilter === 'TEST_ONLY' && !entry.isTestData) return false;
       if (!q) return true;
-      const typeLabel = TRASH_RESOURCE_LABELS_FA[entry.resourceType] ?? entry.resourceType;
+      const typeLabel = getTrashResourceLabel(entry.resourceType, locale);
       return (
         entry.title.toLowerCase().includes(q) ||
         (entry.subtitle ?? '').toLowerCase().includes(q) ||
@@ -138,7 +143,7 @@ export function FirmDataLifecyclePanel() {
         entry.originalId.toLowerCase().includes(q)
       );
     });
-  }, [trashEntries, trashSearch, trashFilter]);
+  }, [trashEntries, trashSearch, trashFilter, locale]);
 
   if (!user || !activeFirm || !activeMembership) {
     return null;
@@ -159,47 +164,53 @@ export function FirmDataLifecyclePanel() {
 
   // --- Handlers: Test Data ---
   const handleSeedTestData = async () => {
-    startProgress('SEED_TEST', 'ایجاد داده‌های آزمایشی ایزوله...');
+    startProgress('SEED_TEST', t('lifecycle.progress.seeding'));
     try {
       const res = await seedIsolatedTestData({
         firm: activeFirm,
         actorUid: user.uid,
         actorName,
         memberships: firmMemberships,
+        locale,
         onProgress: (pct, text) => {
           setProgressPct(pct);
           setProgressText(text);
         },
       });
       await refreshTestSummary();
-      const msg = `${toPersianDigits(res.createdCount)} رکورد آزمایشی واقعی‌نما در تمامی بخش‌ها ثبت شد.`;
+      const msg = t('lifecycle.test.seededMsg', { count: formatDigits(res.createdCount) });
       setStatusBanner({ tone: 'success', message: msg });
-      notify({ tone: 'success', title: 'داده‌های آزمایشی ایجاد شدند', description: msg });
+      notify({ tone: 'success', title: t('lifecycle.test.seededTitle'), description: msg });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'ایجاد داده‌های آزمایشی با خطا مواجه شد.';
+      const msg = localizeError(error, 'lifecycle.test.seedErrDefault');
       setStatusBanner({ tone: 'error', message: msg });
-      notify({ tone: 'error', title: 'خطا در ایجاد داده‌های آزمایشی', description: msg });
+      notify({ tone: 'error', title: t('lifecycle.test.seedErrTitle'), description: msg });
     } finally {
       finishProgress();
     }
   };
 
   const handlePurgeTestData = async () => {
-    startProgress('PURGE_TEST', 'در حال پاک‌سازی داده‌های آزمایشی...');
+    startProgress('PURGE_TEST', t('lifecycle.progress.purgingTest'));
     try {
-      const res = await purgeAllTestData(activeFirm, user.uid, (pct, text) => {
-        setProgressPct(pct);
-        setProgressText(text);
-      });
+      const res = await purgeAllTestData(
+        activeFirm,
+        user.uid,
+        (pct, text) => {
+          setProgressPct(pct);
+          setProgressText(text);
+        },
+        locale,
+      );
       await refreshTestSummary();
       setConfirmPurgeTestOpen(false);
-      const msg = `${toPersianDigits(res.deletedCount)} رکورد آزمایشی پاک‌سازی شد؛ داده‌های واقعی کاملاً حفظ شدند.`;
+      const msg = t('lifecycle.test.purgedMsg', { count: formatDigits(res.deletedCount) });
       setStatusBanner({ tone: 'success', message: msg });
-      notify({ tone: 'success', title: 'داده‌های آزمایشی پاک‌سازی شدند', description: msg });
+      notify({ tone: 'success', title: t('lifecycle.test.purgedTitle'), description: msg });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'پاک‌سازی داده‌های آزمایشی ناموفق بود.';
+      const msg = localizeError(error, 'lifecycle.test.purgeErrDefault');
       setStatusBanner({ tone: 'error', message: msg });
-      notify({ tone: 'error', title: 'خطا در پاک‌سازی', description: msg });
+      notify({ tone: 'error', title: t('lifecycle.test.purgeErrTitle'), description: msg });
     } finally {
       finishProgress();
     }
@@ -208,16 +219,17 @@ export function FirmDataLifecyclePanel() {
   // --- Handlers: Full Backup & Restore ---
   const handleCreateBackup = async (e: React.FormEvent) => {
     e.preventDefault();
-    startProgress('BACKUP', 'تهیه نسخه پشتیبان کامل...');
+    startProgress('BACKUP', t('lifecycle.progress.creatingBackup'));
     try {
       const res = await createFullFirmBackup({
         firm: activeFirm,
         actorUid: user.uid,
         actorName,
-        label: backupLabel || `نسخه پشتیبان کامل ${activeFirm.name}`,
+        label: backupLabel || t('lifecycle.defaultBackupLabel', { firm: activeFirm.name }),
         backupKind: 'MANUAL',
         destination: backupDest,
         includeTestData: includeTestInBackup,
+        locale,
         onProgress: (pct, text) => {
           setProgressPct(pct);
           setProgressText(text);
@@ -225,37 +237,41 @@ export function FirmDataLifecyclePanel() {
       });
       setBackupLabel('');
       const msg = res.fileResult?.cancelledByUser
-        ? `نسخه پشتیبان در خزانه ابری ثبت شد (${toPersianDigits(res.totalRecords)} رکورد)، اما ذخیره فایل محلی توسط کاربر لغو گردید.`
-        : `نسخه پشتیبان کامل با ${toPersianDigits(res.totalRecords)} رکورد و حجم ${formatBytesFa(res.totalBytes)} با موفقیت تهیه شد (SHA-256: ${res.checksumSha256.slice(0, 12)}...).`;
+        ? t('lifecycle.backup.savedCloudOnly', { count: formatDigits(res.totalRecords) })
+        : t('lifecycle.backup.savedFull', {
+            count: formatDigits(res.totalRecords),
+            size: formatBytesLocalized(res.totalBytes),
+            hash: res.checksumSha256.slice(0, 12),
+          });
       setStatusBanner({ tone: 'success', message: msg });
-      notify({ tone: 'success', title: 'پشتیبان‌گیری کامل انجام شد', description: msg });
+      notify({ tone: 'success', title: t('lifecycle.backup.createdTitle'), description: msg });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'تهیه نسخه پشتیبان با خطا مواجه شد.';
+      const msg = localizeError(error, 'lifecycle.backup.createErrDefault');
       setStatusBanner({ tone: 'error', message: msg });
-      notify({ tone: 'error', title: 'خطا در پشتیبان‌گیری', description: msg });
+      notify({ tone: 'error', title: t('lifecycle.backup.createErrTitle'), description: msg });
     } finally {
       finishProgress();
     }
   };
 
   const handleDownloadVaultBackup = async (item: BackupMetadataItem) => {
-    startProgress('DOWNLOAD_BACKUP', 'دریافت قطعات نسخه پشتیبان از خزانه...');
+    startProgress('DOWNLOAD_BACKUP', t('lifecycle.progress.downloadingVault'));
     try {
-      const jsonText = await loadBackupJsonFromVault(activeFirm, user.uid, item.backupId);
+      const jsonText = await loadBackupJsonFromVault(activeFirm, user.uid, item.backupId, locale);
       const fileName = `sina_${activeFirm.slug}_backup_${item.createdAtJalali.replace(/\//g, '-')}_${item.backupId.slice(-6)}.json`;
       const res = await saveBackupTextToUserDestination(fileName, jsonText);
       if (!res.cancelledByUser) {
         notify({
           tone: 'success',
-          title: 'فایل پشتیبان ذخیره شد',
-          description: `فایل ${res.fileName} با موفقیت ذخیره گردید.`,
+          title: t('lifecycle.backup.fileSavedTitle'),
+          description: t('lifecycle.backup.fileSavedDesc', { fileName: res.fileName }),
         });
       }
     } catch (error) {
       notify({
         tone: 'error',
-        title: 'خطا در دریافت فایل پشتیبان',
-        description: error instanceof Error ? error.message : 'امکان دریافت نسخه پشتیبان وجود ندارد.',
+        title: t('lifecycle.backup.downloadErrTitle'),
+        description: localizeError(error, 'lifecycle.backup.downloadErrDesc'),
       });
     } finally {
       finishProgress();
@@ -269,15 +285,15 @@ export function FirmDataLifecyclePanel() {
 
     try {
       const text = await file.text();
-      const verified = await parseAndVerifyBackupEnvelope(text);
+      const verified = await parseAndVerifyBackupEnvelope(text, locale);
       if (!verified.valid) {
-        notify({ tone: 'error', title: 'فایل پشتیبان نامعتبر است', description: verified.error });
+        notify({ tone: 'error', title: t('lifecycle.backup.invalidFileTitle'), description: verified.error });
         setStatusBanner({ tone: 'error', message: verified.error });
         return;
       }
       if (verified.bundle.firmId !== activeFirm.firmId) {
-        const msg = `این فایل متعلق به موسسه «${verified.bundle.firmName}» است و با موسسه فعلی مطابقت ندارد.`;
-        notify({ tone: 'error', title: 'عدم تطابق موسسه', description: msg });
+        const msg = t('lifecycle.backup.firmMismatchDesc', { firmName: verified.bundle.firmName });
+        notify({ tone: 'error', title: t('lifecycle.backup.firmMismatchTitle'), description: msg });
         setStatusBanner({ tone: 'error', message: msg });
         return;
       }
@@ -288,17 +304,21 @@ export function FirmDataLifecyclePanel() {
         parsedSummary: verified.bundle,
       });
     } catch {
-      notify({ tone: 'error', title: 'خطا در خواندن فایل', description: 'امکان خواندن فایل انتخاب‌شده وجود ندارد.' });
+      notify({
+        tone: 'error',
+        title: t('lifecycle.backup.readErrTitle'),
+        description: t('lifecycle.backup.readErrDesc'),
+      });
     }
   };
 
   const handleConfirmRestore = async () => {
     if (!restoreCandidate) return;
-    startProgress('RESTORE', 'در حال آماده‌سازی بازیابی نسخه پشتیبان...');
+    startProgress('RESTORE', t('lifecycle.progress.restoring'));
     try {
       const rawJson =
         restoreCandidate.source === 'VAULT' && restoreCandidate.backupId
-          ? await loadBackupJsonFromVault(activeFirm, user.uid, restoreCandidate.backupId)
+          ? await loadBackupJsonFromVault(activeFirm, user.uid, restoreCandidate.backupId, locale)
           : restoreCandidate.rawJson ?? '';
 
       const res = await restoreFirmBackup({
@@ -307,6 +327,7 @@ export function FirmDataLifecyclePanel() {
         actorName,
         rawJson,
         createPreRestoreBackup,
+        locale,
         onProgress: (pct, text) => {
           setProgressPct(pct);
           setProgressText(text);
@@ -314,13 +335,16 @@ export function FirmDataLifecyclePanel() {
       });
       setRestoreCandidate(null);
       await refreshTestSummary();
-      const msg = `${toPersianDigits(res.restoredCount)} سند از نسخه پشتیبان «${res.bundle.label}» با موفقیت بازیابی شد.`;
+      const msg = t('lifecycle.restore.doneMsg', {
+        count: formatDigits(res.restoredCount),
+        label: res.bundle.label,
+      });
       setStatusBanner({ tone: 'success', message: msg });
-      notify({ tone: 'success', title: 'بازیابی نسخه پشتیبان تکمیل شد', description: msg });
+      notify({ tone: 'success', title: t('lifecycle.restore.doneTitle'), description: msg });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'بازیابی نسخه پشتیبان ناموفق بود.';
+      const msg = localizeError(error, 'lifecycle.restore.errDefault');
       setStatusBanner({ tone: 'error', message: msg });
-      notify({ tone: 'error', title: 'خطا در بازیابی', description: msg });
+      notify({ tone: 'error', title: t('lifecycle.restore.errTitle'), description: msg });
     } finally {
       finishProgress();
     }
@@ -328,21 +352,22 @@ export function FirmDataLifecyclePanel() {
 
   const handleConfirmDeleteBackup = async () => {
     if (!deleteBackupTarget) return;
-    startProgress('DEL_BACKUP', 'حذف نسخه پشتیبان...');
+    startProgress('DEL_BACKUP', t('lifecycle.progress.deletingBackup'));
     try {
       await deleteFirmBackup(
         activeFirm,
         user.uid,
         deleteBackupTarget.backupId,
         deleteBackupTarget.label,
+        locale,
       );
       setDeleteBackupTarget(null);
-      notify({ tone: 'success', title: 'نسخه پشتیبان حذف شد' });
+      notify({ tone: 'success', title: t('lifecycle.backup.deletedTitle') });
     } catch (error) {
       notify({
         tone: 'error',
-        title: 'خطا در حذف نسخه پشتیبان',
-        description: error instanceof Error ? error.message : 'عملیات حذف انجام نشد.',
+        title: t('lifecycle.backup.deleteErrTitle'),
+        description: localizeError(error, 'lifecycle.backup.deleteErrDefault'),
       });
     } finally {
       finishProgress();
@@ -351,20 +376,22 @@ export function FirmDataLifecyclePanel() {
 
   // --- Handlers: Trash ---
   const handleRestoreTrashItem = async (entry: TrashEntryItem) => {
-    startProgress('RESTORE_TRASH', `بازیابی ${entry.title}...`);
+    startProgress('RESTORE_TRASH', t('lifecycle.progress.restoringTrash', { title: entry.title }));
     try {
-      await restoreFromTrash(activeFirm, user.uid, entry);
+      await restoreFromTrash(activeFirm, user.uid, entry, locale);
       await refreshTestSummary();
       notify({
         tone: 'success',
-        title: 'رکورد با موفقیت بازیابی شد',
-        description: `${TRASH_RESOURCE_LABELS_FA[entry.resourceType]} به بخش مربوطه بازگردانده شد.`,
+        title: t('lifecycle.trash.restoredTitle'),
+        description: t('lifecycle.trash.restoredDesc', {
+          label: getTrashResourceLabel(entry.resourceType, locale),
+        }),
       });
     } catch (error) {
       notify({
         tone: 'error',
-        title: 'خطا در بازیابی رکورد',
-        description: error instanceof Error ? error.message : 'امکان بازیابی وجود ندارد.',
+        title: t('lifecycle.trash.restoreErrTitle'),
+        description: localizeError(error, 'lifecycle.trash.restoreErrDefault'),
       });
     } finally {
       finishProgress();
@@ -373,17 +400,17 @@ export function FirmDataLifecyclePanel() {
 
   const handleConfirmPermanentTrashDelete = async () => {
     if (!permanentDeleteTarget) return;
-    startProgress('PURGE_TRASH', 'حذف قطعی از پایگاه داده...');
+    startProgress('PURGE_TRASH', t('lifecycle.progress.purgingTrash'));
     try {
-      await permanentlyDeleteTrash(activeFirm, user.uid, permanentDeleteTarget);
+      await permanentlyDeleteTrash(activeFirm, user.uid, permanentDeleteTarget, locale);
       setPermanentDeleteTarget(null);
       await refreshTestSummary();
-      notify({ tone: 'success', title: 'رکورد به‌صورت قطعی حذف شد' });
+      notify({ tone: 'success', title: t('lifecycle.trash.purgedTitle') });
     } catch (error) {
       notify({
         tone: 'error',
-        title: 'خطا در حذف قطعی',
-        description: error instanceof Error ? error.message : 'عملیات انجام نشد.',
+        title: t('lifecycle.trash.purgeErrTitle'),
+        description: localizeError(error, 'lifecycle.trash.purgeErrDefault'),
       });
     } finally {
       finishProgress();
@@ -398,21 +425,22 @@ export function FirmDataLifecyclePanel() {
         firm: activeFirm,
         actorUid: user.uid,
         actorName,
-        label: `پشتیبان پیش از بازنشانی (${activeFirm.name})`,
+        label: t('lifecycle.preResetBackupLabel', { firm: activeFirm.name }),
         backupKind: 'PRE_RESET',
         destination: 'LOCAL_AND_CLOUD',
         includeTestData: false,
+        locale,
       });
       notify({
         tone: 'success',
-        title: 'نسخه پشتیبان پیش از بازنشانی آماده شد',
-        description: `${toPersianDigits(res.totalRecords)} رکورد ذخیره گردید.`,
+        title: t('lifecycle.reset.preBackupTitle'),
+        description: t('lifecycle.reset.preBackupDesc', { count: formatDigits(res.totalRecords) }),
       });
     } catch (error) {
       notify({
         tone: 'error',
-        title: 'خطا در تهیه نسخه پشتیبان',
-        description: error instanceof Error ? error.message : 'پشتیبان‌گیری انجام نشد.',
+        title: t('lifecycle.reset.preBackupErrTitle'),
+        description: localizeError(error, 'lifecycle.reset.preBackupErrDefault'),
       });
     } finally {
       setPreResetBackupLoading(false);
@@ -420,7 +448,7 @@ export function FirmDataLifecyclePanel() {
   };
 
   const handleConfirmFactoryReset = async () => {
-    startProgress('FACTORY_RESET', 'اجرای بازنشانی کامل نرم‌افزار...');
+    startProgress('FACTORY_RESET', t('lifecycle.progress.factoryReset'));
     try {
       const res = await executeFactoryReset({
         firm: activeFirm,
@@ -428,6 +456,7 @@ export function FirmDataLifecyclePanel() {
         actorName,
         confirmationText: FACTORY_RESET_KEYWORD,
         createPreResetBackup: false,
+        locale,
         onProgress: (pct, text) => {
           setProgressPct(pct);
           setProgressText(text);
@@ -435,13 +464,13 @@ export function FirmDataLifecyclePanel() {
       });
       setFactoryResetOpen(false);
       await refreshTestSummary();
-      const msg = `بازنشانی کامل با موفقیت انجام شد (${toPersianDigits(res.deletedCount)} رکورد عملیاتی حذف و تنظیمات پایه بازگردانی شدند).`;
+      const msg = t('lifecycle.reset.doneMsg', { count: formatDigits(res.deletedCount) });
       setStatusBanner({ tone: 'success', message: msg });
-      notify({ tone: 'success', title: 'بازنشانی کامل نرم‌افزار انجام شد', description: msg });
+      notify({ tone: 'success', title: t('lifecycle.reset.doneTitle'), description: msg });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'عملیات بازنشانی کامل با خطا مواجه شد.';
+      const msg = localizeError(error, 'lifecycle.reset.errDefault');
       setStatusBanner({ tone: 'error', message: msg });
-      notify({ tone: 'error', title: 'خطا در بازنشانی کامل', description: msg });
+      notify({ tone: 'error', title: t('lifecycle.reset.errTitle'), description: msg });
     } finally {
       finishProgress();
     }
@@ -450,7 +479,7 @@ export function FirmDataLifecyclePanel() {
   const backupColumns: ColumnDef<BackupMetadataItem>[] = [
     {
       key: 'label',
-      header: 'عنوان نسخه پشتیبان',
+      header: t('lifecycle.col.backupTitle'),
       render: (b) => (
         <div className="flex flex-col gap-0.5">
           <span className="font-medium text-xs text-[#0F172A] dark:text-[#F4EFE6]">
@@ -464,7 +493,7 @@ export function FirmDataLifecyclePanel() {
     },
     {
       key: 'kind',
-      header: 'نوع',
+      header: t('lifecycle.col.kind'),
       render: (b) => (
         <StatusBadge
           tone={
@@ -476,35 +505,36 @@ export function FirmDataLifecyclePanel() {
           }
           label={
             b.backupKind === 'PRE_RESET'
-              ? 'پیش از بازنشانی'
+              ? t('lifecycle.kind.preReset')
               : b.backupKind === 'PRE_RESTORE'
-                ? 'پیش از بازیابی'
-                : 'نسخه کامل دستی'
+                ? t('lifecycle.kind.preRestore')
+                : t('lifecycle.kind.manual')
           }
         />
       ),
     },
     {
       key: 'date',
-      header: 'تاریخ و ساعت ثبت',
+      header: t('lifecycle.col.recordedAt'),
       render: (b) => (
         <span className="text-xs tabular-nums">
-          {b.createdAt ? formatJalaliDateTime(b.createdAt.toDate()) : b.createdAtJalali}
+          {b.createdAt ? formatDateTime(b.createdAt.toDate()) : formatDigits(b.createdAtJalali)}
         </span>
       ),
     },
     {
       key: 'stats',
-      header: 'حجم و رکوردها',
+      header: t('lifecycle.col.sizeAndCount'),
       render: (b) => (
         <span className="text-xs text-[#334155] dark:text-[#CBD5E1]">
-          {toPersianDigits(b.totalRecords)} رکورد • {formatBytesFa(b.totalBytes)}
+          {t('lifecycle.recordsCount', { count: formatDigits(b.totalRecords) })} •{' '}
+          {formatBytesLocalized(b.totalBytes)}
         </span>
       ),
     },
     {
       key: 'actions',
-      header: 'عملیات',
+      header: t('lifecycle.col.actions'),
       render: (b) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -514,7 +544,7 @@ export function FirmDataLifecyclePanel() {
             icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => void handleDownloadVaultBackup(b)}
           >
-            دریافت فایل
+            {t('lifecycle.btn.downloadFile')}
           </Button>
           {canManageData && (
             <>
@@ -531,13 +561,13 @@ export function FirmDataLifecyclePanel() {
                   })
                 }
               >
-                بازیابی
+                {t('lifecycle.btn.restore')}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 disabled={Boolean(busyAction)}
-                aria-label="حذف نسخه پشتیبان"
+                aria-label={t('lifecycle.aria.deleteBackup')}
                 onClick={() => setDeleteBackupTarget(b)}
               >
                 <Trash2 className="h-4 w-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
@@ -552,65 +582,65 @@ export function FirmDataLifecyclePanel() {
   const trashColumns: ColumnDef<TrashEntryItem>[] = [
     {
       key: 'title',
-      header: 'عنوان رکورد',
-      render: (t) => (
+      header: t('lifecycle.col.trashTitle'),
+      render: (entry) => (
         <div className="flex flex-col gap-0.5">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-medium text-xs text-[#0F172A] dark:text-[#F4EFE6]">
-              {t.title}
+              {entry.title}
             </span>
-            <TestDataBadge id={t.originalId} isTestData={t.isTestData} />
+            <TestDataBadge id={entry.originalId} isTestData={entry.isTestData} />
           </div>
-          {t.subtitle && (
-            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">{t.subtitle}</span>
+          {entry.subtitle && (
+            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">{entry.subtitle}</span>
           )}
         </div>
       ),
     },
     {
       key: 'type',
-      header: 'بخش',
-      render: (t) => (
+      header: t('lifecycle.col.section'),
+      render: (entry) => (
         <StatusBadge
           tone="neutral"
           showIcon={false}
-          label={TRASH_RESOURCE_LABELS_FA[t.resourceType] ?? t.resourceType}
+          label={getTrashResourceLabel(entry.resourceType, locale)}
         />
       ),
     },
     {
       key: 'deletedBy',
-      header: 'حذف‌کننده و زمان',
-      render: (t) => (
+      header: t('lifecycle.col.deletedBy'),
+      render: (entry) => (
         <div className="flex flex-col text-[11px] text-[#334155] dark:text-[#CBD5E1]">
-          <span>{t.deletedByName}</span>
+          <span>{entry.deletedByName}</span>
           <span className="tabular-nums text-[#64748B] dark:text-[#94A3B8]">
-            {t.deletedAt ? formatJalaliDateTime(t.deletedAt.toDate()) : 'لحظاتی پیش'}
+            {entry.deletedAt ? formatDateTime(entry.deletedAt.toDate()) : t('lifecycle.trash.momentAgo')}
           </span>
         </div>
       ),
     },
     {
       key: 'actions',
-      header: 'بازیابی / حذف قطعی',
-      render: (t) => (
+      header: t('lifecycle.col.trashActions'),
+      render: (entry) => (
         <div className="flex items-center gap-1.5">
           <Button
             size="sm"
             variant="outline"
             disabled={Boolean(busyAction)}
             icon={<ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => void handleRestoreTrashItem(t)}
+            onClick={() => void handleRestoreTrashItem(entry)}
           >
-            بازیابی
+            {t('lifecycle.btn.restore')}
           </Button>
           {canManageData && (
             <Button
               size="sm"
               variant="ghost"
               disabled={Boolean(busyAction)}
-              aria-label="حذف قطعی از سطل بازیافت"
-              onClick={() => setPermanentDeleteTarget(t)}
+              aria-label={t('lifecycle.aria.purgeTrash')}
+              onClick={() => setPermanentDeleteTarget(entry)}
             >
               <Trash2 className="h-4 w-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
             </Button>
@@ -620,9 +650,10 @@ export function FirmDataLifecyclePanel() {
     },
   ];
 
+  const percentSuffix = locale === 'en' ? '%' : '٪';
+
   return (
     <div className="flex flex-col gap-6">
-      {/* Live Operation Progress & Status Alert */}
       {(busyAction || statusBanner) && (
         <div
           className={`rounded-lg border p-4 ${
@@ -637,7 +668,10 @@ export function FirmDataLifecyclePanel() {
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between text-xs font-medium text-[#7D5A1D] dark:text-[#E5C17A]">
                 <span>{progressText}</span>
-                <span className="tabular-nums">{toPersianDigits(progressPct)}٪</span>
+                <span className="tabular-nums">
+                  {formatDigits(progressPct)}
+                  {percentSuffix}
+                </span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-[#FDFCF9] dark:bg-[#0D1420] overflow-hidden">
                 <div
@@ -662,14 +696,13 @@ export function FirmDataLifecyclePanel() {
                 onClick={() => setStatusBanner(null)}
                 className="text-xs underline opacity-80 hover:opacity-100 cursor-pointer"
               >
-                بستن
+                {t('lifecycle.banner.close')}
               </button>
             </div>
           )}
         </div>
       )}
 
-      {/* 1. Full Backup & Restore */}
       {canManageData && (
         <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -677,10 +710,10 @@ export function FirmDataLifecyclePanel() {
               <DatabaseBackup className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               <div>
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  پشتیبان‌گیری کامل و بازیابی
+                  {t('lifecycle.section.backupTitle')}
                 </h3>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  پشتیبان‌گیری یکپارچه با امضای SHA-256 از پرونده‌ها، اسناد، تنظیمات، مالی و پایگاه دانش
+                  {t('lifecycle.section.backupDesc')}
                 </p>
               </div>
             </div>
@@ -699,7 +732,7 @@ export function FirmDataLifecyclePanel() {
                 icon={<Upload className="h-4 w-4" aria-hidden="true" />}
                 onClick={() => fileInputRef.current?.click()}
               >
-                بازیابی از فایل (JSON)
+                {t('lifecycle.btn.restoreFromFile')}
               </Button>
             </div>
           </div>
@@ -707,30 +740,21 @@ export function FirmDataLifecyclePanel() {
           <form onSubmit={(e) => void handleCreateBackup(e)} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
             <div className="min-w-0">
               <Input
-                label="عنوان نسخه پشتیبان"
-                placeholder={`مثلاً: پشتیبان پایان ماه ${activeFirm.name}`}
+                label={t('lifecycle.input.backupLabel')}
+                placeholder={t('lifecycle.input.backupPlaceholder', { firm: activeFirm.name })}
                 value={backupLabel}
                 onChange={(e) => setBackupLabel(e.target.value)}
               />
             </div>
             <div className="min-w-0">
               <Select
-                label="محل ذخیره نسخه پشتیبان"
+                label={t('lifecycle.input.backupDest')}
                 value={backupDest}
                 onChange={(e) => setBackupDest(e.target.value as BackupSaveDestination)}
                 options={[
-                  {
-                    value: 'LOCAL_AND_CLOUD',
-                    label: 'خزانه ابری + ذخیره فایل در سیستم',
-                  },
-                  {
-                    value: 'LOCAL_FILE_ONLY',
-                    label: 'فقط ذخیره فایل در سیستم (JSON)',
-                  },
-                  {
-                    value: 'CLOUD_VAULT',
-                    label: 'فقط خزانه ابری پایگاه داده',
-                  },
+                  { value: 'LOCAL_AND_CLOUD', label: t('lifecycle.dest.localAndCloud') },
+                  { value: 'LOCAL_FILE_ONLY', label: t('lifecycle.dest.localOnly') },
+                  { value: 'CLOUD_VAULT', label: t('lifecycle.dest.cloudOnly') },
                 ]}
               />
             </div>
@@ -742,7 +766,7 @@ export function FirmDataLifecyclePanel() {
                   onChange={(e) => setIncludeTestInBackup(e.target.checked)}
                   className="rounded border-[#DFD9CB] dark:border-[#222E42] accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
-                <span>شامل داده‌های آزمایشی</span>
+                <span>{t('lifecycle.checkbox.includeTest')}</span>
               </label>
               <Button
                 type="submit"
@@ -750,7 +774,7 @@ export function FirmDataLifecyclePanel() {
                 disabled={Boolean(busyAction) && busyAction !== 'BACKUP'}
                 icon={<HardDriveDownload className="h-4 w-4" aria-hidden="true" />}
               >
-                تهیه نسخه پشتیبان
+                {t('lifecycle.btn.createBackup')}
               </Button>
             </div>
           </form>
@@ -760,13 +784,12 @@ export function FirmDataLifecyclePanel() {
             rows={backups}
             rowKey={(b) => b.backupId}
             loading={hooksLoading}
-            emptyTitle="نسخه پشتیبانی ثبت نشده است"
-            emptyDescription="با زدن دکمه «تهیه نسخه پشتیبان» یک کپی یکپارچه با امضای SHA-256 ذخیره می‌شود."
+            emptyTitle={t('lifecycle.empty.backupTitle')}
+            emptyDescription={t('lifecycle.empty.backupDesc')}
           />
         </section>
       )}
 
-      {/* 2. Isolated Test Data Manager */}
       {canManageData && (
         <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -774,10 +797,10 @@ export function FirmDataLifecyclePanel() {
               <FlaskConical className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               <div>
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  داده‌های آزمایشی ایزوله (میز کار و پورتال موکل)
+                  {t('lifecycle.section.testTitle')}
                 </h3>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  تمامی رکوردهای آزمایشی با پیشوند <span className="font-mono">td_</span> کاملاً جدا از اطلاعات واقعی شما ثبت و پاک‌سازی می‌شوند.
+                  {t('lifecycle.section.testDesc')}
                 </p>
               </div>
             </div>
@@ -789,7 +812,7 @@ export function FirmDataLifecyclePanel() {
                 icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => void refreshTestSummary()}
               >
-                بروزرسانی آمار
+                {t('lifecycle.btn.refreshStats')}
               </Button>
               <Button
                 size="sm"
@@ -799,7 +822,7 @@ export function FirmDataLifecyclePanel() {
                 icon={<FlaskConical className="h-4 w-4" aria-hidden="true" />}
                 onClick={() => void handleSeedTestData()}
               >
-                ایجاد داده‌های آزمایشی در تمام بخش‌ها
+                {t('lifecycle.btn.seedTest')}
               </Button>
               <Button
                 size="sm"
@@ -811,7 +834,7 @@ export function FirmDataLifecyclePanel() {
                 icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
                 onClick={() => setConfirmPurgeTestOpen(true)}
               >
-                حذف کامل داده‌های آزمایشی
+                {t('lifecycle.btn.purgeTest')}
               </Button>
             </div>
           </div>
@@ -820,11 +843,13 @@ export function FirmDataLifecyclePanel() {
             <div className="pt-4 border-t border-[#DFD9CB] dark:border-[#222E42]">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
-                  وضعیت فعلی داده‌های آزمایشی:
+                  {t('lifecycle.test.currentStatus')}
                 </span>
                 <StatusBadge
                   tone={testSummary.totalTestRecords > 0 ? 'info' : 'neutral'}
-                  label={`${toPersianDigits(testSummary.totalTestRecords)} رکورد آزمایشی فعال`}
+                  label={t('lifecycle.test.activeBadge', {
+                    count: formatDigits(testSummary.totalTestRecords),
+                  })}
                 />
               </div>
               <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-[#334155] dark:text-[#CBD5E1]">
@@ -834,13 +859,13 @@ export function FirmDataLifecyclePanel() {
                     <span key={label} className="inline-flex items-center gap-1.5">
                       <span>{label}:</span>
                       <strong className="tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
-                        {toPersianDigits(count)}
+                        {formatDigits(count)}
                       </strong>
                     </span>
                   ))}
                 {testSummary.totalTestRecords === 0 && (
                   <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                    در حال حاضر هیچ داده آزمایشی در پایگاه داده وجود ندارد.
+                    {t('lifecycle.test.noneFound')}
                   </span>
                 )}
               </div>
@@ -849,44 +874,43 @@ export function FirmDataLifecyclePanel() {
         </section>
       )}
 
-      {/* 3. Recoverable Recycle Bin */}
       <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <ArchiveRestore className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
             <div>
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                سطل بازیافت و بازیابی موارد حذف‌شده
+                {t('lifecycle.section.trashTitle')}
               </h3>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                رکوردهای حذف‌شده پیش از حذف قطعی در اینجا نگهداری می‌شوند و با یک کلیک قابل بازگردانی هستند.
+                {t('lifecycle.section.trashDesc')}
               </p>
             </div>
           </div>
           <StatusBadge
             tone={trashEntries.length > 0 ? 'warning' : 'neutral'}
-            label={`${toPersianDigits(trashEntries.length)} مورد در سطل بازیافت`}
+            label={t('lifecycle.trash.countBadge', { count: formatDigits(trashEntries.length) })}
           />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
           <div className="md:col-span-2 min-w-0">
             <Input
-              label="جستجو در موارد حذف‌شده"
-              placeholder="جستجو بر اساس عنوان، شناسه یا نوع بخش..."
+              label={t('lifecycle.trash.searchLabel')}
+              placeholder={t('lifecycle.trash.searchPlaceholder')}
               value={trashSearch}
               onChange={(e) => setTrashSearch(e.target.value)}
             />
           </div>
           <div className="min-w-0">
             <Select
-              label="فیلتر نوع داده"
+              label={t('lifecycle.trash.filterLabel')}
               value={trashFilter}
               onChange={(e) => setTrashFilter(e.target.value as 'ALL' | 'REAL_ONLY' | 'TEST_ONLY')}
               options={[
-                { value: 'ALL', label: 'همه موارد حذف‌شده' },
-                { value: 'REAL_ONLY', label: 'فقط داده‌های واقعی' },
-                { value: 'TEST_ONLY', label: 'فقط داده‌های آزمایشی' },
+                { value: 'ALL', label: t('lifecycle.trash.filterAll') },
+                { value: 'REAL_ONLY', label: t('lifecycle.trash.filterReal') },
+                { value: 'TEST_ONLY', label: t('lifecycle.trash.filterTest') },
               ]}
             />
           </div>
@@ -895,14 +919,13 @@ export function FirmDataLifecyclePanel() {
         <DataTable
           columns={trashColumns}
           rows={filteredTrash}
-          rowKey={(t) => t.trashId}
+          rowKey={(entry) => entry.trashId}
           loading={hooksLoading}
-          emptyTitle="سطل بازیافت خالی است"
-          emptyDescription="مورد حذف‌شده‌ای برای نمایش یا بازیابی وجود ندارد."
+          emptyTitle={t('lifecycle.empty.trashTitle')}
+          emptyDescription={t('lifecycle.empty.trashDesc')}
         />
       </section>
 
-      {/* 4. Factory Reset (Danger Zone) */}
       {canManageData && (
         <section className="rounded-lg border border-[#F5C6C6] dark:border-[#7F1D1D] bg-[#FDF2F2] dark:bg-[#281214] p-6 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -913,10 +936,10 @@ export function FirmDataLifecyclePanel() {
               />
               <div>
                 <h3 className="text-base font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
-                  بازنشانی کامل نرم‌افزار (Factory Reset)
+                  {t('lifecycle.section.resetTitle')}
                 </h3>
                 <p className="text-xs text-[#334155] dark:text-[#CBD5E1] mt-1 leading-6">
-                  تمامی اطلاعات عملیاتی موسسه (پرونده‌ها، موکلین، وظایف، اسناد، صورت‌حساب‌ها، پیام‌ها، پایگاه دانش، پیش‌نویس‌های AI و داده‌های آزمایشی) پاک‌سازی و تنظیمات به وضعیت اولیه بازگردانده می‌شود. حساب‌های کاربری، عضویت‌های تیم، خزانه نسخه‌های پشتیبان و گزارش‌های ممیزی حفظ می‌شوند.
+                  {t('lifecycle.section.resetDesc')}
                 </p>
               </div>
             </div>
@@ -926,107 +949,104 @@ export function FirmDataLifecyclePanel() {
               icon={<AlertTriangle className="h-4 w-4" aria-hidden="true" />}
               onClick={() => setFactoryResetOpen(true)}
             >
-              بازنشانی کامل نرم‌افزار
+              {t('lifecycle.btn.factoryReset')}
             </Button>
           </div>
         </section>
       )}
 
-      {/* Dialog: Confirm Purge Test Data */}
       <ConfirmDialog
         open={confirmPurgeTestOpen}
         onClose={() => setConfirmPurgeTestOpen(false)}
         onConfirm={handlePurgeTestData}
         loading={busyAction === 'PURGE_TEST'}
-        title="حذف کامل داده‌های آزمایشی"
-        description="آیا از پاک‌سازی تمام رکوردهای آزمایشی (دارای شناسه td_) مطمئن هستید؟"
+        title={t('lifecycle.dialog.purgeTestTitle')}
+        description={t('lifecycle.dialog.purgeTestDesc')}
         warningNotes={[
-          'فقط داده‌های آزمایشی در تمامی ماژول‌ها و سطل بازیافت حذف می‌شوند.',
-          'تمامی پرونده‌ها، موکلین، اسناد و اطلاعات مالی واقعی شما بدون تغییر حفظ خواهند شد.',
+          t('lifecycle.dialog.purgeTestWarn1'),
+          t('lifecycle.dialog.purgeTestWarn2'),
         ]}
-        confirmLabel="پاک‌سازی داده‌های آزمایشی"
+        confirmLabel={t('lifecycle.dialog.purgeTestConfirm')}
       />
 
-      {/* Dialog: Confirm Restore Backup */}
       <ConfirmDialog
         open={Boolean(restoreCandidate)}
         onClose={() => setRestoreCandidate(null)}
         onConfirm={handleConfirmRestore}
         loading={busyAction === 'RESTORE'}
         tone="warning"
-        title="تأیید نهایی بازیابی نسخه پشتیبان"
-        description={`آیا می‌خواهید وضعیت فعلی نرم‌افزار با اطلاعات نسخه پشتیبان «${restoreCandidate?.title ?? ''}» جایگزین شود؟`}
+        title={t('lifecycle.dialog.restoreTitle')}
+        description={t('lifecycle.dialog.restoreDesc', { title: restoreCandidate?.title ?? '' })}
         warningNotes={[
           ...(restoreCandidate?.parsedSummary
             ? [
-                `تعداد رکورد قابل بازیابی: ${toPersianDigits(restoreCandidate.parsedSummary.totalRecords)} — تاریخ نسخه: ${restoreCandidate.parsedSummary.createdAtJalali}`,
-                `امضای یکپارچگی SHA-256 تأیید شده است (${restoreCandidate.parsedSummary.checksumSha256?.slice(0, 12) ?? ''}).`,
+                t('lifecycle.dialog.restoreRecords', {
+                  count: formatDigits(restoreCandidate.parsedSummary.totalRecords),
+                  date: formatDigits(restoreCandidate.parsedSummary.createdAtJalali),
+                }),
+                t('lifecycle.dialog.restoreChecksum', {
+                  hash: restoreCandidate.parsedSummary.checksumSha256?.slice(0, 12) ?? '',
+                }),
               ]
-            : ['امضای یکپارچگی SHA-256 پیش از بازنویسی به‌طور خودکار بررسی می‌شود.']),
+            : [t('lifecycle.dialog.restoreChecksumPending')]),
           createPreRestoreBackup
-            ? 'پیش از بازیابی، یک نسخه پشتیبان خودکار از داده‌های فعلی در خزانه ذخیره می‌شود تا از بازنویسی ناخواسته جلوگیری شود.'
-            : 'توصیه می‌شود گزینه تهیه پشتیبان خودکار پیش از بازیابی فعال بماند.',
+            ? t('lifecycle.dialog.restoreAutoBackupOn')
+            : t('lifecycle.dialog.restoreAutoBackupOff'),
         ]}
-        confirmLabel="تأیید و اجرای بازیابی"
+        confirmLabel={t('lifecycle.dialog.restoreConfirm')}
         secondaryAction={{
           label: createPreRestoreBackup
-            ? '✓ پشتیبان‌گیری خودکار قبل از بازیابی فعال است'
-            : 'فعال‌سازی پشتیبان‌گیری خودکار قبل از بازیابی',
+            ? t('lifecycle.dialog.restoreToggleOn')
+            : t('lifecycle.dialog.restoreToggleOff'),
           onClick: () => setCreatePreRestoreBackup((prev) => !prev),
         }}
       />
 
-      {/* Dialog: Confirm Delete Backup */}
       <ConfirmDialog
         open={Boolean(deleteBackupTarget)}
         onClose={() => setDeleteBackupTarget(null)}
         onConfirm={handleConfirmDeleteBackup}
         loading={busyAction === 'DEL_BACKUP'}
-        title="حذف نسخه پشتیبان از خزانه"
-        description={`آیا از حذف نسخه پشتیبان «${deleteBackupTarget?.label ?? ''}» مطمئن هستید؟ این عمل غیرقابل بازگشت است.`}
-        confirmLabel="حذف نسخه پشتیبان"
+        title={t('lifecycle.dialog.deleteBackupTitle')}
+        description={t('lifecycle.dialog.deleteBackupDesc', { label: deleteBackupTarget?.label ?? '' })}
+        confirmLabel={t('lifecycle.dialog.deleteBackupConfirm')}
       />
 
-      {/* Dialog: Confirm Permanent Trash Delete */}
       <ConfirmDialog
         open={Boolean(permanentDeleteTarget)}
         onClose={() => setPermanentDeleteTarget(null)}
         onConfirm={handleConfirmPermanentTrashDelete}
         loading={busyAction === 'PURGE_TRASH'}
-        title="حذف قطعی از سطل بازیافت"
-        description={`رکورد «${permanentDeleteTarget?.title ?? ''}» برای همیشه از پایگاه داده حذف خواهد شد و دیگر قابل بازیابی نخواهد بود.`}
-        confirmLabel="حذف قطعی"
+        title={t('lifecycle.dialog.purgeTrashTitle')}
+        description={t('lifecycle.dialog.purgeTrashDesc', { title: permanentDeleteTarget?.title ?? '' })}
+        confirmLabel={t('lifecycle.dialog.purgeTrashConfirm')}
       />
 
-      {/* Dialog: Factory Reset with Mandatory 'RESET' Confirmation + Pre-Reset Backup */}
       <ConfirmDialog
         open={factoryResetOpen}
         onClose={() => setFactoryResetOpen(false)}
         onConfirm={handleConfirmFactoryReset}
         loading={busyAction === 'FACTORY_RESET'}
         tone="danger"
-        title="هشدار جدی: بازنشانی کامل نرم‌افزار"
-        description="این عملیات غیرقابل بازگشت است و تمام پرونده‌ها، موکلین، اسناد، فاکتورها، وظایف، پیام‌ها و پایگاه دانش را پاک کرده و تنظیمات را به وضعیت اولیه بازمی‌گرداند."
+        title={t('lifecycle.dialog.resetTitle')}
+        description={t('lifecycle.dialog.resetDesc')}
         warningNotes={[
-          'فایل‌های اصلی برنامه، کدها، عضویت تیم و گزارش‌های ممیزی امنیتی آسیب نمی‌بینند.',
-          'توصیه اکید می‌شود پیش از بازنشانی، دکمه تهیه نسخه پشتیبان کامل زیر را کلیک کنید.',
+          t('lifecycle.dialog.resetWarn1'),
+          t('lifecycle.dialog.resetWarn2'),
         ]}
         confirmKeyword={FACTORY_RESET_KEYWORD}
-        confirmKeywordLabel={`برای تأیید قطعی بازنشانی کامل، عبارت ${FACTORY_RESET_KEYWORD} را با حروف بزرگ انگلیسی وارد کنید`}
-        confirmLabel="اجرای بازنشانی کامل نرم‌افزار"
+        confirmKeywordLabel={t('lifecycle.dialog.resetKeywordLabel', { keyword: FACTORY_RESET_KEYWORD })}
+        confirmLabel={t('lifecycle.dialog.resetConfirm')}
         secondaryAction={{
-          label: 'تهیه نسخه پشتیبان پیش از بازنشانی',
+          label: t('lifecycle.dialog.resetPreBackupBtn'),
           loading: preResetBackupLoading,
           onClick: handlePreResetBackup,
         }}
       />
 
-      {/* Security Note Footer */}
       <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8] px-1">
         <ShieldCheck className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7] shrink-0" aria-hidden="true" />
-        <span>
-          تمام عملیات حذف، بازیابی، پشتیبان‌گیری و بازنشانی کامل فقط با سطح دسترسی مجاز و ثبت خودکار در گزارش ممیزی تغییرناپذیر انجام می‌شوند.
-        </span>
+        <span>{t('lifecycle.securityFooter')}</span>
       </div>
     </div>
   );

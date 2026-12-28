@@ -1,4 +1,4 @@
-import { useOptionalTheme } from '../theme/ThemeProvider.tsx';
+import { useOptionalI18n } from '../theme/ThemeProvider.tsx';
 
 interface BrandMarkProps {
   compact?: boolean;
@@ -55,7 +55,7 @@ export function BrandMark({
   compactOnMobile = false,
   className = '',
 }: BrandMarkProps) {
-  const { locale } = useOptionalTheme();
+  const { t } = useOptionalI18n();
   return (
     <span
       className={`inline-flex items-center gap-2 sm:gap-2.5 whitespace-nowrap ${
@@ -70,14 +70,14 @@ export function BrandMark({
               compactOnMobile ? 'truncate' : ''
             }`}
           >
-            {locale === 'en' ? 'Sina Legal Automation' : 'اتوماسیون حقوقی سینا'}
+            {t('brand.name')}
           </span>
           <span
             className={`mt-0.5 text-[9px] font-editorial tracking-[0.18em] uppercase text-[#8C6623] dark:text-[#D1AA63] ${
               compactOnMobile ? 'hidden sm:block' : ''
             }`}
           >
-            Sina Legal Chambers
+            {t('brand.wordmarkSub')}
           </span>
         </span>
       )}

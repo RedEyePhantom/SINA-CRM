@@ -19,12 +19,16 @@ import {
 } from 'lucide-react';
 import {
   AI_RETENTION_POLICIES,
-  AI_RETENTION_POLICY_LABELS_FA,
-  AI_REVIEW_STATUS_LABELS_FA,
   AI_SOURCE_CATEGORIES,
-  AI_SOURCE_CATEGORY_LABELS_FA,
   AI_TASK_MODES,
-  AI_TASK_MODE_LABELS_FA,
+  DEFAULT_CONSENT_NOTICE_FA,
+  getAiCitationVerificationLabel,
+  getAiRetentionPolicyLabel,
+  getAiReviewStatusLabel,
+  getAiSourceCategoryLabel,
+  getAiSourceShortLabel,
+  getAiTaskModeLabel,
+  getDefaultAiConsentNotice,
   type AiContextSnippet,
   type AiRetentionPolicy,
   type AiReviewStatus,
@@ -32,14 +36,14 @@ import {
   type AiTaskMode,
 } from '../../../shared/ai/aiTypes.ts';
 import { hasPermission } from '../../../shared/auth/roles.ts';
-import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
 import {
   KNOWLEDGE_SOURCE_TYPES,
-  KNOWLEDGE_SOURCE_TYPE_LABELS_FA,
-  KNOWLEDGE_VERIFICATION_LABELS_FA,
   KNOWLEDGE_VERIFICATION_STATUSES,
   buildRagContextSnippets,
   chunkKnowledgeText,
+  getKnowledgeSourceTypeLabel,
+  getKnowledgeVerificationLabel,
   isUnverifiedKnowledgeStatus,
   type KnowledgeSourceType,
   type KnowledgeVerificationStatus,
@@ -54,6 +58,7 @@ import { EmptyState, LoadingState } from '../../design-system/States.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import { useFirmDocuments } from '../documents/useFirmDocuments.ts';
 import { useFirmMatters } from '../matters/useFirmMatters.ts';
@@ -87,6 +92,7 @@ function getReviewTone(status: AiReviewStatus): StatusTone {
 export function AiAssistantSection() {
   const { user, profile, activeFirm, activeMembership, firmMemberships } = useAuth();
   const { notify } = useToast();
+  const { locale, t, formatDigits, formatDateTime } = useI18n();
 
   const roles = activeMembership?.roles ?? [];
   const isAdminRole = roles.includes('FIRM_OWNER') || roles.includes('FIRM_ADMIN');
@@ -299,7 +305,7 @@ export function AiAssistantSection() {
 
     if (!consentAcknowledged) {
       notify({
-        title: 'پیش از ارسال درخواست، تاییدیه بازبینی وکیل را علامت بزنید.',
+        title: t('ai.consentRequiredToast'),
         tone: 'warning',
       });
       return;
@@ -310,12 +316,15 @@ export function AiAssistantSection() {
       if (selectedMatter) {
         snippets.push({
           sourceType: 'MATTER_INFO',
-          label: `پرونده ${selectedMatter.internalRef} - ${selectedMatter.title}`,
+          label: t('ai.matterSnippetLabel', {
+            ref: selectedMatter.internalRef,
+            title: selectedMatter.title,
+          }),
           content: [
-            `عنوان پرونده: ${selectedMatter.title}`,
-            `موضوع و شرح: ${selectedMatter.description ?? 'ثبت نشده'}`,
-            `وضعیت فعلی: ${selectedMatter.status}`,
-            `موکل اصلی: ${selectedMatter.primaryClientName}`,
+            t('ai.matterSnippetTitle', { title: selectedMatter.title }),
+            t('ai.matterSnippetDesc', { desc: selectedMatter.description ?? t('common.notRecorded') }),
+            t('ai.matterSnippetStatus', { status: selectedMatter.status }),
+            t('ai.matterSnippetClient', { client: selectedMatter.primaryClientName }),
           ].join('\n'),
         });
       }
@@ -326,7 +335,7 @@ export function AiAssistantSection() {
         const body = docItem.extractedTextPreview || docItem.ocrSummary || docItem.description || docItem.title;
         snippets.push({
           sourceType: 'DOCUMENT_OCR',
-          label: `سند: ${docItem.title}`,
+          label: t('ai.docSnippetLabel', { title: docItem.title }),
           content: body.slice(0, 6000),
         });
       }
@@ -366,7 +375,7 @@ export function AiAssistantSection() {
         memberships: firmMemberships,
         policy: effectivePolicy,
         actorUid: user.uid,
-        actorName: profile?.displayName ?? user.email ?? 'عضو موسسه',
+        actorName: profile?.displayName ?? user.email ?? t('ai.defaultMemberName'),
         actorRoles: roles,
         existingSession: activeSession,
         matter: selectedMatter,
@@ -383,13 +392,13 @@ export function AiAssistantSection() {
       notify({
         title:
           ragHits.length > 0
-            ? `پاسخ با تکیه بر ${toPersianDigits(ragHits.length)} قطعه پایگاه دانش ثبت شد و در انتظار تایید وکیل است.`
-            : 'پاسخ دستیار هوشمند ثبت شد و در انتظار تایید وکیل است.',
+            ? t('ai.turnSavedRagToast', { count: ragHits.length })
+            : t('ai.turnSavedToast'),
         tone: 'success',
       });
     } catch (error) {
       notify({
-        title: error instanceof Error ? error.message : 'خطا در اجرای دستیار هوشمند.',
+        title: localizeErrorMessage(error, locale, 'ai.turnRunFailed'),
         tone: 'error',
       });
     } finally {
@@ -425,7 +434,7 @@ export function AiAssistantSection() {
         firm: activeFirm,
         memberships: firmMemberships,
         actorUid: user.uid,
-        actorName: profile?.displayName ?? user.email ?? 'عضو موسسه',
+        actorName: profile?.displayName ?? user.email ?? t('ai.defaultMemberName'),
         actorRoles: roles,
         matter: targetMatter,
         linkedDocumentId: kbLinkedDocId || undefined,
@@ -444,12 +453,15 @@ export function AiAssistantSection() {
       setKbLinkedDocId('');
       setKbRawText('');
       notify({
-        title: `منبع حقوقی با ${toPersianDigits(result.chunkCount)} قطعه و مدل ${result.modelName} در پایگاه دانش ثبت شد.`,
+        title: t('ai.kbIngestSuccessToast', {
+          count: result.chunkCount,
+          model: result.modelName,
+        }),
         tone: 'success',
       });
     } catch (error) {
       notify({
-        title: error instanceof Error ? error.message : 'ثبت منبع در پایگاه دانش ناموفق بود.',
+        title: localizeErrorMessage(error, locale, 'ai.kbIngestFailed'),
         tone: 'error',
       });
     } finally {
@@ -470,7 +482,7 @@ export function AiAssistantSection() {
         firm: activeFirm,
         memberships: firmMemberships,
         actorUid: user.uid,
-        actorName: profile?.displayName ?? user.email ?? 'وکیل مسئول',
+        actorName: profile?.displayName ?? user.email ?? t('ai.defaultCounselName'),
         actorRoles: roles,
         source,
         sourceChunks: matchingChunks,
@@ -478,12 +490,12 @@ export function AiAssistantSection() {
         isActive: nextActive,
       });
       notify({
-        title: `وضعیت منبع «${source.title}» به‌روزرسانی شد.`,
+        title: t('ai.kbUpdatedToast', { title: source.title }),
         tone: 'success',
       });
     } catch (error) {
       notify({
-        title: error instanceof Error ? error.message : 'به‌روزرسانی وضعیت منبع ناموفق بود.',
+        title: localizeErrorMessage(error, locale, 'ai.kbUpdateFailed'),
         tone: 'error',
       });
     } finally {
@@ -514,12 +526,12 @@ export function AiAssistantSection() {
         },
       });
       notify({
-        title: 'تنظیمات حاکمیت و رضایت هوش مصنوعی ذخیره شد.',
+        title: t('ai.govSavedToast'),
         tone: 'success',
       });
     } catch (error) {
       notify({
-        title: error instanceof Error ? error.message : 'ذخیره سیاست حاکمیتی ناموفق بود.',
+        title: localizeErrorMessage(error, locale, 'ai.govSaveFailed'),
         tone: 'error',
       });
     } finally {
@@ -534,7 +546,7 @@ export function AiAssistantSection() {
       await reviewAiAssistantMessage({
         firm: activeFirm,
         actorUid: user.uid,
-        actorName: profile?.displayName ?? user.email ?? 'وکیل مسئول',
+        actorName: profile?.displayName ?? user.email ?? t('ai.defaultCounselName'),
         actorRoles: roles,
         message: reviewTarget.message,
         reviewStatus: reviewTarget.decision,
@@ -543,12 +555,12 @@ export function AiAssistantSection() {
       setReviewTarget(null);
       setReviewNote('');
       notify({
-        title: 'وضعیت بازبینی و تایید وکیل ثبت شد.',
+        title: t('ai.reviewSavedToast'),
         tone: 'success',
       });
     } catch (error) {
       notify({
-        title: error instanceof Error ? error.message : 'ثبت بررسی وکیل ناموفق بود.',
+        title: localizeErrorMessage(error, locale, 'ai.reviewSaveFailed'),
         tone: 'error',
       });
     } finally {
@@ -559,30 +571,30 @@ export function AiAssistantSection() {
   const auditColumns: ColumnDef<AiUsageLogDoc>[] = [
     {
       key: 'actorName',
-      header: 'کاربر درخواست‌کننده',
+      header: t('ai.auditColActor'),
       render: (row) => (
         <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.actorName}</span>
       ),
     },
     {
       key: 'taskMode',
-      header: 'حالت دستیار',
+      header: t('ai.auditColMode'),
       render: (row) => (
         <span className="text-xs text-[#334155] dark:text-[#CBD5E1]">
-          {AI_TASK_MODE_LABELS_FA[row.taskMode]}
+          {getAiTaskModeLabel(row.taskMode, locale)}
         </span>
       ),
     },
     {
       key: 'sources',
-      header: 'منابع مجاز',
+      header: t('ai.auditColSources'),
       render: (row) => (
         <div className="flex flex-wrap gap-1">
           {row.enabledSources.map((src) => (
             <StatusBadge
               key={src}
               tone={src === 'INTERNET_RESEARCH' ? 'warning' : 'info'}
-              label={src === 'PRIVATE_FIRM' ? 'داخلی' : src === 'OFFICIAL_LEGAL' ? 'قوانین' : 'اینترنت'}
+              label={getAiSourceShortLabel(src, locale)}
               showIcon={false}
             />
           ))}
@@ -591,7 +603,7 @@ export function AiAssistantSection() {
     },
     {
       key: 'modelName',
-      header: 'مدل و پرونده',
+      header: t('ai.auditColModelMatter'),
       render: (row) => (
         <div className="text-xs text-[#64748B] dark:text-[#94A3B8]">
           <span className="font-mono text-[#0F172A] dark:text-[#F4EFE6]">{row.modelName}</span>
@@ -601,10 +613,10 @@ export function AiAssistantSection() {
     },
     {
       key: 'createdAt',
-      header: 'زمان اجرا',
+      header: t('ai.auditColCreatedAt'),
       render: (row) => (
         <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-          {row.createdAt ? formatJalaliDateTime(row.createdAt.toDate()) : 'در حال ثبت...'}
+          {row.createdAt ? formatDateTime(row.createdAt.toDate()) : t('ai.auditRecording')}
         </span>
       ),
     },
@@ -614,16 +626,22 @@ export function AiAssistantSection() {
     return (
       <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
         <EmptyState
-          title="دسترسی محدود به اعضای حقوقی مجاز"
-          description="استفاده از دستیار هوشمند حقوقی و مشاهده نشست‌های تحلیلی تنها برای مالک، مدیر موسسه، وکلا و دستیاران حقوقی مجاز فعال است."
+          title={t('ai.restrictedTitle')}
+          description={t('ai.restrictedDesc')}
         />
       </div>
     );
   }
 
   if (loading || !effectivePolicy) {
-    return <LoadingState label="در حال بارگذاری دستیار هوشمند و سیاست‌های حاکمیتی..." />;
+    return <LoadingState label={t('ai.loadingWorkspace')} />;
   }
+
+  const safeNotice = effectivePolicy.consentNoticeFa ?? '';
+  const displayConsentNotice =
+    safeNotice.trim() === DEFAULT_CONSENT_NOTICE_FA
+      ? getDefaultAiConsentNotice(locale)
+      : safeNotice;
 
   return (
     <div className="flex flex-col gap-6">
@@ -636,10 +654,10 @@ export function AiAssistantSection() {
             </div>
             <div className="min-w-0">
               <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                دستیار هوشمند حقوقی موسسه
+                {t('ai.headerTitle')}
               </h2>
               <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
-                پاسخ‌گویی مستند بر بستر سرور موسسه، جداسازی منابع مجاز، استناد تفکیک‌شده و الزام تایید انسانی وکیل
+                {t('ai.headerDesc')}
               </p>
             </div>
           </div>
@@ -647,25 +665,25 @@ export function AiAssistantSection() {
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge
               tone={effectivePolicy.aiEnabled ? 'success' : 'danger'}
-              label={effectivePolicy.aiEnabled ? 'هوش مصنوعی فعال' : 'غیرفعال توسط مدیر'}
+              label={effectivePolicy.aiEnabled ? t('ai.statusEnabled') : t('ai.statusDisabledByAdmin')}
             />
-            <StatusBadge tone="info" label="تایید اجباری وکیل فعال" showIcon={false} />
+            <StatusBadge tone="info" label={t('ai.statusMandatoryReview')} showIcon={false} />
           </div>
         </div>
 
         <div
           role="tablist"
-          aria-label="بخش‌های دستیار هوشمند"
+          aria-label={t('ai.tabsAria')}
           className="mt-5 flex items-center gap-6 overflow-x-auto border-t border-[#DFD9CB] dark:border-[#222E42] pt-4"
         >
           {(
             [
-              ['assistant', 'دستیار و پرسش حقوقی', <Sparkles key="i" className="h-4 w-4" aria-hidden="true" />],
-              ['analysis', 'تحلیل عمیق سند', <FileSearch key="i" className="h-4 w-4" aria-hidden="true" />],
-              ['drafting', 'پیش‌نویس‌سازی و نسخه', <FileSignature key="i" className="h-4 w-4" aria-hidden="true" />],
-              ['knowledge', `پایگاه دانش و RAG (${toPersianDigits(knowledgeSources.length)})`, <BookOpen key="i" className="h-4 w-4" aria-hidden="true" />],
-              ['governance', 'حاکمیت، منابع و رضایت', <ShieldCheck key="i" className="h-4 w-4" aria-hidden="true" />],
-              ['audit', `تاریخچه مصرف (${toPersianDigits(usageLogs.length)})`, <History key="i" className="h-4 w-4" aria-hidden="true" />],
+              ['assistant', t('ai.tabAssistant'), <Sparkles key="i" className="h-4 w-4" aria-hidden="true" />],
+              ['analysis', t('ai.tabAnalysis'), <FileSearch key="i" className="h-4 w-4" aria-hidden="true" />],
+              ['drafting', t('ai.tabDrafting'), <FileSignature key="i" className="h-4 w-4" aria-hidden="true" />],
+              ['knowledge', t('ai.tabKnowledge', { count: knowledgeSources.length }), <BookOpen key="i" className="h-4 w-4" aria-hidden="true" />],
+              ['governance', t('ai.tabGovernance'), <ShieldCheck key="i" className="h-4 w-4" aria-hidden="true" />],
+              ['audit', t('ai.tabAudit', { count: usageLogs.length }), <History key="i" className="h-4 w-4" aria-hidden="true" />],
             ] as Array<[AiWorkspaceTab, string, React.ReactNode]>
           ).map(([id, label, icon]) => (
             <button
@@ -704,17 +722,17 @@ export function AiAssistantSection() {
           <div className="lg:col-span-4 min-w-0 flex flex-col gap-3 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4 h-fit">
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                نشست‌های تحلیلی ({toPersianDigits(sessions.length)})
+                {t('ai.sessionsTitle', { count: sessions.length })}
               </h3>
               <Button size="sm" variant="secondary" onClick={handleStartNewSession}>
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>نشست جدید</span>
+                <span>{t('ai.newSessionBtn')}</span>
               </Button>
             </div>
 
             {sessions.length === 0 ? (
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-4">
-                هنوز نشستی ثبت نشده است. نخستین پرسش یا درخواست تحلیل خود را در پنل مقابل ثبت کنید.
+                {t('ai.sessionsEmpty')}
               </p>
             ) : (
               <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] overflow-hidden max-h-[540px] overflow-y-auto">
@@ -739,11 +757,11 @@ export function AiAssistantSection() {
                           <TestDataBadge id={s.sessionId} />
                         </div>
                         <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8] shrink-0">
-                          {toPersianDigits(s.messageCount)} نوبت
+                          {t('ai.turnsCount', { count: s.messageCount })}
                         </span>
                       </div>
                       <p className="mt-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                        {AI_TASK_MODE_LABELS_FA[s.taskMode]}
+                        {getAiTaskModeLabel(s.taskMode, locale)}
                         {s.matterInternalRef ? ` · ${s.matterInternalRef}` : ''}
                       </p>
                     </button>
@@ -767,12 +785,18 @@ export function AiAssistantSection() {
                       <TestDataBadge id={activeSession.sessionId} />
                     </div>
                     <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                      ایجادکننده: {activeSession.createdByName}
-                      {activeSession.lastModelName ? ` · مدل: ${activeSession.lastModelName}` : ''}
+                      {t('ai.sessionCreatorMeta', { name: activeSession.createdByName })}
+                      {activeSession.lastModelName
+                        ? ` · ${t('ai.sessionModelMeta', { model: activeSession.lastModelName })}`
+                        : ''}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <StatusBadge tone="info" label={AI_TASK_MODE_LABELS_FA[activeSession.taskMode]} showIcon={false} />
+                    <StatusBadge
+                      tone="info"
+                      label={getAiTaskModeLabel(activeSession.taskMode, locale)}
+                      showIcon={false}
+                    />
                     {canUseAi && (
                       <Button
                         size="sm"
@@ -785,21 +809,21 @@ export function AiAssistantSection() {
                             collectionPath: 'aiSessions',
                             docId: activeSession.sessionId,
                             title: activeSession.title,
-                            subtitle: AI_TASK_MODE_LABELS_FA[activeSession.taskMode],
+                            subtitle: getAiTaskModeLabel(activeSession.taskMode, locale),
                             record: activeSession as unknown as Record<string, unknown>,
                           })
                         }
                       >
-                        حذف نشست
+                        {t('ai.deleteSessionBtn')}
                       </Button>
                     )}
                   </div>
                 </div>
 
                 {loadingMessages ? (
-                  <LoadingState label="در حال بارگذاری پیام‌ها و استنادات نشست..." />
+                  <LoadingState label={t('ai.loadingMessages')} />
                 ) : messages.length === 0 ? (
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">هنوز پاسخی در این نشست ثبت نشده است.</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('ai.messagesEmpty')}</p>
                 ) : (
                   <div className="flex flex-col gap-4">
                     {messages.map((msg) => (
@@ -809,11 +833,11 @@ export function AiAssistantSection() {
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                            درخواست ({msg.authorName})
+                            {t('ai.promptByAuthor', { name: msg.authorName })}
                           </span>
                           <StatusBadge
                             tone={getReviewTone(msg.reviewStatus)}
-                            label={AI_REVIEW_STATUS_LABELS_FA[msg.reviewStatus]}
+                            label={getAiReviewStatusLabel(msg.reviewStatus, locale)}
                           />
                         </div>
 
@@ -824,7 +848,7 @@ export function AiAssistantSection() {
                         <div className="rounded-md bg-[#FDFCF9] dark:bg-[#101723] border border-[#DFD9CB] dark:border-[#222E42] p-4">
                           <div className="flex items-center justify-between gap-2 mb-2">
                             <span className="text-xs font-semibold text-[#8C6623] dark:text-[#D1AA63]">
-                              پاسخ تحلیلی دستیار هوشمند
+                              {t('ai.assistantAnswerTitle')}
                             </span>
                             {msg.modelName && (
                               <span className="text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8]">
@@ -840,7 +864,7 @@ export function AiAssistantSection() {
                         {msg.citations.length > 0 && (
                           <div className="flex flex-col gap-2">
                             <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                              استنادات و مراجع تفکیک‌شده
+                              {t('ai.citationsTitle')}
                             </span>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                               {msg.citations.map((cit, idx) => (
@@ -854,11 +878,7 @@ export function AiAssistantSection() {
                                     </span>
                                     <StatusBadge
                                       tone={cit.verifiedStatus === 'GROUNDED_FIRM' ? 'success' : 'warning'}
-                                      label={
-                                        cit.verifiedStatus === 'GROUNDED_FIRM'
-                                          ? 'مستند به پرونده'
-                                          : 'نیازمند تطبیق رسمی'
-                                      }
+                                      label={getAiCitationVerificationLabel(cit.verifiedStatus, locale)}
                                       showIcon={false}
                                     />
                                   </div>
@@ -875,7 +895,7 @@ export function AiAssistantSection() {
                           <div className="rounded-md border border-[#E6D5B0] bg-[#FAF3E4] dark:border-[#6E5322] dark:bg-[#241B0D] p-3">
                             <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7D5A1D] dark:text-[#E5C17A]">
                               <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span>هشدارهای حقوقی و محدودیت‌های اتکا</span>
+                              <span>{t('ai.riskCaveatsTitle')}</span>
                             </div>
                             <ul className="mt-1.5 list-disc ps-5 text-xs text-[#7D5A1D] dark:text-[#E5C17A]/90 space-y-1">
                               {msg.riskCaveats.map((caveat, idx) => (
@@ -888,7 +908,7 @@ export function AiAssistantSection() {
                         {msg.recommendedNextSteps.length > 0 && (
                           <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-3">
                             <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                              گام‌های پیشنهادی برای بررسی وکیل
+                              {t('ai.nextStepsTitle')}
                             </span>
                             <ul className="mt-1.5 list-disc ps-5 text-xs text-[#334155] dark:text-[#CBD5E1] space-y-1">
                               {msg.recommendedNextSteps.map((step, idx) => (
@@ -900,7 +920,10 @@ export function AiAssistantSection() {
 
                         {msg.reviewedByName && (
                           <div className="text-xs text-[#64748B] dark:text-[#94A3B8] border-t border-[#DFD9CB] dark:border-[#222E42] pt-2">
-                            نتیجه بازبینی وکیل ({msg.reviewedByName}): {AI_REVIEW_STATUS_LABELS_FA[msg.reviewStatus]}
+                            {t('ai.reviewedByMeta', {
+                              name: msg.reviewedByName,
+                              status: getAiReviewStatusLabel(msg.reviewStatus, locale),
+                            })}
                             {msg.reviewNote ? ` — «${msg.reviewNote}»` : ''}
                           </div>
                         )}
@@ -916,7 +939,7 @@ export function AiAssistantSection() {
                               }}
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>تایید وکیل</span>
+                              <span>{t('ai.btnApprove')}</span>
                             </Button>
                             <Button
                               size="sm"
@@ -926,7 +949,7 @@ export function AiAssistantSection() {
                                 setReviewNote('');
                               }}
                             >
-                              <span>نیازمند اصلاح</span>
+                              <span>{t('ai.btnNeedsRevision')}</span>
                             </Button>
                             <Button
                               size="sm"
@@ -936,13 +959,13 @@ export function AiAssistantSection() {
                                 setReviewNote('');
                               }}
                             >
-                              <span>رد خروجی</span>
+                              <span>{t('ai.btnRejectOutput')}</span>
                             </Button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8] pt-1">
                             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>تایید نهایی یا رد خروجی تنها در صلاحیت مالک موسسه، وکیل ارشد یا وکیل پایه یک است.</span>
+                            <span>{t('ai.approvalLockNotice')}</span>
                           </div>
                         )}
                       </div>
@@ -959,27 +982,27 @@ export function AiAssistantSection() {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  {creatingNewSession ? 'شروع پرسش یا تحلیل جدید' : 'ادامه گفتگو در همین نشست'}
+                  {creatingNewSession ? t('ai.composeNewTitle') : t('ai.composeContinueTitle')}
                 </h3>
                 {!effectivePolicy.aiEnabled && (
-                  <StatusBadge tone="danger" label="هوش مصنوعی توسط مدیر غیرفعال شده است" />
+                  <StatusBadge tone="danger" label={t('ai.disabledByManagerBadge')} />
                 )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Select
-                  label="حالت دستیار حقوقی"
+                  label={t('ai.taskModeLabel')}
                   value={activeSession?.taskMode ?? taskMode}
                   disabled={!creatingNewSession}
                   onChange={(e) => setTaskMode(e.target.value as AiTaskMode)}
                   options={AI_TASK_MODES.map((m) => ({
                     value: m,
-                    label: AI_TASK_MODE_LABELS_FA[m],
+                    label: getAiTaskModeLabel(m, locale),
                   }))}
                 />
 
                 <Select
-                  label="اتصال به پرونده (اختیاری)"
+                  label={t('ai.attachMatterLabel')}
                   value={activeSession?.matterId ?? selectedMatterId}
                   disabled={!creatingNewSession}
                   onChange={(e) => {
@@ -987,7 +1010,7 @@ export function AiAssistantSection() {
                     setSelectedDocIds([]);
                   }}
                   options={[
-                    { value: '', label: 'بدون اتصال به پرونده مشخص' },
+                    { value: '', label: t('ai.noMatterOption') },
                     ...matters.map((m) => ({
                       value: m.matterId,
                       label: `${m.internalRef} — ${m.title}`,
@@ -999,7 +1022,7 @@ export function AiAssistantSection() {
               {/* Explicit Source Category Toggles */}
               <div className="flex flex-col gap-2">
                 <span className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                  دسته‌بندی منابع مجاز برای این درخواست
+                  {t('ai.sourcesLegend')}
                 </span>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                   {AI_SOURCE_CATEGORIES.map((cat) => {
@@ -1031,11 +1054,11 @@ export function AiAssistantSection() {
                         />
                         <div className="flex flex-col gap-0.5">
                           <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                            {AI_SOURCE_CATEGORY_LABELS_FA[cat]}
+                            {getAiSourceCategoryLabel(cat, locale)}
                           </span>
                           {!allowedByPolicy && (
                             <span className="text-[11px] text-[#991B1B] dark:text-[#FCA5A5]">
-                              غیرفعال در سیاست موسسه
+                              {t('ai.disabledInPolicy')}
                             </span>
                           )}
                         </div>
@@ -1049,7 +1072,7 @@ export function AiAssistantSection() {
               {enabledSources.includes('PRIVATE_FIRM') && matterDocuments.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <span className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                    پیوست خلاصه یا متن استخراج‌شده اسناد (حداکثر ۴ سند — ایزوله‌شده برابر نفوذ دستور)
+                    {t('ai.attachDocsLabel')}
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {matterDocuments.map((d) => {
@@ -1086,12 +1109,12 @@ export function AiAssistantSection() {
                     />
                     <div>
                       <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                        بازیابی معنایی مستند از پایگاه دانش حقوقی (RAG)
+                        {t('ai.ragToggleTitle')}
                       </span>
                       <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                         {eligibleRagChunks.length > 0
-                          ? `${toPersianDigits(eligibleRagChunks.length)} قطعه فعال متناسب با منابع مجاز انتخابی آماده جستجوی معنایی است.`
-                          : 'هنوز قطعه فعالی متناسب با منابع انتخابی در پایگاه دانش ثبت نشده است؛ از تب «پایگاه دانش و RAG» منبع اضافه کنید.'}
+                          ? t('ai.ragChunksReadyDesc', { count: eligibleRagChunks.length })
+                          : t('ai.ragChunksEmptyDesc')}
                       </p>
                     </div>
                   </div>
@@ -1099,8 +1122,8 @@ export function AiAssistantSection() {
                     tone={eligibleRagChunks.length > 0 && useRagKnowledge ? 'info' : 'neutral'}
                     label={
                       eligibleRagChunks.length > 0
-                        ? `${toPersianDigits(eligibleRagChunks.length)} قطعه آماده`
-                        : 'بدون قطعه فعال'
+                        ? t('ai.ragBadgeReady', { count: eligibleRagChunks.length })
+                        : t('ai.ragBadgeEmpty')
                     }
                     showIcon={false}
                   />
@@ -1115,20 +1138,20 @@ export function AiAssistantSection() {
                       className="h-3.5 w-3.5 accent-[#8C6623] dark:accent-[#D1AA63]"
                     />
                     <span>
-                      محدودسازی بازیابی منابع داخلی موسسه صرفاً به پرونده «{selectedMatter.internalRef}»
+                      {t('ai.restrictRagLabel', { ref: selectedMatter.internalRef })}
                     </span>
                   </label>
                 )}
               </div>
 
               <Textarea
-                label="پرسش یا دستور تحلیلی برای دستیار حقوقی"
+                label={t('ai.promptInputLabel')}
                 required
                 rows={4}
                 value={promptInput}
                 onChange={(e) => setPromptInput(e.target.value)}
-                placeholder="مثال: نکات کلیدی، ایرادات احتمالی شکلی و مستندات مورد نیاز برای تنظیم لایحه دفاعیه این پرونده را بررسی و ساختار پیش‌نویس را پیشنهاد بده."
-                hint="متن اسناد پرونده و قطعات بازیابی‌شده پایگاه دانش در بلوک جداگانه و محافظت‌شده برای مدل ارسال می‌شود تا از تزریق دستور جلوگیری گردد."
+                placeholder={t('ai.promptInputPlaceholder')}
+                hint={t('ai.promptInputHint')}
               />
 
               {/* Consent Notice */}
@@ -1140,7 +1163,7 @@ export function AiAssistantSection() {
                   className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
                 <span className="text-xs leading-6 text-[#7D5A1D] dark:text-[#E5C17A]">
-                  {effectivePolicy.consentNoticeFa}
+                  {displayConsentNotice}
                 </span>
               </label>
 
@@ -1151,7 +1174,7 @@ export function AiAssistantSection() {
                   loading={submittingPrompt}
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
-                  <span>ارسال به دستیار حقوقی</span>
+                  <span>{t('ai.sendToAssistantBtn')}</span>
                 </Button>
               </div>
             </form>
@@ -1162,7 +1185,7 @@ export function AiAssistantSection() {
                   <div className="flex items-center gap-2">
                     <SearchCheck className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                     <h4 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                      شواهد بازیابی‌شده از پایگاه دانش در آخرین پرسش (RAG Provenance)
+                      {t('ai.ragProvenanceTitle')}
                     </h4>
                   </div>
                   {lastRagRetrieval.modelName && (
@@ -1192,15 +1215,15 @@ export function AiAssistantSection() {
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge
                             tone="info"
-                            label={`انطباق ${toPersianDigits(Math.round(hit.combinedScore * 100))}٪`}
+                            label={t('ai.matchPercent', { score: Math.round(hit.combinedScore * 100) })}
                             showIcon={false}
                           />
                           <StatusBadge
                             tone={hit.isUnverified ? 'warning' : 'success'}
                             label={
                               hit.isUnverified
-                                ? 'منبع تاییدنشده — نیازمند راستی‌آزمایی وکیل'
-                                : KNOWLEDGE_VERIFICATION_LABELS_FA[hit.chunk.verificationStatus]
+                                ? t('ai.kbUnverifiedWarning')
+                                : getKnowledgeVerificationLabel(hit.chunk.verificationStatus, locale)
                             }
                           />
                         </div>
@@ -1225,54 +1248,54 @@ export function AiAssistantSection() {
               <Database className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  افزودن و نمایه‌سازی منبع حقوقی
+                  {t('ai.kbIngestTitle')}
                 </h3>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                  متون قانونی، آرای وحدت رویه یا رویه‌های موسسه قطعه‌بندی شده و با بردارهای معنایی نمایه‌سازی می‌شوند.
+                  {t('ai.kbIngestDesc')}
                 </p>
               </div>
             </div>
 
             {!canWriteKnowledge ? (
               <EmptyState
-                title="دسترسی افزودن منبع محدود است"
-                description="نقش فعلی شما امکان ثبت منبع جدید در پایگاه دانش حقوقی را ندارد."
+                title={t('ai.kbWriteRestrictedTitle')}
+                description={t('ai.kbWriteRestrictedDesc')}
               />
             ) : (
               <form onSubmit={handleIngestKnowledge} className="flex flex-col gap-3.5">
                 <Input
-                  label="عنوان منبع یا ماده حقوقی"
+                  label={t('ai.kbTitleLabel')}
                   required
                   value={kbTitle}
                   onChange={(e) => setKbTitle(e.target.value)}
-                  placeholder="مثال: مواد مرتبط با خسارت تاخیر تادیه در قانون آیین دادرسی مدنی"
+                  placeholder={t('ai.kbTitlePlaceholder')}
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Select
-                    label="نوع منبع حقوقی"
+                    label={t('ai.kbSourceTypeLabel')}
                     value={kbSourceType}
                     onChange={(e) => setKbSourceType(e.target.value as KnowledgeSourceType)}
-                    options={KNOWLEDGE_SOURCE_TYPES.map((t) => ({
-                      value: t,
-                      label: KNOWLEDGE_SOURCE_TYPE_LABELS_FA[t],
+                    options={KNOWLEDGE_SOURCE_TYPES.map((st) => ({
+                      value: st,
+                      label: getKnowledgeSourceTypeLabel(st, locale),
                     }))}
                   />
 
                   <Select
-                    label="دسته‌بندی امنیتی منبع"
+                    label={t('ai.kbSourceCategoryLabel')}
                     value={kbSourceCategory}
                     onChange={(e) => setKbSourceCategory(e.target.value as AiSourceCategory)}
                     options={AI_SOURCE_CATEGORIES.map((c) => ({
                       value: c,
-                      label: AI_SOURCE_CATEGORY_LABELS_FA[c],
+                      label: getAiSourceCategoryLabel(c, locale),
                     }))}
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Select
-                    label="وضعیت اولیه راستی‌آزمایی"
+                    label={t('ai.kbVerificationLabel')}
                     value={kbVerificationStatus}
                     onChange={(e) =>
                       setKbVerificationStatus(e.target.value as KnowledgeVerificationStatus)
@@ -1281,29 +1304,25 @@ export function AiAssistantSection() {
                       (s) => canVerifyKnowledge || isUnverifiedKnowledgeStatus(s),
                     ).map((s) => ({
                       value: s,
-                      label: KNOWLEDGE_VERIFICATION_LABELS_FA[s],
+                      label: getKnowledgeVerificationLabel(s, locale),
                     }))}
-                    hint={
-                      canVerifyKnowledge
-                        ? undefined
-                        : 'ثبت وضعیت تاییدشده صرفاً برای وکیل مسئول یا مدیر موسسه مجاز است.'
-                    }
+                    hint={canVerifyKnowledge ? undefined : t('ai.kbVerificationHint')}
                   />
 
                   <Input
-                    label="شماره ماده / رای / شناسه ارجاع (اختیاری)"
+                    label={t('ai.kbCitationRefLabel')}
                     value={kbCitationRef}
                     onChange={(e) => setKbCitationRef(e.target.value)}
-                    placeholder="مثال: ماده ۵۲۲ ق.آ.د.م"
+                    placeholder={t('ai.kbCitationRefPlaceholder')}
                   />
                 </div>
 
                 <Select
-                  label="اتصال به پرونده مشخص (برای ایزوله‌سازی پرونده‌محور — اختیاری)"
+                  label={t('ai.kbMatterLabel')}
                   value={kbMatterId}
                   onChange={(e) => setKbMatterId(e.target.value)}
                   options={[
-                    { value: '', label: 'منبع عمومی در سطح کل موسسه' },
+                    { value: '', label: t('ai.kbMatterGlobalOption') },
                     ...matters.map((m) => ({
                       value: m.matterId,
                       label: `${m.internalRef} — ${m.title}`,
@@ -1313,11 +1332,11 @@ export function AiAssistantSection() {
 
                 {ocrReadyDocuments.length > 0 && (
                   <Select
-                    label="بارگذاری خودکار متن از اسناد OCR‌شده موسسه (اختیاری)"
+                    label={t('ai.kbOcrDocLabel')}
                     value={kbLinkedDocId}
                     onChange={(e) => handleLoadOcrDocumentToKb(e.target.value)}
                     options={[
-                      { value: '', label: 'انتخاب سند برای درج متن استخراج‌شده...' },
+                      { value: '', label: t('ai.kbOcrDocPlaceholder') },
                       ...ocrReadyDocuments.map((d) => ({
                         value: d.docId,
                         label: d.title,
@@ -1327,23 +1346,23 @@ export function AiAssistantSection() {
                 )}
 
                 <Textarea
-                  label="متن کامل حقوقی برای قطعه‌بندی و Embedding"
+                  label={t('ai.kbRawTextLabel')}
                   required
                   rows={6}
                   value={kbRawText}
                   onChange={(e) => setKbRawText(e.target.value)}
-                  placeholder="متن کامل قانون، رای، بخشنامه یا یادداشت حقوقی را اینجا وارد کنید (حداقل ۲۰ کاراکتر)..."
+                  placeholder={t('ai.kbRawTextPlaceholder')}
                   hint={
                     kbChunkPreviewCount > 0
-                      ? `برآورد قطعه‌بندی هم‌پوشان: ${toPersianDigits(kbChunkPreviewCount)} قطعه (حداکثر ۲۵ قطعه)`
-                      : 'متن به قطعات هم‌پوشان فارسی تقسیم و با بردارهای معنایی ذخیره می‌شود.'
+                      ? t('ai.kbChunkEstimateHint', { count: kbChunkPreviewCount })
+                      : t('ai.kbChunkDefaultHint')
                   }
                 />
 
                 <div className="flex justify-end pt-1">
                   <Button type="submit" loading={ingestingKnowledge}>
                     <Database className="h-4 w-4" aria-hidden="true" />
-                    <span>تولید بردار معنایی و ثبت در پایگاه دانش</span>
+                    <span>{t('ai.kbSubmitBtn')}</span>
                   </Button>
                 </div>
               </form>
@@ -1355,49 +1374,49 @@ export function AiAssistantSection() {
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <div>
                 <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  فهرست منابع پایگاه دانش و راستی‌آزمایی وکیل ({toPersianDigits(filteredKnowledgeSources.length)})
+                  {t('ai.kbListTitle', { count: filteredKnowledgeSources.length })}
                 </h3>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                  منابع تاییدنشده در نتایج RAG با برچسب هشدار نمایش داده می‌شوند تا وکیل آن‌ها را تطبیق دهد.
+                  {t('ai.kbListDesc')}
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Select
-                label="فیلتر دسته‌بندی منبع"
+                label={t('ai.kbFilterCategoryLabel')}
                 value={kbFilterCategory}
                 onChange={(e) => setKbFilterCategory(e.target.value as 'ALL' | AiSourceCategory)}
                 options={[
-                  { value: 'ALL', label: 'همه دسته‌ها' },
+                  { value: 'ALL', label: t('ai.kbFilterCategoryAll') },
                   ...AI_SOURCE_CATEGORIES.map((c) => ({
                     value: c,
-                    label: AI_SOURCE_CATEGORY_LABELS_FA[c],
+                    label: getAiSourceCategoryLabel(c, locale),
                   })),
                 ]}
               />
               <Select
-                label="فیلتر وضعیت اعتبار"
+                label={t('ai.kbFilterVerificationLabel')}
                 value={kbFilterVerification}
                 onChange={(e) =>
                   setKbFilterVerification(e.target.value as 'ALL' | KnowledgeVerificationStatus)
                 }
                 options={[
-                  { value: 'ALL', label: 'همه وضعیت‌ها' },
+                  { value: 'ALL', label: t('ai.kbFilterVerificationAll') },
                   ...KNOWLEDGE_VERIFICATION_STATUSES.map((s) => ({
                     value: s,
-                    label: KNOWLEDGE_VERIFICATION_LABELS_FA[s],
+                    label: getKnowledgeVerificationLabel(s, locale),
                   })),
                 ]}
               />
             </div>
 
             {loadingKnowledge ? (
-              <LoadingState label="در حال بارگذاری منابع پایگاه دانش..." />
+              <LoadingState label={t('ai.kbLoading')} />
             ) : filteredKnowledgeSources.length === 0 ? (
               <EmptyState
-                title="منبع حقوقی ثبت‌نشده است"
-                description="برای فعال‌سازی بازیابی مستند (RAG)، قوانین، آرا یا رویه‌های موسسه را از فرم مقابل نمایه‌سازی کنید."
+                title={t('ai.kbEmptyTitle')}
+                description={t('ai.kbEmptyDesc')}
               />
             ) : (
               <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
@@ -1431,20 +1450,22 @@ export function AiAssistantSection() {
                             )}
                           </div>
                           <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
-                            {KNOWLEDGE_SOURCE_TYPE_LABELS_FA[src.sourceType]} ·{' '}
-                            {AI_SOURCE_CATEGORY_LABELS_FA[src.sourceCategory]}
-                            {src.matterInternalRef ? ` · پرونده ${src.matterInternalRef}` : ''}
+                            {getKnowledgeSourceTypeLabel(src.sourceType, locale)} ·{' '}
+                            {getAiSourceCategoryLabel(src.sourceCategory, locale)}
+                            {src.matterInternalRef
+                              ? ` · ${t('ai.kbMatterPrefix', { ref: src.matterInternalRef })}`
+                              : ''}
                           </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge
                             tone={unverified ? 'warning' : 'success'}
-                            label={KNOWLEDGE_VERIFICATION_LABELS_FA[src.verificationStatus]}
+                            label={getKnowledgeVerificationLabel(src.verificationStatus, locale)}
                           />
                           <StatusBadge
                             tone={src.isActive ? 'info' : 'neutral'}
-                            label={src.isActive ? 'فعال در RAG' : 'بایگانی / غیرفعال'}
+                            label={src.isActive ? t('ai.kbActiveBadge') : t('ai.kbInactiveBadge')}
                             showIcon={false}
                           />
                         </div>
@@ -1458,13 +1479,15 @@ export function AiAssistantSection() {
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                         <span>
-                          {toPersianDigits(src.chunkCount)} قطعه · مدل{' '}
-                          <span className="font-mono">{src.embeddingModel}</span> ({toPersianDigits(src.embeddingDimensions)} بُعد) · ثبت توسط {src.createdByName}
+                          {t('ai.kbChunksMeta', { chunks: src.chunkCount })} · {t('ai.kbModelMeta')}{' '}
+                          <span className="font-mono">{src.embeddingModel}</span> (
+                          {t('ai.kbDimensionsMeta', { dims: src.embeddingDimensions })}) ·{' '}
+                          {t('ai.kbCreatedByMeta', { name: src.createdByName })}
                         </span>
                         {src.verifiedByName && (
                           <span>
-                            راستی‌آزمایی: {src.verifiedByName}
-                            {src.verifiedAt ? ` (${formatJalaliDateTime(src.verifiedAt.toDate())})` : ''}
+                            {t('ai.kbVerifiedByMeta', { name: src.verifiedByName })}
+                            {src.verifiedAt ? ` (${formatDateTime(src.verifiedAt.toDate())})` : ''}
                           </span>
                         )}
                       </div>
@@ -1481,7 +1504,7 @@ export function AiAssistantSection() {
                               }
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>تایید اعتبار توسط وکیل</span>
+                              <span>{t('ai.kbVerifyBtn')}</span>
                             </Button>
                           )}
                           {!unverified && (
@@ -1493,7 +1516,7 @@ export function AiAssistantSection() {
                                 handleVerifyKnowledge(src, 'PENDING_VERIFICATION', src.isActive)
                               }
                             >
-                              <span>بازگرداندن به انتظار بررسی</span>
+                              <span>{t('ai.kbResetVerifyBtn')}</span>
                             </Button>
                           )}
                           <Button
@@ -1504,7 +1527,9 @@ export function AiAssistantSection() {
                               handleVerifyKnowledge(src, src.verificationStatus, !src.isActive)
                             }
                           >
-                            <span>{src.isActive ? 'غیرفعال‌سازی در جستجو' : 'فعال‌سازی مجدد'}</span>
+                            <span>
+                              {src.isActive ? t('ai.kbDeactivateBtn') : t('ai.kbReactivateBtn')}
+                            </span>
                           </Button>
                           {user && (isAdminRole || src.createdByUid === user.uid || canVerifyKnowledge) && (
                             <Button
@@ -1518,12 +1543,12 @@ export function AiAssistantSection() {
                                   collectionPath: 'knowledgeSources',
                                   docId: src.sourceId,
                                   title: src.title,
-                                  subtitle: KNOWLEDGE_SOURCE_TYPE_LABELS_FA[src.sourceType],
+                                  subtitle: getKnowledgeSourceTypeLabel(src.sourceType, locale),
                                   record: src as unknown as Record<string, unknown>,
                                 })
                               }
                             >
-                              حذف منبع
+                              {t('ai.kbDeleteBtn')}
                             </Button>
                           )}
                         </div>
@@ -1531,7 +1556,7 @@ export function AiAssistantSection() {
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                           <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>تغییر وضعیت راستی‌آزمایی و فعال‌سازی منابع صرفاً بر عهده وکیل مسئول یا مدیر موسسه است.</span>
+                            <span>{t('ai.kbVerifyLockNotice')}</span>
                           </div>
                           {user && (isAdminRole || src.createdByUid === user.uid) && (
                             <Button
@@ -1545,12 +1570,12 @@ export function AiAssistantSection() {
                                   collectionPath: 'knowledgeSources',
                                   docId: src.sourceId,
                                   title: src.title,
-                                  subtitle: KNOWLEDGE_SOURCE_TYPE_LABELS_FA[src.sourceType],
+                                  subtitle: getKnowledgeSourceTypeLabel(src.sourceType, locale),
                                   record: src as unknown as Record<string, unknown>,
                                 })
                               }
                             >
-                              حذف منبع
+                              {t('ai.kbDeleteBtn')}
                             </Button>
                           )}
                         </div>
@@ -1572,14 +1597,14 @@ export function AiAssistantSection() {
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
             <div>
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                سیاست حاکمیت، دسترسی منابع و رضایت هوش مصنوعی
+                {t('ai.govTitle')}
               </h3>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                تنظیمات کلان امنیتی و انطباقی دستیار هوشمند در سطح موسسه «{activeFirm.name}»
+                {t('ai.govDesc', { firm: activeFirm.name })}
               </p>
             </div>
             {!canManageConfig && (
-              <StatusBadge tone="neutral" label="مشاهده فقط-خواندنی (ویژه مالک/مدیر موسسه)" />
+              <StatusBadge tone="neutral" label={t('ai.govReadOnlyBadge')} />
             )}
           </div>
 
@@ -1594,10 +1619,10 @@ export function AiAssistantSection() {
               />
               <div>
                 <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                  فعال‌سازی دستیار هوشمند برای موسسه
+                  {t('ai.govEnableTitle')}
                 </p>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                  در صورت غیرفعال‌سازی، ایجاد نشست یا ارسال پرسش جدید در سطح پایگاه‌داده مسدود می‌شود.
+                  {t('ai.govEnableDesc')}
                 </p>
               </div>
             </label>
@@ -1612,10 +1637,10 @@ export function AiAssistantSection() {
               />
               <div>
                 <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-                  الزام تایید آگاهانه پیش از هر تحلیل پرونده
+                  {t('ai.govConsentTitle')}
                 </p>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                  کاربر پیش از ارسال پرسش حقوقی باید تیک تعهد بازبینی انسانی را ثبت کند.
+                  {t('ai.govConsentDesc')}
                 </p>
               </div>
             </label>
@@ -1624,29 +1649,29 @@ export function AiAssistantSection() {
               <ShieldCheck className="h-5 w-5 text-[#14533C] dark:text-[#6EE7B7] shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <p className="text-sm font-medium text-[#14533C] dark:text-[#6EE7B7]">
-                  الزام بازبینی و تایید وکیل (قفل امنیتی غیرقابل تغییر)
+                  {t('ai.govMandatoryLockTitle')}
                 </p>
                 <p className="text-xs text-[#14533C]/90 dark:text-[#6EE7B7]/85 mt-1">
-                  تمامی پاسخ‌های دستیار هوشمند با وضعیت «در انتظار تایید وکیل» ثبت می‌شوند و قابل دور زدن نیستند.
+                  {t('ai.govMandatoryLockDesc')}
                 </p>
               </div>
             </div>
 
             <Select
-              label="سیاست نگهداری و حریم خصوصی داده"
+              label={t('ai.govRetentionLabel')}
               value={govRetention}
               disabled={!canManageConfig}
               onChange={(e) => setGovRetention(e.target.value as AiRetentionPolicy)}
               options={AI_RETENTION_POLICIES.map((p) => ({
                 value: p,
-                label: AI_RETENTION_POLICY_LABELS_FA[p],
+                label: getAiRetentionPolicyLabel(p, locale),
               }))}
             />
           </div>
 
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
-              دسته‌های مجاز منابع در سطح موسسه
+              {t('ai.govAllowedSourcesLabel')}
             </span>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <label className="flex items-center gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3 text-xs cursor-pointer">
@@ -1657,7 +1682,7 @@ export function AiAssistantSection() {
                   onChange={(e) => setGovAllowPrivate(e.target.checked)}
                   className="h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
-                <span>{AI_SOURCE_CATEGORY_LABELS_FA.PRIVATE_FIRM}</span>
+                <span>{getAiSourceCategoryLabel('PRIVATE_FIRM', locale)}</span>
               </label>
 
               <label className="flex items-center gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3 text-xs cursor-pointer">
@@ -1668,7 +1693,7 @@ export function AiAssistantSection() {
                   onChange={(e) => setGovAllowOfficial(e.target.checked)}
                   className="h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
-                <span>{AI_SOURCE_CATEGORY_LABELS_FA.OFFICIAL_LEGAL}</span>
+                <span>{getAiSourceCategoryLabel('OFFICIAL_LEGAL', locale)}</span>
               </label>
 
               <label className="flex items-center gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3 text-xs cursor-pointer">
@@ -1679,24 +1704,28 @@ export function AiAssistantSection() {
                   onChange={(e) => setGovAllowInternet(e.target.checked)}
                   className="h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                 />
-                <span>{AI_SOURCE_CATEGORY_LABELS_FA.INTERNET_RESEARCH}</span>
+                <span>{getAiSourceCategoryLabel('INTERNET_RESEARCH', locale)}</span>
               </label>
             </div>
           </div>
 
           <Textarea
-            label="متن اخطار و رضایت‌نامه حقوقی موسسه"
+            label={t('ai.govNoticeInputLabel')}
             required
             rows={3}
             disabled={!canManageConfig}
-            value={govConsentNotice}
+            value={
+              !canManageConfig && (govConsentNotice ?? '').trim() === DEFAULT_CONSENT_NOTICE_FA
+                ? getDefaultAiConsentNotice(locale)
+                : govConsentNotice
+            }
             onChange={(e) => setGovConsentNotice(e.target.value)}
           />
 
           {canManageConfig && (
             <div className="flex justify-end">
               <Button type="submit" loading={savingPolicy}>
-                ذخیره سیاست حاکمیت هوش مصنوعی
+                {t('ai.govSaveBtn')}
               </Button>
             </div>
           )}
@@ -1707,18 +1736,18 @@ export function AiAssistantSection() {
         <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 flex flex-col gap-4">
           <div>
             <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              گزارش تغییرناپذیر مصرف هوش مصنوعی
+              {t('ai.auditTitle')}
             </h3>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              ثبت تمامی درخواست‌های ارسالی به مدل، منابع انتخاب‌شده و تاییدیه آگاهانه کاربران برای ممیزی موسسه
+              {t('ai.auditDesc')}
             </p>
           </div>
           <DataTable
             columns={auditColumns}
             rows={usageLogs}
             rowKey={(row) => row.logId}
-            emptyTitle="هنوز گزارشی ثبت نشده است"
-            emptyDescription="پس از نخستین پرسش در دستیار هوشمند، گزارش مصرف به صورت خودکار در این بخش ثبت می‌شود."
+            emptyTitle={t('ai.auditEmptyTitle')}
+            emptyDescription={t('ai.auditEmptyDesc')}
           />
         </div>
       )}
@@ -1726,19 +1755,21 @@ export function AiAssistantSection() {
       <Dialog
         open={Boolean(reviewTarget)}
         onClose={() => setReviewTarget(null)}
-        title="ثبت تایید یا نظر بازبینی وکیل"
+        title={t('ai.reviewDialogTitle')}
         description={
           reviewTarget
-            ? `تصمیم انتخابی: ${AI_REVIEW_STATUS_LABELS_FA[reviewTarget.decision]}`
+            ? t('ai.reviewDialogDesc', {
+                decision: getAiReviewStatusLabel(reviewTarget.decision, locale),
+              })
             : undefined
         }
         footer={
           <>
             <Button variant="ghost" onClick={() => setReviewTarget(null)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button loading={savingReview} onClick={handleConfirmReview}>
-              ثبت نهایی تصمیم وکیل
+              {t('ai.reviewConfirmBtn')}
             </Button>
           </>
         }
@@ -1747,14 +1778,14 @@ export function AiAssistantSection() {
           <Textarea
             label={
               reviewTarget?.decision === 'APPROVED'
-                ? 'یادداشت وکیل (اختیاری)'
-                : 'توضیح دلیل اصلاح یا رد (الزامی، حداقل ۵ کاراکتر)'
+                ? t('ai.reviewNoteOptionalLabel')
+                : t('ai.reviewNoteRequiredLabel')
             }
             required={reviewTarget?.decision !== 'APPROVED'}
             rows={3}
             value={reviewNote}
             onChange={(e) => setReviewNote(e.target.value)}
-            placeholder="مثال: استناد به ماده قانونی با متن مصوب تطبیق داده شد و ساختار لایحه قابل استفاده است."
+            placeholder={t('ai.reviewNotePlaceholder')}
           />
         </div>
       </Dialog>

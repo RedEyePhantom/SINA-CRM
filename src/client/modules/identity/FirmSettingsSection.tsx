@@ -2,14 +2,16 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Download, History, Settings } from 'lucide-react';
 import { hasPermission } from '../../../shared/auth/roles.ts';
 import type { CurrencyUnit } from '../../../shared/localization/currency.ts';
-import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
 import { nonEmptyPersianTextSchema } from '../../../shared/validation/primitives.ts';
+import { formatAuditSummaryForLocale } from '../../../shared/localization/formatPersistedText.ts';
+import { localizeValidationMessage } from '../../../shared/validation/zodLocale.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
 import { DataTable, type ColumnDef } from '../../design-system/DataTable.tsx';
 import { Input, Select } from '../../design-system/Input.tsx';
 import { StatusBadge } from '../../design-system/StatusBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { FirmOnboardingView } from './FirmOnboardingView.tsx';
 import { FirmDataLifecyclePanel } from '../admin/FirmDataLifecyclePanel.tsx';
 import { PracticeSetupSection } from '../crm/PracticeSetupSection.tsx';
@@ -21,6 +23,7 @@ export function FirmSettingsSection() {
   const { user, activeFirm, activeMembership, firmAuditLogs } = useAuth();
   const { invoices, expenses, payments } = useFirmFinance('staff');
   const { notify } = useToast();
+  const { locale, t, formatDateTime, formatDigits, getCurrencyLabel } = useI18n();
 
   const [name, setName] = useState('');
   const [firmType, setFirmType] = useState<'LAW_FIRM' | 'SOLO_PRACTICE' | 'LEGAL_INSTITUTE'>('LAW_FIRM');
@@ -68,7 +71,11 @@ export function FirmSettingsSection() {
     e.preventDefault();
     const parsed = nonEmptyPersianTextSchema(2, 160).safeParse(name);
     if (!parsed.success) {
-      setNameError(parsed.error.issues[0]?.message ?? 'نام موسسه معتبر نیست.');
+      setNameError(
+        parsed.error.issues[0]?.message
+          ? localizeValidationMessage(parsed.error.issues[0].message, locale)
+          : t('settings.invalidFirmName'),
+      );
       return;
     }
     setNameError(undefined);
@@ -81,13 +88,13 @@ export function FirmSettingsSection() {
       });
       notify({
         tone: 'success',
-        title: 'تنظیمات موسسه ذخیره شد',
+        title: t('settings.savedTitle'),
       });
     } catch {
       notify({
         tone: 'error',
-        title: 'خطا در ذخیره تنظیمات',
-        description: 'فقط مالک یا مدیر موسسه مجاز به تغییر تنظیمات است.',
+        title: t('settings.saveErrorTitle'),
+        description: t('settings.saveErrorDesc'),
       });
     } finally {
       setSaving(false);
@@ -97,31 +104,31 @@ export function FirmSettingsSection() {
   const auditColumns: ColumnDef<AuditLogDoc>[] = [
     {
       key: 'time',
-      header: 'زمان رخداد',
+      header: t('settings.auditColTime'),
       render: (log) =>
         log.createdAt ? (
-          <span className="text-xs tabular-nums">{formatJalaliDateTime(log.createdAt.toDate())}</span>
+          <span className="text-xs tabular-nums">{formatDateTime(log.createdAt.toDate())}</span>
         ) : (
-          'در حال ثبت'
+          t('settings.recording')
         ),
     },
     {
       key: 'action',
-      header: 'عملیات',
+      header: t('settings.auditColAction'),
       render: (log) => <span className="font-mono text-xs">{log.action}</span>,
     },
     {
       key: 'summary',
-      header: 'شرح',
-      render: (log) => <span className="text-xs">{log.summary}</span>,
+      header: t('settings.auditColSummary'),
+      render: (log) => <span className="text-xs">{formatAuditSummaryForLocale(log, locale)}</span>,
     },
     {
       key: 'outcome',
-      header: 'نتیجه',
+      header: t('settings.auditColOutcome'),
       render: (log) => (
         <StatusBadge
           tone={log.outcome === 'SUCCESS' ? 'success' : 'danger'}
-          label={log.outcome === 'SUCCESS' ? 'موفق' : 'مسدود/ناموفق'}
+          label={log.outcome === 'SUCCESS' ? t('settings.outcomeSuccess') : t('settings.outcomeFailed')}
         />
       ),
     },
@@ -135,10 +142,10 @@ export function FirmSettingsSection() {
             <Settings className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                تنظیمات پایه موسسه
+                {t('settings.baseTitle')}
               </h2>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                شناسه یکتا: <span className="font-mono">{activeFirm.slug}</span>
+                {t('settings.uniqueSlugLabel')} <span className="font-mono">{activeFirm.slug}</span>
               </p>
             </div>
           </div>
@@ -147,14 +154,14 @@ export function FirmSettingsSection() {
             variant="outline"
             onClick={() => setShowNewFirmForm((prev) => !prev)}
           >
-            {showNewFirmForm ? 'بستن فرم موسسه جدید' : 'ایجاد موسسه حقوقی دیگر'}
+            {showNewFirmForm ? t('settings.closeNewFirm') : t('settings.openNewFirm')}
           </Button>
         </div>
 
         <form onSubmit={(e) => void handleSaveSettings(e)} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
           <div className="min-w-0">
             <Input
-              label="نام موسسه"
+              label={t('settings.firmNameLabel')}
               disabled={!canManageFirm}
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -163,40 +170,36 @@ export function FirmSettingsSection() {
           </div>
           <div className="min-w-0">
             <Select
-              label="نوع ساختار"
+              label={t('settings.structureLabel')}
               disabled={!canManageFirm}
               value={firmType}
               onChange={(e) =>
                 setFirmType(e.target.value as 'LAW_FIRM' | 'SOLO_PRACTICE' | 'LEGAL_INSTITUTE')
               }
               options={[
-                { value: 'LAW_FIRM', label: 'موسسه حقوقی' },
-                { value: 'SOLO_PRACTICE', label: 'دفتر وکالت مستقل' },
-                { value: 'LEGAL_INSTITUTE', label: 'مرکز حقوقی' },
+                { value: 'LAW_FIRM', label: t('settings.structureLawFirm') },
+                { value: 'SOLO_PRACTICE', label: t('settings.structureSolo') },
+                { value: 'LEGAL_INSTITUTE', label: t('settings.structureInstitute') },
               ]}
             />
           </div>
           <div className="min-w-0">
             <Select
-              label="واحد پولی موسسه"
+              label={t('settings.currencyLabel')}
               disabled={!canManageFirm || hasFinancialActivity}
               value={currencyUnit}
               onChange={(e) => setCurrencyUnit(e.target.value as CurrencyUnit)}
-              hint={
-                hasFinancialActivity
-                  ? 'به دلیل وجود اسناد مالی ثبت‌شده، تغییر واحد پولی برای حفظ یکپارچگی دفترکل قفل است.'
-                  : undefined
-              }
+              hint={hasFinancialActivity ? t('settings.currencyLockedHint') : undefined}
               options={[
-                { value: 'IRT', label: 'تومان (IRT)' },
-                { value: 'IRR', label: 'ریال (IRR)' },
+                { value: 'IRT', label: `${getCurrencyLabel('IRT')} (IRT)` },
+                { value: 'IRR', label: `${getCurrencyLabel('IRR')} (IRR)` },
               ]}
             />
           </div>
           {canManageFirm && (
             <div className="md:col-span-3 flex justify-end">
               <Button type="submit" loading={saving}>
-                ذخیره تنظیمات موسسه
+                {t('settings.saveBtn')}
               </Button>
             </div>
           )}
@@ -216,7 +219,7 @@ export function FirmSettingsSection() {
           <div className="flex items-center gap-2">
             <History className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              گزارش ممیزی امنیت و رخدادهای موسسه (غیرقابل ویرایش)
+              {t('settings.auditSectionTitle')}
             </h3>
           </div>
           {canManageFirm && (
@@ -228,7 +231,7 @@ export function FirmSettingsSection() {
               onClick={() => {
                 setExportingAudit(true);
                 const rows = filteredAuditLogs.map((log) => [
-                  log.createdAt ? formatJalaliDateTime(log.createdAt.toDate()) : '—',
+                  log.createdAt ? formatDateTime(log.createdAt.toDate()) : '—',
                   log.actorUid,
                   log.action,
                   log.resourceType,
@@ -237,45 +240,54 @@ export function FirmSettingsSection() {
                 ]);
                 downloadCsvFile(
                   `sina_${activeFirm.slug}_audit`,
-                  ['زمان رخداد', 'شناسه کاربر', 'عملیات', 'نوع منبع', 'نتیجه', 'شرح'],
+                  [
+                    t('settings.auditColTime'),
+                    t('settings.auditColActor'),
+                    t('settings.auditColAction'),
+                    t('settings.auditColResourceType'),
+                    t('settings.auditColOutcome'),
+                    t('settings.auditColSummary'),
+                  ],
                   rows,
                 );
                 void recordReportExportAudit(activeFirm, user.uid, 'settings_audit', rows.length)
                   .then(() =>
                     notify({
                       tone: 'success',
-                      title: 'گزارش ممیزی ذخیره شد',
-                      description: `${toPersianDigits(rows.length)} ردیف به فایل CSV منتقل شد.`,
+                      title: t('settings.auditExportedTitle'),
+                      description: t('settings.auditExportedDesc', {
+                        count: formatDigits(rows.length),
+                      }),
                     }),
                   )
                   .finally(() => setExportingAudit(false));
               }}
             >
-              خروجی CSV ممیزی
+              {t('settings.auditExportBtn')}
             </Button>
           )}
         </div>
         <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
           <div className="md:col-span-2 min-w-0">
             <Input
-              label="جستجو در رخدادهای ممیزی"
-              placeholder="جستجو بر اساس عملیات، نوع منبع یا شرح..."
+              label={t('settings.auditSearchLabel')}
+              placeholder={t('settings.auditSearchPlaceholder')}
               value={auditSearch}
               onChange={(e) => setAuditSearch(e.target.value)}
             />
           </div>
           <div className="min-w-0">
             <Select
-              label="فیلتر نتیجه"
+              label={t('settings.auditOutcomeFilter')}
               value={auditOutcomeFilter}
               onChange={(e) =>
                 setAuditOutcomeFilter(e.target.value as 'ALL' | 'SUCCESS' | 'DENIED' | 'FAILURE')
               }
               options={[
-                { value: 'ALL', label: 'همه رخدادها' },
-                { value: 'SUCCESS', label: 'فقط موفق' },
-                { value: 'DENIED', label: 'مسدودشده' },
-                { value: 'FAILURE', label: 'ناموفق' },
+                { value: 'ALL', label: t('settings.auditOutcomeAll') },
+                { value: 'SUCCESS', label: t('settings.auditOutcomeSuccess') },
+                { value: 'DENIED', label: t('settings.auditOutcomeDenied') },
+                { value: 'FAILURE', label: t('settings.auditOutcomeFailure') },
               ]}
             />
           </div>
@@ -284,8 +296,8 @@ export function FirmSettingsSection() {
           columns={auditColumns}
           rows={filteredAuditLogs}
           rowKey={(l) => l.logId}
-          emptyTitle="رخداد ممیزی ثبت نشده است"
-          emptyDescription="رخدادهای حساس این موسسه به‌صورت خودکار و غیرقابل تغییر در اینجا ثبت می‌شوند."
+          emptyTitle={t('settings.auditEmptyTitle')}
+          emptyDescription={t('settings.auditEmptyDesc')}
         />
       </section>
     </div>

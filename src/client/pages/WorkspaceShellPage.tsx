@@ -28,13 +28,15 @@ import {
 } from 'lucide-react';
 import { sendEmailVerification } from 'firebase/auth';
 import {
+  getRoleLabel,
   hasPermission,
   isStaffRoleList,
-  ROLE_LABELS_FA,
   type PermissionCode,
 } from '../../shared/auth/roles.ts';
-import { formatMoney, type CurrencyUnit } from '../../shared/localization/currency.ts';
-import { formatJalaliDate, toPersianDigits } from '../../shared/localization/jalali.ts';
+import type { CurrencyUnit } from '../../shared/localization/currency.ts';
+import type { TranslationKey } from '../../shared/localization/i18n.ts';
+import { SHELL_EN, SHELL_FA } from '../../shared/localization/dictionaries/shell.ts';
+import { getFirstZodErrorMessage } from '../../shared/validation/zodLocale.ts';
 import {
   iranianMobileSchema,
   iranianNationalIdSchema,
@@ -54,7 +56,7 @@ import { useToast } from '../design-system/ToastProvider.tsx';
 import type { AppView } from '../layouts/PublicTopBar.tsx';
 import { fetchApiWithTimeout } from '../lib/apiClient.ts';
 import { useFirmNotifications } from '../modules/messaging/useFirmMessaging.ts';
-import { useTheme } from '../theme/ThemeProvider.tsx';
+import { useI18n, useTheme } from '../theme/ThemeProvider.tsx';
 
 const FirmOnboardingView = lazy(() =>
   import('../modules/identity/FirmOnboardingView.tsx').then((m) => ({ default: m.FirmOnboardingView })),
@@ -133,28 +135,30 @@ const FirmReportsSection = lazy(() =>
 
 interface NavSectionItem {
   id: string;
+  labelKey: TranslationKey;
+  descKey: TranslationKey;
   label: string;
   labelEn: string;
-  icon: React.ReactNode;
   description: string;
+  icon: React.ReactNode;
   requiredAnyPermissions?: PermissionCode[];
 }
 
 export const WORKSPACE_NAV_CONFIG: NavSectionItem[] = [
-  { id: 'overview', label: 'نمای کلی', labelEn: 'Overview', icon: <LayoutDashboard className="h-4 w-4" />, description: 'اولویت‌های روز، جلسات دادگاه و مهلت‌های فوری.' },
-  { id: 'matters', label: 'پرونده‌ها', labelEn: 'Matters', icon: <Briefcase className="h-4 w-4" />, description: 'ایجاد پرونده موقت و رسمی، دادرسی‌ها، اصحاب دعوا و ماشین وضعیت حقوقی.', requiredAnyPermissions: ['matter.read'] },
-  { id: 'clients', label: 'موکلین', labelEn: 'Clients', icon: <Users className="h-4 w-4" />, description: 'پرونده ارتباطی موکل، مخاطبین، سوابق و مدیریت چرخه ۱۱ مرحله‌ای حیات موکل.', requiredAnyPermissions: ['crm.clients.read'] },
-  { id: 'intake', label: 'پذیرش و مشاوره‌ها', labelEn: 'Intake & Conflicts', icon: <UserPlus className="h-4 w-4" />, description: 'تقاضاهای مشاوره، پایش تعارض منافع با بررسی انسانی و تبدیل به موکل رسمی.', requiredAnyPermissions: ['crm.inquiries.read', 'crm.conflicts.run', 'crm.consultations.read'] },
-  { id: 'calendar', label: 'تقویم', labelEn: 'Calendar', icon: <Calendar className="h-4 w-4" />, description: 'تقویم جلالی وکیل و موسسه، جلسات دادگاه و تشخیص تداخل زمانی.', requiredAnyPermissions: ['calendar.read'] },
-  { id: 'tasks', label: 'وظایف و مهلت‌ها', labelEn: 'Tasks & Deadlines', icon: <CheckSquare className="h-4 w-4" />, description: 'وظایف ارجاعی، مهلت‌های قانونی تفکیک‌شده بر اساس منبع و تایید وکیل.', requiredAnyPermissions: ['tasks.read', 'deadlines.verify'] },
-  { id: 'documents', label: 'اسناد', labelEn: 'Documents Vault', icon: <FileText className="h-4 w-4" />, description: 'نگهداری خصوصی اسناد، نسخه‌بندی، سطح دسترسی موکل و استخراج متن.', requiredAnyPermissions: ['documents.read'] },
-  { id: 'communication', label: 'ارتباطات', labelEn: 'Communications', icon: <MessageSquare className="h-4 w-4" />, description: 'گفتگوهای پرونده‌محور با تفکیک کامل یادداشت‌های داخلی از پیام‌های موکل.', requiredAnyPermissions: ['messages.internal.read', 'messages.client.read', 'notifications.read'] },
-  { id: 'finance', label: 'امور مالی', labelEn: 'Finance & Ledger', icon: <CreditCard className="h-4 w-4" />, description: 'صورتحساب، حق‌المشاوره، اقساط، هزینه‌ها و دفترکل ریال/تومان.', requiredAnyPermissions: ['finance.read', 'finance.manage'] },
-  { id: 'ai-assistant', label: 'دستیار هوش مصنوعی', labelEn: 'AI Legal Assistant', icon: <Bot className="h-4 w-4" />, description: 'دستیار حقوقی، تحلیل عمیق اسناد، پیش‌نویس‌سازی با تاریخچه نسخه و RAG با تایید وکیل.', requiredAnyPermissions: ['ai.assistant.use', 'ai.config.manage'] },
-  { id: 'reports', label: 'گزارش‌ها', labelEn: 'Reports & Audit', icon: <Activity className="h-4 w-4" />, description: 'گزارش بار کاری وکلا، وضعیت چرخه پرونده‌ها، خلاصه مالی، پایش هوش مصنوعی و ممیزی موسسه.', requiredAnyPermissions: ['reports.firm.read', 'reports.team.read', 'reports.own.read', 'reports.finance.read', 'reports.schedule.read', 'firm.audit.read'] },
-  { id: 'team', label: 'تیم و مجوزها', labelEn: 'Team & RBAC', icon: <Scale className="h-4 w-4" />, description: 'مدیریت همکاران، دعوت‌نامه‌ها، نقش‌ها و ماتریس مجوزهای موسسه.', requiredAnyPermissions: ['firm.members.manage', 'firm.invitations.manage'] },
-  { id: 'settings', label: 'تنظیمات موسسه', labelEn: 'Firm Settings', icon: <Settings className="h-4 w-4" />, description: 'پیکربندی موسسه، واحد پولی، پشتیبان‌گیری و مدیریت داده‌های آزمایشی.', requiredAnyPermissions: ['firm.settings.manage', 'firm.data.manage'] },
-  { id: 'profile', label: 'حساب و نشست‌ها', labelEn: 'Profile & Sessions', icon: <UserCog className="h-4 w-4" />, description: 'مشخصات پروفایل، اطلاعات هویتی خصوصی و مدیریت نشست‌های فعال.' },
+  { id: 'overview', labelKey: 'nav.overview.label', descKey: 'nav.overview.desc', label: SHELL_FA['nav.overview.label'], labelEn: SHELL_EN['nav.overview.label'], description: SHELL_FA['nav.overview.desc'], icon: <LayoutDashboard className="h-4 w-4" /> },
+  { id: 'matters', labelKey: 'nav.matters.label', descKey: 'nav.matters.desc', label: SHELL_FA['nav.matters.label'], labelEn: SHELL_EN['nav.matters.label'], description: SHELL_FA['nav.matters.desc'], icon: <Briefcase className="h-4 w-4" />, requiredAnyPermissions: ['matter.read'] },
+  { id: 'clients', labelKey: 'nav.clients.label', descKey: 'nav.clients.desc', label: SHELL_FA['nav.clients.label'], labelEn: SHELL_EN['nav.clients.label'], description: SHELL_FA['nav.clients.desc'], icon: <Users className="h-4 w-4" />, requiredAnyPermissions: ['crm.clients.read'] },
+  { id: 'intake', labelKey: 'nav.intake.label', descKey: 'nav.intake.desc', label: SHELL_FA['nav.intake.label'], labelEn: SHELL_EN['nav.intake.label'], description: SHELL_FA['nav.intake.desc'], icon: <UserPlus className="h-4 w-4" />, requiredAnyPermissions: ['crm.inquiries.read', 'crm.conflicts.run', 'crm.consultations.read'] },
+  { id: 'calendar', labelKey: 'nav.calendar.label', descKey: 'nav.calendar.desc', label: SHELL_FA['nav.calendar.label'], labelEn: SHELL_EN['nav.calendar.label'], description: SHELL_FA['nav.calendar.desc'], icon: <Calendar className="h-4 w-4" />, requiredAnyPermissions: ['calendar.read'] },
+  { id: 'tasks', labelKey: 'nav.tasks.label', descKey: 'nav.tasks.desc', label: SHELL_FA['nav.tasks.label'], labelEn: SHELL_EN['nav.tasks.label'], description: SHELL_FA['nav.tasks.desc'], icon: <CheckSquare className="h-4 w-4" />, requiredAnyPermissions: ['tasks.read', 'deadlines.verify'] },
+  { id: 'documents', labelKey: 'nav.documents.label', descKey: 'nav.documents.desc', label: SHELL_FA['nav.documents.label'], labelEn: SHELL_EN['nav.documents.label'], description: SHELL_FA['nav.documents.desc'], icon: <FileText className="h-4 w-4" />, requiredAnyPermissions: ['documents.read'] },
+  { id: 'communication', labelKey: 'nav.communication.label', descKey: 'nav.communication.desc', label: SHELL_FA['nav.communication.label'], labelEn: SHELL_EN['nav.communication.label'], description: SHELL_FA['nav.communication.desc'], icon: <MessageSquare className="h-4 w-4" />, requiredAnyPermissions: ['messages.internal.read', 'messages.client.read', 'notifications.read'] },
+  { id: 'finance', labelKey: 'nav.finance.label', descKey: 'nav.finance.desc', label: SHELL_FA['nav.finance.label'], labelEn: SHELL_EN['nav.finance.label'], description: SHELL_FA['nav.finance.desc'], icon: <CreditCard className="h-4 w-4" />, requiredAnyPermissions: ['finance.read', 'finance.manage'] },
+  { id: 'ai-assistant', labelKey: 'nav.ai-assistant.label', descKey: 'nav.ai-assistant.desc', label: SHELL_FA['nav.ai-assistant.label'], labelEn: SHELL_EN['nav.ai-assistant.label'], description: SHELL_FA['nav.ai-assistant.desc'], icon: <Bot className="h-4 w-4" />, requiredAnyPermissions: ['ai.assistant.use', 'ai.config.manage'] },
+  { id: 'reports', labelKey: 'nav.reports.label', descKey: 'nav.reports.desc', label: SHELL_FA['nav.reports.label'], labelEn: SHELL_EN['nav.reports.label'], description: SHELL_FA['nav.reports.desc'], icon: <Activity className="h-4 w-4" />, requiredAnyPermissions: ['reports.firm.read', 'reports.team.read', 'reports.own.read', 'reports.finance.read', 'reports.schedule.read', 'firm.audit.read'] },
+  { id: 'team', labelKey: 'nav.team.label', descKey: 'nav.team.desc', label: SHELL_FA['nav.team.label'], labelEn: SHELL_EN['nav.team.label'], description: SHELL_FA['nav.team.desc'], icon: <Scale className="h-4 w-4" />, requiredAnyPermissions: ['firm.members.manage', 'firm.invitations.manage'] },
+  { id: 'settings', labelKey: 'nav.settings.label', descKey: 'nav.settings.desc', label: SHELL_FA['nav.settings.label'], labelEn: SHELL_EN['nav.settings.label'], description: SHELL_FA['nav.settings.desc'], icon: <Settings className="h-4 w-4" />, requiredAnyPermissions: ['firm.settings.manage', 'firm.data.manage'] },
+  { id: 'profile', labelKey: 'nav.profile.label', descKey: 'nav.profile.desc', label: SHELL_FA['nav.profile.label'], labelEn: SHELL_EN['nav.profile.label'], description: SHELL_FA['nav.profile.desc'], icon: <UserCog className="h-4 w-4" /> },
 ];
 
 export function canAccessWorkspaceSection(sectionId: string, roles: readonly string[]): boolean {
@@ -183,33 +187,31 @@ export function getVisibleWorkspaceNavIds(roles: readonly string[] | null | unde
 const LAWYER_NAV = WORKSPACE_NAV_CONFIG;
 
 const PORTAL_NAV: NavSectionItem[] = [
-  { id: 'portal-overview', label: 'نمای کلی', labelEn: 'Overview', icon: <LayoutDashboard className="h-4 w-4" />, description: 'وضعیت کلی و اقدام بعدی مورد نیاز موکل بر اساس پرونده‌های مجاز.' },
-  { id: 'portal-matters', label: 'پرونده‌های من', labelEn: 'My Matters', icon: <FolderKanban className="h-4 w-4" />, description: 'مشاهده پرونده‌ها، مراحل دادرسی و رویدادهای عمومی مجاز.' },
-  { id: 'portal-documents', label: 'اسناد من', labelEn: 'My Documents', icon: <FileText className="h-4 w-4" />, description: 'دریافت اسناد تاییدشده برای موکل و بارگذاری امن مدارک درخواستی.' },
-  { id: 'portal-appointments', label: 'نوبت‌ها و جلسات', labelEn: 'Hearings & Visits', icon: <Calendar className="h-4 w-4" />, description: 'مشاهده نوبت‌های مشاوره و زمان جلسات پیش‌رو.' },
-  { id: 'portal-messages', label: 'پیام‌ها', labelEn: 'Messages', icon: <MessageSquare className="h-4 w-4" />, description: 'مکاتبه امن با تیم حقوقی مسئول پرونده.' },
-  { id: 'portal-invoices', label: 'صورتحساب‌ها و پرداخت', labelEn: 'Invoices & Pay', icon: <CreditCard className="h-4 w-4" />, description: 'مشاهده صورتحساب‌ها، رسیدها و پرداخت در درگاه مجاز.' },
-  { id: 'portal-profile', label: 'حساب کاربری', labelEn: 'Account Security', icon: <Settings className="h-4 w-4" />, description: 'اطلاعات تماس، نشست‌های فعال و تاریخچه امنیتی.' },
+  { id: 'portal-overview', labelKey: 'nav.portal-overview.label', descKey: 'nav.portal-overview.desc', label: SHELL_FA['nav.portal-overview.label'], labelEn: SHELL_EN['nav.portal-overview.label'], description: SHELL_FA['nav.portal-overview.desc'], icon: <LayoutDashboard className="h-4 w-4" /> },
+  { id: 'portal-matters', labelKey: 'nav.portal-matters.label', descKey: 'nav.portal-matters.desc', label: SHELL_FA['nav.portal-matters.label'], labelEn: SHELL_EN['nav.portal-matters.label'], description: SHELL_FA['nav.portal-matters.desc'], icon: <FolderKanban className="h-4 w-4" /> },
+  { id: 'portal-documents', labelKey: 'nav.portal-documents.label', descKey: 'nav.portal-documents.desc', label: SHELL_FA['nav.portal-documents.label'], labelEn: SHELL_EN['nav.portal-documents.label'], description: SHELL_FA['nav.portal-documents.desc'], icon: <FileText className="h-4 w-4" /> },
+  { id: 'portal-appointments', labelKey: 'nav.portal-appointments.label', descKey: 'nav.portal-appointments.desc', label: SHELL_FA['nav.portal-appointments.label'], labelEn: SHELL_EN['nav.portal-appointments.label'], description: SHELL_FA['nav.portal-appointments.desc'], icon: <Calendar className="h-4 w-4" /> },
+  { id: 'portal-messages', labelKey: 'nav.portal-messages.label', descKey: 'nav.portal-messages.desc', label: SHELL_FA['nav.portal-messages.label'], labelEn: SHELL_EN['nav.portal-messages.label'], description: SHELL_FA['nav.portal-messages.desc'], icon: <MessageSquare className="h-4 w-4" /> },
+  { id: 'portal-invoices', labelKey: 'nav.portal-invoices.label', descKey: 'nav.portal-invoices.desc', label: SHELL_FA['nav.portal-invoices.label'], labelEn: SHELL_EN['nav.portal-invoices.label'], description: SHELL_FA['nav.portal-invoices.desc'], icon: <CreditCard className="h-4 w-4" /> },
+  { id: 'portal-profile', labelKey: 'nav.portal-profile.label', descKey: 'nav.portal-profile.desc', label: SHELL_FA['nav.portal-profile.label'], labelEn: SHELL_EN['nav.portal-profile.label'], description: SHELL_FA['nav.portal-profile.desc'], icon: <Settings className="h-4 w-4" /> },
 ];
 
 interface ModuleShowcaseRow {
   id: string;
   orderNumber: number;
-  title: string;
-  titleEn: string;
+  titleKey: TranslationKey;
   status: 'active' | 'sandbox';
-  statusLabel: string;
-  statusLabelEn: string;
+  statusKey: TranslationKey;
   sampleFee: number;
   currency: CurrencyUnit;
 }
 
 const ACTIVE_MODULE_ROWS: ModuleShowcaseRow[] = [
-  { id: 'm1', orderNumber: 1, title: 'پرونده‌ها، دادرسی‌ها و مراجع قضایی', titleEn: 'Matters, Court Proceedings & Judicial Bodies', status: 'active', statusLabel: 'فعال و مستقر', statusLabelEn: 'Active', sampleFee: 0, currency: 'IRT' },
-  { id: 'm2', orderNumber: 2, title: 'مدیریت موکلین، تعارض منافع و پذیرش', titleEn: 'Client CRM, Conflict Screening & Intake', status: 'active', statusLabel: 'فعال و مستقر', statusLabelEn: 'Active', sampleFee: 15000000, currency: 'IRT' },
-  { id: 'm3', orderNumber: 3, title: 'تقویم جلالی، وظایف و تایید مهلت‌ها', titleEn: 'Jalali Calendar, Tasks & Verified Deadlines', status: 'active', statusLabel: 'فعال و مستقر', statusLabelEn: 'Active', sampleFee: 0, currency: 'IRT' },
-  { id: 'm4', orderNumber: 4, title: 'مخزن خصوصی اسناد، OCR و امور مالی', titleEn: 'Private Document Vault, OCR & Ledger', status: 'sandbox', statusLabel: 'پرداخت Sandbox فعال', statusLabelEn: 'Sandbox Payment Active', sampleFee: 25000000, currency: 'IRR' },
-  { id: 'm5', orderNumber: 5, title: 'دستیار هوش مصنوعی، RAG و گزارش‌های ممیزی', titleEn: 'AI Legal Assistant, RAG & Audit Reports', status: 'active', statusLabel: 'با تایید وکیل فعال', statusLabelEn: 'Lawyer-Approved Active', sampleFee: 0, currency: 'IRT' },
+  { id: 'm1', orderNumber: 1, titleKey: 'designLab.row1Title', status: 'active', statusKey: 'designLab.statusActive', sampleFee: 0, currency: 'IRT' },
+  { id: 'm2', orderNumber: 2, titleKey: 'designLab.row2Title', status: 'active', statusKey: 'designLab.statusActive', sampleFee: 15000000, currency: 'IRT' },
+  { id: 'm3', orderNumber: 3, titleKey: 'designLab.row3Title', status: 'active', statusKey: 'designLab.statusActive', sampleFee: 0, currency: 'IRT' },
+  { id: 'm4', orderNumber: 4, titleKey: 'designLab.row4Title', status: 'sandbox', statusKey: 'designLab.statusSandbox', sampleFee: 25000000, currency: 'IRR' },
+  { id: 'm5', orderNumber: 5, titleKey: 'designLab.row5Title', status: 'active', statusKey: 'designLab.statusActive', sampleFee: 0, currency: 'IRT' },
 ];
 
 interface HealthApiResponse {
@@ -254,8 +256,16 @@ export function WorkspaceShellPage({
   initialSectionId,
   onNavigate,
 }: WorkspaceShellPageProps) {
-  const { theme, toggleTheme, locale, toggleLocale } = useTheme();
-  const isEn = locale === 'en';
+  const { theme, toggleTheme } = useTheme();
+  const {
+    locale,
+    isEn,
+    toggleLocale,
+    t,
+    formatMoney,
+    formatDate,
+    formatDigits,
+  } = useI18n();
   const { notify } = useToast();
   const { unreadCount: unreadNotificationCount } = useFirmNotifications();
   const {
@@ -349,12 +359,12 @@ export function WorkspaceShellPage({
         { timeoutMs: 10_000, retryOnGetOnly: true, maxGetRetries: 1 },
       );
       if (!response.ok) {
-        throw new Error(`خطای سرور (${response.status})`);
+        throw new Error(t('designLab.healthHttpError', { status: response.status }));
       }
       const data = (await response.json()) as HealthApiResponse;
       setHealthInfo(data);
     } catch (err) {
-      setHealthError(err instanceof Error ? err.message : 'خطا در برقراری ارتباط با سرور');
+      setHealthError(err instanceof Error ? err.message : t('designLab.healthNetworkError'));
     } finally {
       setHealthLoading(false);
     }
@@ -372,42 +382,32 @@ export function WorkspaceShellPage({
 
     const nameResult = nonEmptyPersianTextSchema(3, 80).safeParse(fullName);
     if (!nameResult.success) {
-      errors.fullName = isEn
-        ? 'Enter at least 3 characters for full name.'
-        : (nameResult.error.issues[0]?.message ?? 'نام معتبر نیست.');
+      errors.fullName = getFirstZodErrorMessage(nameResult.error, locale);
     }
     const nidResult = iranianNationalIdSchema.safeParse(nationalId);
     if (!nidResult.success) {
-      errors.nationalId = isEn
-        ? 'Enter a valid 10-digit Iranian National ID.'
-        : (nidResult.error.issues[0]?.message ?? 'شناسه ملی معتبر نیست.');
+      errors.nationalId = getFirstZodErrorMessage(nidResult.error, locale);
     }
     const mobileResult = iranianMobileSchema.safeParse(mobile);
     if (!mobileResult.success) {
-      errors.mobile = isEn
-        ? 'Mobile number must be 11 digits starting with 09.'
-        : (mobileResult.error.issues[0]?.message ?? 'شماره موبایل معتبر نیست.');
+      errors.mobile = getFirstZodErrorMessage(mobileResult.error, locale);
     }
     const emailResult = safeEmailSchema.safeParse(email);
     if (!emailResult.success) {
-      errors.email = isEn
-        ? 'Enter a valid email address.'
-        : (emailResult.error.issues[0]?.message ?? 'ایمیل معتبر نیست.');
+      errors.email = getFirstZodErrorMessage(emailResult.error, locale);
     }
 
     setFormErrors(errors);
     if (Object.keys(errors).length === 0) {
       notify({
         tone: 'success',
-        title: isEn ? 'Form validation succeeded' : 'اعتبارسنجی فرم با موفقیت انجام شد',
+        title: t('designLab.validationSuccess'),
       });
     } else {
       notify({
         tone: 'error',
-        title: isEn ? 'Form validation failed' : 'خطای اعتبارسنجی فرم',
-        description: isEn
-          ? 'Please correct the highlighted fields.'
-          : 'لطفاً فیلدهای مشخص‌شده را اصلاح کنید.',
+        title: t('designLab.validationFailTitle'),
+        description: t('designLab.validationFailDesc'),
       });
     }
   };
@@ -415,36 +415,31 @@ export function WorkspaceShellPage({
   const columns: ColumnDef<ModuleShowcaseRow>[] = [
     {
       key: 'order',
-      header: isEn ? '#' : 'ردیف',
+      header: t('designLab.colOrder'),
       numeric: true,
       sortValue: (row) => row.orderNumber,
-      render: (row) => (isEn ? row.orderNumber : toPersianDigits(row.orderNumber)),
+      render: (row) => formatDigits(row.orderNumber),
     },
     {
       key: 'title',
-      header: isEn ? 'Module & Scope' : 'عنوان ماژول و محدوده',
-      sortValue: (row) => (isEn ? row.titleEn : row.title),
-      render: (row) => <span className="font-medium">{isEn ? row.titleEn : row.title}</span>,
+      header: t('designLab.colModule'),
+      sortValue: (row) => t(row.titleKey),
+      render: (row) => <span className="font-medium">{t(row.titleKey)}</span>,
     },
     {
       key: 'status',
-      header: isEn ? 'Status' : 'وضعیت',
+      header: t('designLab.colStatus'),
       render: (row) => {
         const toneMap: Record<ModuleShowcaseRow['status'], StatusTone> = {
           active: 'success',
           sandbox: 'info',
         };
-        return (
-          <StatusBadge
-            tone={toneMap[row.status]}
-            label={isEn ? row.statusLabelEn : row.statusLabel}
-          />
-        );
+        return <StatusBadge tone={toneMap[row.status]} label={t(row.statusKey)} />;
       },
     },
     {
       key: 'money',
-      header: isEn ? 'Sample Currency Format' : 'نمونه قالب واحد پولی',
+      header: t('designLab.colCurrency'),
       align: 'end',
       numeric: true,
       sortValue: (row) => row.sampleFee,
@@ -452,16 +447,11 @@ export function WorkspaceShellPage({
     },
   ];
 
-  const currentItem =
-    activeSection === 'design-kit'
-      ? {
-          id: 'design-kit',
-          label: 'آزمایشگاه نظام طراحی و اجزای پایه',
-          labelEn: 'Design System Lab',
-          phase: 'زیرساخت فعال',
-          description: 'بررسی تعاملی تمام اجزای پایه، تقویم جلالی و سلامت سرویس.',
-        }
-      : navItems.find((item) => item.id === activeSection) ?? navItems[0];
+  const matchedNavItem = navItems.find((item) => item.id === activeSection) ?? navItems[0];
+  const currentTitle =
+    activeSection === 'design-kit' ? t('shell.designLabTitle') : t(matchedNavItem.labelKey);
+  const currentDesc =
+    activeSection === 'design-kit' ? t('shell.designLabDesc') : t(matchedNavItem.descKey);
 
   const isClientOnlyInFirm =
     activeMembership !== null && !isStaffRoleList(activeMembership.roles);
@@ -474,7 +464,7 @@ export function WorkspaceShellPage({
             <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
               <div>
                 <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] flex flex-wrap items-center gap-2">
-                  <span>{isEn ? 'Live Service Health Probe' : 'اتصال زنده سرویس پایه'}</span>
+                  <span>{t('designLab.healthTitle')}</span>
                   <code
                     dir="ltr"
                     className="font-mono text-xs px-1.5 py-0.5 rounded-sm bg-[#EFEAE0] dark:bg-[#162032] text-[#735118] dark:text-[#D1AA63]"
@@ -482,10 +472,8 @@ export function WorkspaceShellPage({
                     /api/v1/health
                   </code>
                 </h2>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                  {isEn
-                    ? 'Inspect live Express server readiness and request trace identifier'
-                    : 'بررسی پاسخ سرور Express و شناسه ردیابی درخواست‌ها'}
+                <p className="text-xs text-[#526071] dark:text-[#94A3B8] mt-1">
+                  {t('designLab.healthDesc')}
                 </p>
               </div>
               <Button
@@ -494,67 +482,54 @@ export function WorkspaceShellPage({
                 loading={healthLoading}
                 onClick={() => void checkHealthEndpoint()}
               >
-                {isEn ? 'Refresh Health Check' : 'استعلام مجدد سلامت سرور'}
+                {t('designLab.healthRefresh')}
               </Button>
             </div>
             {healthLoading ? (
-              <LoadingState label={isEn ? 'Checking server health...' : 'در حال استعلام سلامت سرور...'} />
+              <LoadingState label={t('designLab.healthLoading')} />
             ) : healthError ? (
               <ErrorState description={healthError} onRetry={() => void checkHealthEndpoint()} />
             ) : healthInfo ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] text-sm">
                 <div className="py-1">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                    {isEn ? 'Service Status' : 'وضعیت سرویس'}
+                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                    {t('designLab.healthStatusLabel')}
                   </p>
                   <div className="mt-1.5">
                     {healthInfo.checks?.ready === false || healthInfo.status === 'degraded' ? (
-                      <StatusBadge
-                        tone="warning"
-                        label={isEn ? 'Degraded Infrastructure' : 'در دسترس با محدودیت زیرساخت'}
-                      />
+                      <StatusBadge tone="warning" label={t('designLab.healthDegraded')} />
                     ) : (
-                      <StatusBadge tone="success" label={isEn ? 'Active & Ready' : 'فعال و آماده'} />
+                      <StatusBadge tone="success" label={t('designLab.healthReady')} />
                     )}
                   </div>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                    {isEn ? 'Server Timezone' : 'منطقه زمانی سرور'}
+                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                    {t('designLab.healthTimezone')}
                   </p>
                   <p className="mt-1.5 font-mono text-xs tabular-nums">{healthInfo.timezone}</p>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                    {isEn ? 'Payment Gateway & AI' : 'وضعیت درگاه و هوش مصنوعی'}
+                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                    {t('designLab.healthCapabilitiesLabel')}
                   </p>
                   <p className="mt-1.5 text-xs text-[#0F172A] dark:text-[#F4EFE6]">
                     {healthInfo.capabilities?.aiConfigured
-                      ? isEn
-                        ? 'AI Connected'
-                        : 'هوش مصنوعی متصل'
-                      : isEn
-                        ? 'AI Service Disabled'
-                        : 'سرویس هوش مصنوعی غیرفعال'}{' '}
+                      ? t('designLab.healthAiOn')
+                      : t('designLab.healthAiOff')}{' '}
                     ·{' '}
                     {healthInfo.capabilities?.payment?.livePspAvailable
-                      ? isEn
-                        ? 'Live PSP Active'
-                        : 'درگاه واقعی فعال'
+                      ? t('designLab.healthLivePsp')
                       : healthInfo.capabilities?.payment?.sandboxAvailable ||
                           (healthInfo.capabilities?.paymentGatewayMode === 'SANDBOX' &&
                             healthInfo.checks?.paymentSandboxReady !== false)
-                        ? isEn
-                          ? 'Sandbox Gateway Active (Live PSP Not Implemented)'
-                          : 'درگاه آزمایشی Sandbox فعال (درگاه واقعی پیاده‌سازی نشده)'
-                        : isEn
-                          ? 'Payment Gateway Unavailable / Misconfigured'
-                          : 'درگاه پرداخت غیرفعال / نیازمند پیکربندی'}
+                        ? t('designLab.healthSandbox')
+                        : t('designLab.healthGatewayOff')}
                   </p>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                    {isEn ? 'Trace ID' : 'شناسه پیگیری'}
+                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                    {t('designLab.healthTraceId')}
                   </p>
                   <p className="mt-1.5 font-mono text-xs tabular-nums truncate">
                     {healthInfo.traceId ?? '—'}
@@ -566,9 +541,7 @@ export function WorkspaceShellPage({
 
           <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-4">
-              {isEn
-                ? 'Buttons, Status Badges, Dialog & Notifications'
-                : 'دکمه‌ها، نشانگرهای وضعیت، پنجره گفتگو و اعلان‌ها'}
+              {t('designLab.controlsTitle')}
             </h2>
             <div className="flex flex-wrap items-center gap-3 pb-6 border-b border-[#DFD9CB] dark:border-[#222E42]">
               <Button
@@ -578,55 +551,51 @@ export function WorkspaceShellPage({
                 }}
                 loading={buttonLoading}
               >
-                {isEn ? 'Primary Action' : 'اقدام اصلی'}
+                {t('designLab.primaryAction')}
               </Button>
               <Button variant="secondary" onClick={() => setModalOpen(true)}>
-                {isEn ? 'Open Dialog' : 'باز کردن پنجره گفتگو'}
+                {t('designLab.openDialog')}
               </Button>
               <Button
                 variant="outline"
                 onClick={() =>
                   notify({
                     tone: 'info',
-                    title: isEn ? 'Sample System Notification' : 'اعلان نمونه سامانه',
-                    description: isEn
-                      ? 'Accessible toast notification displayed cleanly.'
-                      : 'اعلان راست‌به‌چپ با موفقیت نمایش داده شد.',
+                    title: t('designLab.toastTitle'),
+                    description: t('designLab.toastDesc'),
                   })
                 }
               >
-                {isEn ? 'Show Toast' : 'نمایش اعلان'}
+                {t('designLab.showToast')}
               </Button>
-              <Button variant="ghost">{isEn ? 'Ghost Action' : 'دکمه ساده'}</Button>
-              <Button variant="danger">{isEn ? 'Sensitive Action' : 'اقدام حساس'}</Button>
+              <Button variant="ghost">{t('designLab.ghostAction')}</Button>
+              <Button variant="danger">{t('designLab.dangerAction')}</Button>
             </div>
             <div className="flex flex-wrap items-center gap-3 pt-5">
-              <StatusBadge tone="neutral" label={isEn ? 'Draft' : 'پیش‌نویس'} />
-              <StatusBadge tone="info" label={isEn ? 'In Review' : 'در حال بررسی'} />
-              <StatusBadge tone="success" label={isEn ? 'Approved' : 'تاییدشده'} />
-              <StatusBadge tone="warning" label={isEn ? 'Awaiting Client' : 'در انتظار موکل'} />
-              <StatusBadge tone="danger" label={isEn ? 'Urgent Deadline' : 'مهلت فوری'} />
+              <StatusBadge tone="neutral" label={t('designLab.badgeDraft')} />
+              <StatusBadge tone="info" label={t('designLab.badgeReview')} />
+              <StatusBadge tone="success" label={t('designLab.badgeApproved')} />
+              <StatusBadge tone="warning" label={t('designLab.badgeWaitingClient')} />
+              <StatusBadge tone="danger" label={t('designLab.badgeUrgent')} />
             </div>
           </section>
 
           <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-4">
-              {isEn
-                ? 'Zod Validation & Iranian National ID Verification Form'
-                : 'فرم نمونه با اعتبارسنجی Zod و کنترل شناسه ملی'}
+              {t('designLab.zodFormTitle')}
             </h2>
             <form onSubmit={handleValidateForm} noValidate className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Input
-                label={isEn ? 'Full Name' : 'نام و نام خانوادگی'}
-                placeholder={isEn ? 'e.g. Sara Mohammadi' : 'مثلاً: سارا محمدی'}
+                label={t('designLab.fullNameLabel')}
+                placeholder={t('designLab.fullNamePlaceholder')}
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 error={formErrors.fullName}
               />
               <Input
-                label={isEn ? 'National ID (10 digits)' : 'شناسه ملی (۱۰ رقمی)'}
-                placeholder={isEn ? 'e.g. 0079421792' : 'مثلاً: ۰۰۷۹۴۲۱۷۹۲'}
+                label={t('designLab.nationalIdLabel')}
+                placeholder={t('designLab.nationalIdPlaceholder')}
                 dir="ltr"
                 className={`${isEn ? 'text-start' : 'text-end'} font-mono tabular-nums`}
                 required
@@ -635,7 +604,7 @@ export function WorkspaceShellPage({
                 error={formErrors.nationalId}
               />
               <Input
-                label={isEn ? 'Mobile Number' : 'شماره موبایل'}
+                label={t('designLab.mobileLabel')}
                 placeholder="09123456789"
                 dir="ltr"
                 className={`${isEn ? 'text-start' : 'text-end'} font-mono tabular-nums`}
@@ -645,7 +614,7 @@ export function WorkspaceShellPage({
                 error={formErrors.mobile}
               />
               <Input
-                label={isEn ? 'Email Address' : 'نشانی ایمیل'}
+                label={t('designLab.emailLabel')}
                 type="email"
                 placeholder="name@example.com"
                 dir="ltr"
@@ -657,29 +626,27 @@ export function WorkspaceShellPage({
               />
               <div className="md:col-span-2">
                 <Select
-                  label={isEn ? 'Sample Role' : 'نقش کاربری نمونه'}
+                  label={t('designLab.sampleRoleLabel')}
                   value={roleType}
                   onChange={(e) => setRoleType(e.target.value)}
                   options={[
-                    { value: 'LAWYER', label: isEn ? 'Attorney at Law' : 'وکیل پایه یک' },
-                    { value: 'LEGAL_ASSISTANT', label: isEn ? 'Legal Assistant' : 'دستیار حقوقی' },
-                    { value: 'FIRM_ADMIN', label: isEn ? 'Firm Administrator' : 'مدیر موسسه' },
-                    { value: 'CLIENT', label: isEn ? 'Client' : 'موکل' },
+                    { value: 'LAWYER', label: getRoleLabel('LAWYER', locale) },
+                    { value: 'LEGAL_ASSISTANT', label: getRoleLabel('LEGAL_ASSISTANT', locale) },
+                    { value: 'FIRM_ADMIN', label: getRoleLabel('FIRM_ADMIN', locale) },
+                    { value: 'CLIENT', label: getRoleLabel('CLIENT', locale) },
                   ]}
                 />
               </div>
               <div className="md:col-span-2">
                 <Textarea
-                  label={isEn ? 'Additional Notes' : 'توضیحات تکمیلی'}
-                  placeholder={isEn ? 'Case summary or test notes...' : 'خلاصه موضوع یا یادداشت آزمون...'}
+                  label={t('designLab.notesLabel')}
+                  placeholder={t('designLab.notesPlaceholder')}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </div>
               <div className="md:col-span-2 flex justify-end pt-2">
-                <Button type="submit">
-                  {isEn ? 'Validate Form' : 'آزمون اعتبارسنجی فرم'}
-                </Button>
+                <Button type="submit">{t('designLab.validateBtn')}</Button>
               </div>
             </form>
           </section>
@@ -687,15 +654,15 @@ export function WorkspaceShellPage({
           <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                {isEn ? 'Data Table & Display States' : 'جدول داده‌ها و وضعیت‌های نمایش'}
+                {t('designLab.tableSectionTitle')}
               </h2>
               <div className="flex items-center gap-1 p-1 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
                 {(
                   [
-                    ['ready', isEn ? 'Data' : 'داده'],
-                    ['loading', isEn ? 'Loading' : 'بارگذاری'],
-                    ['empty', isEn ? 'Empty' : 'خالی'],
-                    ['error', isEn ? 'Error' : 'خطا'],
+                    ['ready', t('designLab.stateData')],
+                    ['loading', t('designLab.stateLoading')],
+                    ['empty', t('designLab.stateEmpty')],
+                    ['error', t('designLab.stateError')],
                   ] as const
                 ).map(([key, label]) => (
                   <button
@@ -716,8 +683,8 @@ export function WorkspaceShellPage({
             </div>
             {tableState === 'error' ? (
               <ErrorState
-                title={isEn ? 'Sample Table Load Error' : 'خطای آزمایشی دریافت جدول'}
-                description={isEn ? 'Standard error state with retry action.' : 'حالت خطای استاندارد با دکمه تلاش مجدد'}
+                title={t('designLab.tableErrTitle')}
+                description={t('designLab.tableErrDesc')}
                 onRetry={() => setTableState('ready')}
               />
             ) : (
@@ -734,7 +701,7 @@ export function WorkspaceShellPage({
     }
 
     if (!authReady) {
-      return <LoadingState label={isEn ? 'Checking authentication status...' : 'در حال بررسی وضعیت احراز هویت...'} />;
+      return <LoadingState label={t('shell.checkingAuth')} />;
     }
 
     if (!user) {
@@ -742,15 +709,11 @@ export function WorkspaceShellPage({
         <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
           <EmptyState
             icon={<Lock className="h-5 w-5" aria-hidden="true" />}
-            title={isEn ? 'Sign in required to access workspace' : 'برای دسترسی به فضای کاری باید وارد شوید'}
-            description={
-              isEn
-                ? 'Workspace and Client Portal modules unlock after user authentication and firm membership verification.'
-                : 'مسیرهای میز کار و پورتال موکل پس از احراز هویت و تایید عضویت در موسسه بارگذاری می‌شوند.'
-            }
+            title={t('shell.signInRequiredTitle')}
+            description={t('shell.signInRequiredDesc')}
             action={
               <Button onClick={() => setAuthModalOpen(true)}>
-                {isEn ? 'Sign In' : 'ورود به حساب کاربری'}
+                {t('shell.signInAccount')}
               </Button>
             }
           />
@@ -763,12 +726,8 @@ export function WorkspaceShellPage({
         <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
           <EmptyState
             icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
-            title={isEn ? 'Email address not verified yet' : 'نشانی ایمیل شما هنوز تایید نشده است'}
-            description={
-              isEn
-                ? 'To protect tenant security and prevent impersonation, verify your email address before creating a firm or accepting an invitation.'
-                : 'برای رعایت امنیت و جلوگیری از جعل هویت، پیش از ایجاد موسسه یا پذیرش دعوت‌نامه باید ایمیل خود را تایید کنید.'
-            }
+            title={t('shell.emailUnverifiedTitle')}
+            description={t('shell.emailUnverifiedDesc')}
             action={
               <div className="flex flex-wrap gap-3 justify-center">
                 <Button
@@ -776,15 +735,15 @@ export function WorkspaceShellPage({
                     void sendEmailVerification(user).then(() => {
                       notify({
                         tone: 'success',
-                        title: isEn ? 'Verification email resent' : 'ایمیل تایید مجدداً ارسال شد',
+                        title: t('shell.verificationResentToast'),
                       });
                     });
                   }}
                 >
-                  {isEn ? 'Resend Verification Email' : 'ارسال مجدد ایمیل تایید'}
+                  {t('shell.resendVerification')}
                 </Button>
                 <Button variant="outline" onClick={() => void signOutUser()}>
-                  {isEn ? 'Sign Out' : 'خروج از حساب'}
+                  {t('shell.signOutAccount')}
                 </Button>
               </div>
             }
@@ -809,15 +768,11 @@ export function WorkspaceShellPage({
         <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
           <EmptyState
             icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
-            title={isEn ? 'Access restricted to Client Portal' : 'دسترسی محدود به پورتال موکل'}
-            description={
-              isEn
-                ? 'Your role in the selected firm is Client, so Staff Workspace and internal attorney notes are restricted.'
-                : 'نقش شما در موسسه انتخابی «موکل» است و دسترسی به میز کار وکلا و یادداشت‌های داخلی مسدود شده است.'
-            }
+            title={t('shell.clientRestrictedTitle')}
+            description={t('shell.clientRestrictedDesc')}
             action={
               <Button onClick={() => onNavigate('portal', 'portal-overview')}>
-                {isEn ? 'Go to Client Portal' : 'انتقال به پورتال موکل'}
+                {t('shell.goToPortal')}
               </Button>
             }
           />
@@ -830,15 +785,11 @@ export function WorkspaceShellPage({
         <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
           <EmptyState
             icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
-            title={isEn ? 'Section outside your role permissions' : 'دسترسی به این بخش خارج از مجوز نقش شماست'}
-            description={
-              isEn
-                ? 'Your current firm role does not grant permission to access this module.'
-                : 'نقش فعلی شما در این موسسه مجوز مشاهده یا مدیریت این بخش را ندارد.'
-            }
+            title={t('shell.noPermissionTitle')}
+            description={t('shell.noPermissionDesc')}
             action={
               <Button variant="outline" onClick={() => setActiveSection('overview')}>
-                {isEn ? 'Return to Overview' : 'بازگشت به نمای کلی'}
+                {t('shell.returnOverview')}
               </Button>
             }
           />
@@ -946,26 +897,26 @@ export function WorkspaceShellPage({
         <div className="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div>
             <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-              {isEn ? currentItem.labelEn : currentItem.label}
+              {currentTitle}
             </h2>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
-              {isEn ? `Active firm: ${activeFirm.name}` : `موسسه فعال: ${activeFirm.name}`}
+            <p className="mt-1 text-xs text-[#526071] dark:text-[#94A3B8]">
+              {t('shell.activeFirmLabel', { firm: activeFirm.name })}
             </p>
           </div>
-          <StatusBadge tone="neutral" label={isEn ? 'Unavailable' : 'مسیر نامعتبر'} />
+          <StatusBadge tone="neutral" label={t('shell.unavailableBadge')} />
         </div>
 
         <EmptyState
-          title={isEn ? `${currentItem.labelEn} is unavailable` : `بخش «${currentItem.label}» در دسترس نیست`}
-          description={currentItem.description}
+          title={t('shell.sectionUnavailableTitle', { section: currentTitle })}
+          description={currentDesc}
           action={
             mode === 'workspace' ? (
               <Button variant="outline" onClick={() => setActiveSection('overview')}>
-                {isEn ? 'Return to Overview' : 'بازگشت به نمای کلی میز کار'}
+                {t('shell.returnWorkspaceOverview')}
               </Button>
             ) : (
               <Button variant="outline" onClick={() => setActiveSection('portal-overview')}>
-                {isEn ? 'Return to Client Portal' : 'بازگشت به نمای کلی پورتال موکل'}
+                {t('shell.returnPortalOverview')}
               </Button>
             )
           }
@@ -987,8 +938,8 @@ export function WorkspaceShellPage({
         <button
           type="button"
           onClick={() => setDrawerOpen(false)}
-          aria-label={isEn ? 'Close navigation drawer' : 'بستن نوار کناری'}
-          className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-[#64748B] hover:bg-[#EFEAE0] dark:text-[#94A3B8] dark:hover:bg-[#162032] cursor-pointer"
+          aria-label={t('shell.closeDrawerAria')}
+          className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-[#526071] hover:bg-[#EFEAE0] dark:text-[#94A3B8] dark:hover:bg-[#162032] cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
@@ -999,19 +950,19 @@ export function WorkspaceShellPage({
         <div className="px-4 py-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <label
             htmlFor="firm-switcher"
-            className="block text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mb-1.5"
+            className="block text-[11px] font-medium text-[#526071] dark:text-[#94A3B8] mb-1.5"
           >
-            {isEn ? 'Active Firm' : 'موسسه فعال'}
+            {t('shell.activeFirm')}
           </label>
           <select
             id="firm-switcher"
             value={activeFirmId ?? ''}
             onChange={(e) => setActiveFirmId(e.target.value)}
-            className="w-full min-h-[38px] rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#F7F4EC] dark:bg-[#101723] px-2.5 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#8C6623]/25 dark:focus:ring-[#D1AA63]/25 focus:border-[#8C6623] dark:focus:border-[#D1AA63]"
+            className="w-full min-h-[38px] rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#F7F4EC] dark:bg-[#101723] ps-2.5 pe-8 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate focus:outline-none focus:ring-2 focus:ring-[#8C6623]/25 dark:focus:ring-[#D1AA63]/25 focus:border-[#8C6623] dark:focus:border-[#D1AA63]"
           >
             {userFirmLinks.map((link) => (
               <option key={link.firmId} value={link.firmId}>
-                {link.firmName} ({link.roles.map((r) => ROLE_LABELS_FA[r] ?? r).join('، ')})
+                {link.firmName} ({link.roles.map((r) => getRoleLabel(r, locale)).join(t('common.listSeparator'))})
               </option>
             ))}
           </select>
@@ -1034,7 +985,7 @@ export function WorkspaceShellPage({
                   : 'text-[#526071] dark:text-[#94A3B8] border border-transparent'
               }`}
             >
-              {isEn ? 'Workspace' : 'محیط وکیل'}
+              {t('shell.workspaceTab')}
             </button>
           )}
           <button
@@ -1050,12 +1001,12 @@ export function WorkspaceShellPage({
                 : 'text-[#526071] dark:text-[#94A3B8] border border-transparent'
             }`}
           >
-            {isEn ? 'Client Portal' : 'پورتال موکل'}
+            {t('shell.portalTab')}
           </button>
         </div>
       </div>
 
-      <nav aria-label={isEn ? 'Workspace navigation' : 'ناوبری فضای کار'} className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-0.5">
+      <nav aria-label={t('shell.navAria')} className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-0.5">
         {navItems.map((item) => {
           const active = activeSection === item.id;
           const showUnread =
@@ -1080,13 +1031,13 @@ export function WorkspaceShellPage({
                 <span className={active ? 'text-[#8C6623] dark:text-[#D1AA63]' : 'opacity-70'}>
                   {item.icon}
                 </span>
-                <span className="truncate">{isEn ? item.labelEn : item.label}</span>
+                <span className="truncate">{t(item.labelKey)}</span>
               </span>
               {showUnread && (
                 <span
                   className="px-1.5 py-0.5 rounded-sm text-[10px] font-mono tabular-nums shrink-0 bg-[#0F172A] text-[#FDFCF9] dark:bg-[#D1AA63] dark:text-[#090E17]"
                 >
-                  {isEn ? unreadNotificationCount : toPersianDigits(unreadNotificationCount)}
+                  {formatDigits(unreadNotificationCount)}
                 </span>
               )}
             </button>
@@ -1110,7 +1061,7 @@ export function WorkspaceShellPage({
         >
           <span className="inline-flex items-center gap-2.5 truncate">
             <Palette className={`h-4 w-4 shrink-0 ${activeSection === 'design-kit' ? 'text-[#8C6623] dark:text-[#D1AA63]' : 'opacity-75'}`} />
-            <span className="truncate">{isEn ? 'Design System Kit' : 'کیت نظام طراحی'}</span>
+            <span className="truncate">{t('shell.designKit')}</span>
           </span>
         </button>
       </nav>
@@ -1124,16 +1075,17 @@ export function WorkspaceShellPage({
             <button
               type="button"
               onClick={() => void signOutUser()}
-              aria-label={isEn ? 'Sign out' : 'خروج از حساب کاربری'}
+              title={t('shell.signOutAria')}
               className="text-xs text-[#991B1B] dark:text-[#FCA5A5] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isEn ? 'Sign out' : 'خروج'}</span>
+              <span>{t('shell.signOut')}</span>
+              <span className="sr-only"> ({t('shell.signOutAria')})</span>
             </button>
           </div>
         ) : (
           <Button size="sm" className="w-full" onClick={() => setAuthModalOpen(true)}>
-            {isEn ? 'Sign In' : 'ورود به حساب'}
+            {t('shell.signIn')}
           </Button>
         )}
         <Button
@@ -1143,7 +1095,7 @@ export function WorkspaceShellPage({
           onClick={() => onNavigate('public')}
           icon={<Home className="h-4 w-4" aria-hidden="true" />}
         >
-          {isEn ? 'Home' : 'صفحه اصلی'}
+          {t('shell.home')}
         </Button>
       </div>
     </div>
@@ -1159,7 +1111,7 @@ export function WorkspaceShellPage({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={isEn ? 'Navigation drawer' : 'منوی ناوبری'}
+          aria-label={t('shell.drawerAria')}
           className="fixed inset-0 z-50 lg:hidden flex bg-[#090E17]/60 backdrop-blur-[2px]"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
@@ -1177,7 +1129,7 @@ export function WorkspaceShellPage({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              aria-label={isEn ? 'Open navigation menu' : 'باز کردن منوی ناوبری'}
+              aria-label={t('shell.openDrawerAria')}
               aria-expanded={drawerOpen}
               className="lg:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-md text-[#475569] hover:bg-[#EFEAE0] dark:text-[#CBD5E1] dark:hover:bg-[#162032] cursor-pointer"
             >
@@ -1188,32 +1140,21 @@ export function WorkspaceShellPage({
                 {activeFirm
                   ? activeFirm.name
                   : mode === 'workspace'
-                    ? isEn
-                      ? 'Firm Workspace'
-                      : 'میز کار وکیل'
-                    : isEn
-                      ? 'Client Portal'
-                      : 'پورتال موکل'}
+                    ? t('shell.firmWorkspace')
+                    : t('shell.clientPortal')}
               </span>
               <span className="text-[#526071] dark:text-[#94A3B8] hidden sm:inline" aria-hidden="true">
                 /
               </span>
               <h1 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] truncate">
-                {isEn ? currentItem.labelEn : currentItem.label}
+                {currentTitle}
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <span className="hidden md:inline text-xs text-[#526071] dark:text-[#94A3B8] whitespace-nowrap">
-              {isEn
-                ? new Intl.DateTimeFormat('en-US', {
-                    timeZone: 'Asia/Tehran',
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
-                  }).format(new Date())
-                : formatJalaliDate(new Date())}
+              {formatDate(new Date())}
             </span>
             {user && activeFirm && activeMembership && (
               <Button
@@ -1228,17 +1169,14 @@ export function WorkspaceShellPage({
                     setActiveSection('portal-messages');
                   }
                 }}
-                aria-label={isEn ? 'Notification center' : 'مرکز اعلان‌ها'}
+                title={t('shell.notificationsAria')}
                 icon={<Bell className="h-4 w-4" aria-hidden="true" />}
               >
+                <span className="sr-only">{t('shell.notificationsAria')} </span>
                 <span className="text-xs font-mono">
                   {unreadNotificationCount > 0
-                    ? isEn
-                      ? unreadNotificationCount
-                      : toPersianDigits(unreadNotificationCount)
-                    : isEn
-                      ? '0'
-                      : '۰'}
+                    ? formatDigits(unreadNotificationCount)
+                    : t('shell.zeroCount')}
                 </span>
               </Button>
             )}
@@ -1246,15 +1184,16 @@ export function WorkspaceShellPage({
               variant="outline"
               size="sm"
               onClick={toggleLocale}
-              aria-label={isEn ? 'Switch language to Persian' : 'تغییر زبان به انگلیسی'}
+              title={t('shell.switchLangAria')}
             >
-              <span>{isEn ? 'فارسی' : 'EN'}</span>
+              <span>{t('shell.switchLangLabel')}</span>
+              <span className="sr-only"> ({t('shell.switchLangAria')})</span>
             </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={toggleTheme}
-              aria-label={isEn ? 'Toggle light or dark theme' : 'تغییر پوسته روشن یا تیره'}
+              title={t('shell.toggleThemeAria')}
               icon={
                 theme === 'dark' ? (
                   <Sun className="h-4 w-4 text-[#D1AA63]" aria-hidden="true" />
@@ -1264,14 +1203,15 @@ export function WorkspaceShellPage({
               }
             >
               <span className="hidden sm:inline">
-                {theme === 'dark' ? (isEn ? 'Light' : 'روشن') : isEn ? 'Dark' : 'تیره'}
+                {theme === 'dark' ? t('shell.themeLight') : t('shell.themeDark')}
               </span>
+              <span className="sr-only"> ({t('shell.toggleThemeAria')})</span>
             </Button>
           </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          <Suspense fallback={<LoadingState label={isEn ? 'Loading section...' : 'در حال بارگذاری بخش...'} />}>
+          <Suspense fallback={<LoadingState label={t('shell.loadingSection')} />}>
             {renderMainBody()}
           </Suspense>
         </main>
@@ -1286,35 +1226,29 @@ export function WorkspaceShellPage({
       <Dialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={isEn ? 'Standard Confirmation Dialog' : 'پنجره گفتگوی استاندارد'}
-        description={
-          isEn
-            ? 'Supports Escape key, backdrop click-outside, and accessible focus restoration'
-            : 'پشتیبانی از کلید Escape، کلیک بیرون از کادر و تمرکز دسترس‌پذیر'
-        }
+        title={t('designLab.dialogTitle')}
+        description={t('designLab.dialogDesc')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setModalOpen(false)}>
-              {isEn ? 'Cancel' : 'انصراف'}
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={() => {
                 setModalOpen(false);
                 notify({
                   tone: 'success',
-                  title: isEn ? 'Dialog confirmation recorded' : 'تاییدیه پنجره گفتگو ثبت شد',
+                  title: t('designLab.dialogConfirmedToast'),
                 });
               }}
             >
-              {isEn ? 'Confirm Sample' : 'تایید نمونه'}
+              {t('designLab.dialogConfirm')}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
-          {isEn
-            ? 'This dialog serves as the standard accessible confirmation pattern for sensitive actions and concise forms.'
-            : 'این پنجره گفتگو به‌عنوان الگوی استاندارد تایید اقدامات حساس و فرم‌های کوتاه استفاده می‌شود.'}
+          {t('designLab.dialogBody')}
         </p>
       </Dialog>
     </div>

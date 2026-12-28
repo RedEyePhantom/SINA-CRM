@@ -48,7 +48,12 @@ export function createDefaultFirestoreHealthChecker(
   options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
 ): FirestoreHealthChecker {
   const timeoutMs = Math.max(200, Math.min(options.timeoutMs ?? 1_500, 5_000));
-  const probeUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+  const rawEmulatorHost =
+    process.env.NODE_ENV !== 'production' ? process.env.FIRESTORE_EMULATOR_HOST?.trim() : undefined;
+  const firestoreOrigin = rawEmulatorHost
+    ? `http://${rawEmulatorHost.replace(/^https?:\/\//, '')}`
+    : 'https://firestore.googleapis.com';
+  const probeUrl = `${firestoreOrigin}/v1/projects/${encodeURIComponent(
     firebaseConfig.projectId,
   )}/databases/${encodeURIComponent(firebaseConfig.firestoreDatabaseId)}/documents/__health__/probe`;
 

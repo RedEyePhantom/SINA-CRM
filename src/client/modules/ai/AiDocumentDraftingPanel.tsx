@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpLeft,
+  ArrowUpRight,
   CheckCircle2,
   Clock,
   FileCheck2,
@@ -19,24 +20,29 @@ import {
 } from 'lucide-react';
 import {
   AI_SOURCE_CATEGORIES,
-  AI_SOURCE_CATEGORY_LABELS_FA,
+  DEFAULT_CONSENT_NOTICE_FA,
+  getAiSourceCategoryLabel,
+  getDefaultAiConsentNotice,
   type AiContextSnippet,
   type AiSourceCategory,
 } from '../../../shared/ai/aiTypes.ts';
 import {
-  AI_ANALYSIS_FOCUS_LABELS_FA,
   AI_ANALYSIS_FOCUS_MODES,
   AI_DRAFT_DOCUMENT_TYPES,
-  AI_DRAFT_STATUS_LABELS_FA,
-  AI_DRAFT_TYPE_LABELS_FA,
   canFinalizeAiDraft,
+  getAiAnalysisFocusLabel,
+  getAiDraftShortStatusLabel,
+  getAiDraftStatusLabel,
+  getAiDraftTypeLabel,
+  getClauseRiskLevelLabel,
+  getVersionOriginLabel,
   type AiAnalysisFocusMode,
   type AiDocumentAnalysisResult,
   type AiDraftDocumentType,
   type AiDraftStatus,
 } from '../../../shared/ai/draftingTypes.ts';
 import { hasPermission } from '../../../shared/auth/roles.ts';
-import { formatJalaliDateTime, toPersianDigits } from '../../../shared/localization/jalali.ts';
+import { localizeErrorMessage } from '../../../shared/localization/i18n.ts';
 import { buildRagContextSnippets, type RankedKnowledgeHit } from '../../../shared/rag/ragTypes.ts';
 import { useAuth } from '../../auth/AuthContext.tsx';
 import { Button } from '../../design-system/Button.tsx';
@@ -46,6 +52,7 @@ import { EmptyState, LoadingState } from '../../design-system/States.tsx';
 import { StatusBadge, type StatusTone } from '../../design-system/StatusBadge.tsx';
 import { TestDataBadge } from '../../design-system/TestDataBadge.tsx';
 import { useToast } from '../../design-system/ToastProvider.tsx';
+import { useI18n } from '../../theme/ThemeProvider.tsx';
 import { useTrashableDelete } from '../admin/useTrashableDelete.tsx';
 import type { FirmDocumentDoc } from '../documents/documentService.ts';
 import type { MatterDoc } from '../matters/matterService.ts';
@@ -57,7 +64,6 @@ import {
   runDocumentDeepAnalysis,
   saveManualDraftRevision,
   type AiDraftDoc,
-  type AiDraftVersionDoc,
 } from './draftingService.ts';
 import { useFirmDrafts } from './useFirmDrafts.ts';
 
@@ -82,18 +88,6 @@ function getRiskTone(level: 'HIGH' | 'MEDIUM' | 'LOW'): StatusTone {
   return 'success';
 }
 
-function getRiskLabelFa(level: 'HIGH' | 'MEDIUM' | 'LOW'): string {
-  if (level === 'HIGH') return 'ریسک بالا';
-  if (level === 'MEDIUM') return 'ریسک متوسط';
-  return 'ریسک پایین';
-}
-
-function getVersionOriginLabelFa(origin: AiDraftVersionDoc['changeOrigin']): string {
-  if (origin === 'AI_GENERATED') return 'تولید اولیه با هوش مصنوعی';
-  if (origin === 'AI_REGENERATED') return 'بازنویسی با هوش مصنوعی';
-  return 'ویرایش دستی وکیل';
-}
-
 export function AiDocumentDraftingPanel({
   mode,
   policy,
@@ -104,6 +98,7 @@ export function AiDocumentDraftingPanel({
 }: AiDocumentDraftingPanelProps) {
   const { user, profile, activeFirm, activeMembership, firmMemberships } = useAuth();
   const { notify } = useToast();
+  const { locale, t, formatDigits, formatDateTime } = useI18n();
 
   const roles = activeMembership?.roles ?? [];
   const isAdminRole = roles.includes('FIRM_OWNER') || roles.includes('FIRM_ADMIN');
@@ -226,12 +221,12 @@ export function AiDocumentDraftingPanel({
     return [
       {
         sourceType: 'MATTER_INFO',
-        label: `پرونده ${matter.internalRef} — ${matter.title}`,
+        label: t('ai.matterSnippetLabel', { ref: matter.internalRef, title: matter.title }),
         content: [
-          `عنوان پرونده: ${matter.title}`,
-          `موکل اصلی: ${matter.primaryClientName}`,
-          `وضعیت پرونده: ${matter.status}`,
-          `شرح: ${matter.description ?? 'ثبت نشده'}`,
+          t('ai.matterSnippetTitle', { title: matter.title }),
+          t('ai.matterSnippetClient', { client: matter.primaryClientName }),
+          t('ai.matterSnippetStatus', { status: matter.status }),
+          t('ai.matterSnippetDesc', { desc: matter.description ?? t('common.notRecorded') }),
         ].join('\n'),
       },
     ];
@@ -242,7 +237,7 @@ export function AiDocumentDraftingPanel({
     if (!user || !activeFirm) return;
     if (!analysisConsent) {
       notify({
-        title: 'پیش از ارسال متن سند برای تحلیل، تاییدیه آگاهانه و بازبینی وکیل را علامت بزنید.',
+        title: t('ai.analysisConsentToast'),
         tone: 'warning',
       });
       return;
@@ -275,7 +270,7 @@ export function AiDocumentDraftingPanel({
         memberships: firmMemberships,
         policy,
         actorUid: user.uid,
-        actorName: profile?.displayName ?? user.email ?? 'عضو موسسه',
+        actorName: profile?.displayName ?? user.email ?? t('ai.defaultMemberName'),
         actorRoles: roles,
         matter,
         documentTitle: analysisDocTitle,
@@ -288,12 +283,12 @@ export function AiDocumentDraftingPanel({
 
       setAnalysisResult(res);
       notify({
-        title: 'تحلیل عمیق سند با موفقیت انجام شد. نتایج نیازمند بازبینی وکیل است.',
+        title: t('ai.analysisSuccessToast'),
         tone: 'success',
       });
     } catch (error) {
       notify({
-        title: error instanceof Error ? error.message : 'تحلیل هوشمند سند با خطا مواجه شد.',
+        title: localizeErrorMessage(error, locale, 'ai.analysisFailed'),
         tone: 'error',
       });
     } finally {
@@ -305,7 +300,10 @@ export function AiDocumentDraftingPanel({
     if (!analysisResult) return;
     const riskNotes = analysisResult.clauseRisks
       .slice(0, 4)
-      .map((r) => `- ${r.clauseTitle} (${getRiskLabelFa(r.riskLevel)}): ${r.analysisFa}`)
+      .map(
+        (r) =>
+          `- ${r.clauseTitle} (${getClauseRiskLevelLabel(r.riskLevel, locale)}): ${r.analysisFa}`,
+      )
       .join('\n');
     const factNotes = analysisResult.extractedFactsFa
       .slice(0, 5)
@@ -314,15 +312,15 @@ export function AiDocumentDraftingPanel({
 
     setCreatingNewDraft(true);
     setSelectedDraftId(null);
-    setDraftTitle(`پیش‌نویس مرتبط با ${analysisResult.documentTitle}`.slice(0, 170));
+    setDraftTitle(t('ai.draftFromAnalysisTitle', { title: analysisResult.documentTitle }).slice(0, 170));
     setDraftMatterId(analysisMatterId);
     setDraftLinkedDocId(analysisDocId);
     setDraftInstructions(
       [
-        `بر اساس تحلیل سند «${analysisResult.documentTitle}» پیش‌نویس حقوقی ساختاریافته تنظیم شود.`,
-        `خلاصه تحلیل: ${analysisResult.executiveSummaryFa}`,
-        factNotes ? `وقایع کلیدی:\n${factNotes}` : '',
-        riskNotes ? `بندهای دارای ریسک برای پوشش در لایحه/توافق:\n${riskNotes}` : '',
+        t('ai.draftFromAnalysisIntro', { title: analysisResult.documentTitle }),
+        t('ai.draftFromAnalysisSummaryPrefix', { summary: analysisResult.executiveSummaryFa }),
+        factNotes ? t('ai.draftFromAnalysisFactsHeader', { facts: factNotes }) : '',
+        riskNotes ? t('ai.draftFromAnalysisRisksHeader', { risks: riskNotes }) : '',
       ]
         .filter(Boolean)
         .join('\n\n')
@@ -336,7 +334,7 @@ export function AiDocumentDraftingPanel({
     if (!user || !activeFirm) return;
     if (!draftConsent) {
       notify({
-        title: 'پیش از تولید پیش‌نویس، تاییدیه آگاهانه و الزام بازبینی وکیل را علامت بزنید.',
+        title: t('ai.draftConsentToast'),
         tone: 'warning',
       });
       return;
@@ -372,7 +370,7 @@ export function AiDocumentDraftingPanel({
         memberships: firmMemberships,
         policy,
         actorUid: user.uid,
-        actorName: profile?.displayName ?? user.email ?? 'عضو موسسه',
+        actorName: profile?.displayName ?? user.email ?? t('ai.defaultMemberName'),
         actorRoles: roles,
         existingDraft: targetExisting,
         matter,
@@ -389,14 +387,12 @@ export function AiDocumentDraftingPanel({
       setSelectedDraftId(saved.draftId);
       setDraftInstructions('');
       notify({
-        title: regenerateExisting
-          ? 'نسخه جدید پیش‌نویس تولید و برای تایید وکیل ثبت شد.'
-          : 'پیش‌نویس اولیه ساختاریافته ایجاد و با نسخه ۱ ذخیره شد.',
+        title: regenerateExisting ? t('ai.draftRegeneratedToast') : t('ai.draftGeneratedToast'),
         tone: 'success',
       });
     } catch (error) {
       notify({
-        title: error instanceof Error ? error.message : 'تولید پیش‌نویس حقوقی ناموفق بود.',
+        title: localizeErrorMessage(error, locale, 'ai.draftGenerateFailed'),
         tone: 'error',
       });
     } finally {
@@ -413,7 +409,7 @@ export function AiDocumentDraftingPanel({
         memberships: firmMemberships,
         policy,
         actorUid: user.uid,
-        actorName: profile?.displayName ?? user.email ?? 'عضو موسسه',
+        actorName: profile?.displayName ?? user.email ?? t('ai.defaultMemberName'),
         actorRoles: roles,
         existingDraft: selectedDraft,
         title: editorTitle,
@@ -424,12 +420,12 @@ export function AiDocumentDraftingPanel({
       });
       setManualChangeSummary('');
       notify({
-        title: `ویرایش دستی شما به عنوان نسخه ${toPersianDigits(res.versionNumber)} ثبت شد (نیازمند تایید وکیل).`,
+        title: t('ai.manualRevisionSavedToast', { version: res.versionNumber }),
         tone: 'success',
       });
     } catch (error) {
       notify({
-        title: error instanceof Error ? error.message : 'ذخیره نسخه جدید ناموفق بود.',
+        title: localizeErrorMessage(error, locale, 'ai.manualRevisionFailed'),
         tone: 'error',
       });
     } finally {
@@ -444,7 +440,7 @@ export function AiDocumentDraftingPanel({
       await reviewOrFinalizeAiDraft({
         firm: activeFirm,
         actorUid: user.uid,
-        actorName: profile?.displayName ?? user.email ?? 'وکیل مسئول',
+        actorName: profile?.displayName ?? user.email ?? t('ai.defaultCounselName'),
         actorRoles: roles,
         draft: reviewDialog.draft,
         decision: reviewDialog.decision,
@@ -455,14 +451,12 @@ export function AiDocumentDraftingPanel({
       setReviewNote('');
       notify({
         title:
-          doneDecision === 'FINALIZED'
-            ? 'پیش‌نویس نهایی و قفل شد (آماده بهره‌برداری دستی توسط وکیل).'
-            : 'تصمیم بازبینی وکیل روی پیش‌نویس ثبت شد.',
+          doneDecision === 'FINALIZED' ? t('ai.draftFinalizedToast') : t('ai.draftReviewedToast'),
         tone: 'success',
       });
     } catch (error) {
       notify({
-        title: error instanceof Error ? error.message : 'ثبت تصمیم وکیل ناموفق بود.',
+        title: localizeErrorMessage(error, locale, 'ai.draftReviewFailed'),
         tone: 'error',
       });
     } finally {
@@ -471,6 +465,11 @@ export function AiDocumentDraftingPanel({
   };
 
   if (!activeFirm) return null;
+
+  const displayConsentNotice =
+    policy.consentNoticeFa.trim() === DEFAULT_CONSENT_NOTICE_FA
+      ? getDefaultAiConsentNotice(locale)
+      : policy.consentNoticeFa;
 
   if (mode === 'analysis') {
     return (
@@ -484,20 +483,20 @@ export function AiDocumentDraftingPanel({
             <FileSearch className="h-5 w-5 text-[#8C6623] dark:text-[#D1AA63] shrink-0 mt-0.5" aria-hidden="true" />
             <div>
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                تحلیل عمیق سند، استخراج وقایع و ریسک بندها
+                {t('ai.analysisTitle')}
               </h3>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                تحلیل ساختاریافته بر بستر سرور موسسه بدون دسترسی مستقیم کلاینت به کلید API
+                {t('ai.analysisDesc')}
               </p>
             </div>
           </div>
 
           <Select
-            label="پرونده مرتبط (اختیاری)"
+            label={t('ai.analysisMatterLabel')}
             value={analysisMatterId}
             onChange={(e) => setAnalysisMatterId(e.target.value)}
             options={[
-              { value: '', label: 'تحلیل مستقل سند بدون اتصال پرونده' },
+              { value: '', label: t('ai.analysisIndependentOption') },
               ...matters.map((m) => ({
                 value: m.matterId,
                 label: `${m.internalRef} — ${m.title}`,
@@ -506,43 +505,43 @@ export function AiDocumentDraftingPanel({
           />
 
           <Select
-            label="بارگذاری خودکار از اسناد OCRشده موسسه (اختیاری)"
+            label={t('ai.analysisLoadDocLabel')}
             value={analysisDocId}
             onChange={(e) => handleLoadFirmDocForAnalysis(e.target.value)}
             options={[
-              { value: '', label: 'انتخاب از خزانه اسناد...' },
+              { value: '', label: t('ai.analysisLoadDocPlaceholder') },
               ...documents.map((d) => ({
                 value: d.docId,
-                label: `${d.title}${d.extractedTextPreview || d.ocrSummary ? ' (دارای متن OCR)' : ''}`,
+                label: `${d.title}${d.extractedTextPreview || d.ocrSummary ? t('ai.hasOcrTag') : ''}`,
               })),
             ]}
           />
 
           <Input
-            label="عنوان سند برای تحلیل"
+            label={t('ai.analysisDocTitleLabel')}
             required
             value={analysisDocTitle}
             onChange={(e) => setAnalysisDocTitle(e.target.value)}
-            placeholder="مثال: قرارداد مشارکت مدنی پروژه ونک - نسخه پیوست ۱"
+            placeholder={t('ai.analysisDocTitlePlaceholder')}
           />
 
           <Select
-            label="حالت تمرکز تحلیل"
+            label={t('ai.analysisFocusLabel')}
             value={analysisFocus}
             onChange={(e) => setAnalysisFocus(e.target.value as AiAnalysisFocusMode)}
             options={AI_ANALYSIS_FOCUS_MODES.map((m) => ({
               value: m,
-              label: AI_ANALYSIS_FOCUS_LABELS_FA[m],
+              label: getAiAnalysisFocusLabel(m, locale),
             }))}
           />
 
           <Textarea
-            label="متن کامل یا بندهای کلیدی سند (حداقل ۳۰ کاراکتر)"
+            label={t('ai.analysisDocTextLabel')}
             required
             rows={7}
             value={analysisDocText}
             onChange={(e) => setAnalysisDocText(e.target.value)}
-            placeholder="متن قرارداد، رای دادگاه، اظهارنامه یا متن استخراج‌شده OCR را اینجا وارد کنید..."
+            placeholder={t('ai.analysisDocTextPlaceholder')}
           />
 
           <label className="flex items-start gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3 text-xs cursor-pointer">
@@ -552,7 +551,7 @@ export function AiDocumentDraftingPanel({
               onChange={(e) => setAnalysisUseRag(e.target.checked)}
               className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
             />
-            <span>تطبیق همزمان با پایگاه دانش حقوقی موسسه (RAG) برای کشف تعارض و رویه</span>
+            <span>{t('ai.analysisUseRagLabel')}</span>
           </label>
 
           <label className="flex items-start gap-2 rounded-md border border-[#E6D5B0] bg-[#FAF3E4] dark:border-[#6E5322] dark:bg-[#241B0D] p-3 text-xs cursor-pointer">
@@ -563,7 +562,7 @@ export function AiDocumentDraftingPanel({
               className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
             />
             <span className="text-[#7D5A1D] dark:text-[#E5C17A] leading-5">
-              تایید می‌کنم تحلیل هوشمند صرفاً کمکی است و تمامی ریسک‌ها و تعارضات استخراج‌شده باید توسط وکیل مسئول راستی‌آزمایی شود.
+              {t('ai.analysisConsentLabel')}
             </span>
           </label>
 
@@ -573,7 +572,7 @@ export function AiDocumentDraftingPanel({
             disabled={!policy.aiEnabled || !analysisConsent}
           >
             <Sparkles className="h-4 w-4" aria-hidden="true" />
-            <span>اجرای تحلیل عمیق سند</span>
+            <span>{t('ai.analysisSubmitBtn')}</span>
           </Button>
         </form>
 
@@ -582,8 +581,8 @@ export function AiDocumentDraftingPanel({
           {!analysisResult ? (
             <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
               <EmptyState
-                title="آماده تحلیل تخصصی اسناد حقوقی"
-                description="یک سند دارای متن استخراج‌شده انتخاب کنید یا متن قرارداد/رای را در فرم مقابل وارد نمایید تا خلاصه اجرایی، خط زمانی وقایع، ریسک بندها و تعارضات استخراج شود."
+                title={t('ai.analysisEmptyTitle')}
+                description={t('ai.analysisEmptyDesc')}
               />
             </div>
           ) : (
@@ -591,24 +590,29 @@ export function AiDocumentDraftingPanel({
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
                 <div>
                   <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                    گزارش تحلیل: {analysisResult.documentTitle}
+                    {t('ai.analysisReportTitle', { title: analysisResult.documentTitle })}
                   </h3>
                   <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                    {AI_ANALYSIS_FOCUS_LABELS_FA[analysisResult.focusMode]} · مدل: {analysisResult.modelName}
+                    {getAiAnalysisFocusLabel(analysisResult.focusMode, locale)} ·{' '}
+                    {t('ai.sessionModelMeta', { model: analysisResult.modelName })}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone="warning" label="نیازمند بازبینی وکیل" />
+                  <StatusBadge tone="warning" label={t('ai.analysisNeedsReviewBadge')} />
                   <Button size="sm" variant="secondary" onClick={handleSendAnalysisToDrafting}>
-                    <ArrowUpLeft className="h-4 w-4" aria-hidden="true" />
-                    <span>ارسال به پیش‌نویس‌سازی</span>
+                    {locale === 'en' ? (
+                      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <ArrowUpLeft className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span>{t('ai.sendToDraftingBtn')}</span>
                   </Button>
                 </div>
               </div>
 
               <div className="rounded-md bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42] p-4">
                 <span className="text-xs font-semibold text-[#8C6623] dark:text-[#D1AA63]">
-                  خلاصه اجرایی و جمع‌بندی حقوقی
+                  {t('ai.executiveSummaryTitle')}
                 </span>
                 <p className="mt-1.5 text-sm leading-7 text-[#0F172A] dark:text-[#F4EFE6] whitespace-pre-wrap">
                   {analysisResult.executiveSummaryFa}
@@ -618,7 +622,7 @@ export function AiDocumentDraftingPanel({
               {analysisResult.clauseRisks.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <h4 className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                    بندهای پرریسک و تعهدات حساس ({toPersianDigits(analysisResult.clauseRisks.length)})
+                    {t('ai.clauseRisksTitle', { count: analysisResult.clauseRisks.length })}
                   </h4>
                   <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
                     {analysisResult.clauseRisks.map((risk, idx) => (
@@ -632,7 +636,7 @@ export function AiDocumentDraftingPanel({
                           </span>
                           <StatusBadge
                             tone={getRiskTone(risk.riskLevel)}
-                            label={getRiskLabelFa(risk.riskLevel)}
+                            label={getClauseRiskLevelLabel(risk.riskLevel, locale)}
                             showIcon={false}
                           />
                         </div>
@@ -648,10 +652,12 @@ export function AiDocumentDraftingPanel({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3.5">
                   <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                    وقایع و مستندات کلیدی
+                    {t('ai.keyFactsTitle')}
                   </span>
                   {analysisResult.extractedFactsFa.length === 0 ? (
-                    <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">موردی استخراج نشد.</p>
+                    <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      {t('ai.keyFactsEmpty')}
+                    </p>
                   ) : (
                     <ul className="mt-2 list-disc ps-5 text-xs text-[#334155] dark:text-[#CBD5E1] space-y-1">
                       {analysisResult.extractedFactsFa.map((fact, idx) => (
@@ -663,10 +669,12 @@ export function AiDocumentDraftingPanel({
 
                 <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3.5">
                   <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                    خط زمانی تاریخ‌ها و مهلت‌ها
+                    {t('ai.timelineTitle')}
                   </span>
                   {analysisResult.timelineItems.length === 0 ? (
-                    <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">تاریخ صریحی استخراج نشد.</p>
+                    <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      {t('ai.timelineEmpty')}
+                    </p>
                   ) : (
                     <div className="mt-2 divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
                       {analysisResult.timelineItems.map((item, idx) => (
@@ -688,7 +696,7 @@ export function AiDocumentDraftingPanel({
                 <div className="rounded-md border border-[#E6D5B0] bg-[#FAF3E4] dark:border-[#6E5322] dark:bg-[#241B0D] p-3.5">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7D5A1D] dark:text-[#E5C17A]">
                     <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>ابهامات، تعارضات متنی و نواقص احراز شده</span>
+                    <span>{t('ai.inconsistenciesTitle')}</span>
                   </div>
                   <ul className="mt-1.5 list-disc ps-5 text-xs text-[#7D5A1D] dark:text-[#E5C17A]/90 space-y-1">
                     {analysisResult.inconsistenciesFa.map((inc, idx) => (
@@ -701,7 +709,7 @@ export function AiDocumentDraftingPanel({
               {analysisResult.recommendedActionsFa.length > 0 && (
                 <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] p-3.5">
                   <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                    اقدامات پیشنهادی برای بررسی وکیل
+                    {t('ai.recommendedActionsTitle')}
                   </span>
                   <ul className="mt-1.5 list-disc ps-5 text-xs text-[#334155] dark:text-[#CBD5E1] space-y-1">
                     {analysisResult.recommendedActionsFa.map((act, idx) => (
@@ -726,7 +734,7 @@ export function AiDocumentDraftingPanel({
       <div className="lg:col-span-4 min-w-0 rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-4 flex flex-col gap-3 h-fit">
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-            پیش‌نویس‌های حقوقی ({toPersianDigits(drafts.length)})
+            {t('ai.draftsSidebarTitle', { count: drafts.length })}
           </h3>
           <Button
             size="sm"
@@ -737,15 +745,15 @@ export function AiDocumentDraftingPanel({
             }}
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>پیش‌نویس جدید</span>
+            <span>{t('ai.newDraftBtn')}</span>
           </Button>
         </div>
 
         {loadingDrafts ? (
-          <LoadingState label="در حال بارگذاری پیش‌نویس‌ها..." />
+          <LoadingState label={t('ai.loadingDrafts')} />
         ) : drafts.length === 0 ? (
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-4">
-            هنوز پیش‌نویسی ثبت نشده است. از فرم مقابل برای تولید نخستین پیش‌نویس ساختاریافته استفاده کنید.
+            {t('ai.draftsEmpty')}
           </p>
         ) : (
           <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] overflow-hidden max-h-[540px] overflow-y-auto">
@@ -773,22 +781,16 @@ export function AiDocumentDraftingPanel({
                       <TestDataBadge id={d.draftId} />
                     </div>
                     <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8] shrink-0">
-                      نسخه {toPersianDigits(d.currentVersionNumber)}
+                      {t('ai.versionShort', { version: d.currentVersionNumber })}
                     </span>
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                      {AI_DRAFT_TYPE_LABELS_FA[d.documentType]}
+                      {getAiDraftTypeLabel(d.documentType, locale)}
                     </span>
                     <StatusBadge
                       tone={getDraftStatusTone(d.status)}
-                      label={
-                        d.status === 'FINALIZED'
-                          ? 'نهایی‌شده'
-                          : d.status === 'APPROVED'
-                            ? 'تایید وکیل'
-                            : 'در انتظار تایید'
-                      }
+                      label={getAiDraftShortStatusLabel(d.status, locale)}
                       showIcon={false}
                     />
                   </div>
@@ -806,10 +808,10 @@ export function AiDocumentDraftingPanel({
           <ShieldAlert className="h-5 w-5 text-[#14533C] dark:text-[#6EE7B7] shrink-0 mt-0.5" aria-hidden="true" />
           <div className="text-xs text-[#14533C] dark:text-[#6EE7B7] leading-6">
             <p className="font-semibold">
-              منع ارسال خودکار به مراجع قضایی و الزام تایید دو مرحله‌ای وکیل
+              {t('ai.noAutoFilingTitle')}
             </p>
             <p className="mt-0.5 opacity-90">
-              تمامی پیش‌نویس‌های تولیدی یا ویرایش‌شده در وضعیت «در انتظار بازبینی و تایید وکیل» ثبت می‌شوند، هر تغییر یک نسخه تغییرناپذیر می‌سازد و هیچ سند یا لایحه‌ای بدون تایید و بهره‌برداری مستقیم وکیل ارسال نمی‌شود.
+              {t('ai.noAutoFilingDesc')}
             </p>
           </div>
         </div>
@@ -827,15 +829,19 @@ export function AiDocumentDraftingPanel({
                   <TestDataBadge id={selectedDraft.draftId} />
                 </div>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-                  {AI_DRAFT_TYPE_LABELS_FA[selectedDraft.documentType]} · نسخه فعلی:{' '}
-                  {toPersianDigits(selectedDraft.currentVersionNumber)}
-                  {selectedDraft.matterInternalRef ? ` · پرونده ${selectedDraft.matterInternalRef}` : ''}
+                  {t('ai.draftHeaderMeta', {
+                    docType: getAiDraftTypeLabel(selectedDraft.documentType, locale),
+                    version: selectedDraft.currentVersionNumber,
+                  })}
+                  {selectedDraft.matterInternalRef
+                    ? ` · ${t('ai.kbMatterPrefix', { ref: selectedDraft.matterInternalRef })}`
+                    : ''}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge
                   tone={getDraftStatusTone(selectedDraft.status)}
-                  label={AI_DRAFT_STATUS_LABELS_FA[selectedDraft.status]}
+                  label={getAiDraftStatusLabel(selectedDraft.status, locale)}
                 />
                 {canUseAi && (selectedDraft.status !== 'FINALIZED' || isAdminRole) && (
                   <Button
@@ -849,12 +855,12 @@ export function AiDocumentDraftingPanel({
                         collectionPath: 'aiDrafts',
                         docId: selectedDraft.draftId,
                         title: selectedDraft.title,
-                        subtitle: AI_DRAFT_TYPE_LABELS_FA[selectedDraft.documentType],
+                        subtitle: getAiDraftTypeLabel(selectedDraft.documentType, locale),
                         record: selectedDraft as unknown as Record<string, unknown>,
                       })
                     }
                   >
-                    حذف پیش‌نویس
+                    {t('ai.deleteDraftBtn')}
                   </Button>
                 )}
               </div>
@@ -862,23 +868,27 @@ export function AiDocumentDraftingPanel({
 
             {selectedDraft.reviewedByName && (
               <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3 text-xs text-[#334155] dark:text-[#CBD5E1]">
-                آخرین بازبینی وکیل ({selectedDraft.reviewedByName}):{' '}
-                {selectedDraft.reviewNote ? `«${selectedDraft.reviewNote}»` : 'ثبت‌شده'}
+                {t('ai.lastReviewMeta', {
+                  name: selectedDraft.reviewedByName,
+                  note: selectedDraft.reviewNote
+                    ? `«${selectedDraft.reviewNote}»`
+                    : t('ai.reviewNoteRecordedFallback'),
+                })}
                 {selectedDraft.finalizedByName
-                  ? ` · نهایی‌سازی توسط ${selectedDraft.finalizedByName}`
+                  ? ` · ${t('ai.finalizedByMeta', { name: selectedDraft.finalizedByName })}`
                   : ''}
               </div>
             )}
 
             <Input
-              label="عنوان پیش‌نویس"
+              label={t('ai.draftTitleLabel')}
               value={editorTitle}
               disabled={isFinalized}
               onChange={(e) => setEditorTitle(e.target.value)}
             />
 
             <Textarea
-              label="متن پیش‌نویس حقوقی (قابل ویرایش دستی و ذخیره به عنوان نسخه جدید)"
+              label={t('ai.draftBodyLabel')}
               rows={12}
               value={editorContent}
               disabled={isFinalized}
@@ -888,14 +898,14 @@ export function AiDocumentDraftingPanel({
             {!isFinalized ? (
               <div className="flex flex-col gap-3 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3.5">
                 <Input
-                  label="شرح تغییر این ویرایش دستی (برای ثبت در تاریخچه نسخه)"
+                  label={t('ai.manualChangeSummaryLabel')}
                   value={manualChangeSummary}
                   onChange={(e) => setManualChangeSummary(e.target.value)}
-                  placeholder="مثال: اصلاح خواسته بند سوم و افزودن شماره ماده قانونی استنادی"
+                  placeholder={t('ai.manualChangeSummaryPlaceholder')}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                    ذخیره ویرایش دستی، نسخه بعدی را ایجاد کرده و وضعیت را به «در انتظار تایید وکیل» بازمی‌گرداند.
+                    {t('ai.manualChangeHint')}
                   </span>
                   <Button
                     size="sm"
@@ -904,16 +914,14 @@ export function AiDocumentDraftingPanel({
                     onClick={handleSaveManualRevision}
                   >
                     <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>ذخیره به عنوان نسخه جدید</span>
+                    <span>{t('ai.saveNewVersionBtn')}</span>
                   </Button>
                 </div>
               </div>
             ) : (
               <div className="flex items-center gap-2 rounded-md border border-[#BFE0D0] bg-[#ECF7F2] dark:border-[#1E543D] dark:bg-[#0D261D] p-3 text-xs text-[#14533C] dark:text-[#6EE7B7]">
                 <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  این پیش‌نویس نهایی و قفل شده است. برای اعمال تغییرات جدید یک پیش‌نویس مستقل ایجاد کنید.
-                </span>
+                <span>{t('ai.finalizedLockNotice')}</span>
               </div>
             )}
 
@@ -931,7 +939,7 @@ export function AiDocumentDraftingPanel({
                       }}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>تایید وکیل</span>
+                      <span>{t('ai.btnApprove')}</span>
                     </Button>
                     <Button
                       size="sm"
@@ -941,7 +949,7 @@ export function AiDocumentDraftingPanel({
                         setReviewNote('');
                       }}
                     >
-                      <span>نیازمند اصلاح</span>
+                      <span>{t('ai.btnNeedsRevision')}</span>
                     </Button>
                     <Button
                       size="sm"
@@ -951,7 +959,7 @@ export function AiDocumentDraftingPanel({
                         setReviewNote('');
                       }}
                     >
-                      <span>رد پیش‌نویس</span>
+                      <span>{t('ai.btnRejectDraft')}</span>
                     </Button>
                     {canFinalizeAiDraft(selectedDraft.status) && (
                       <Button
@@ -963,14 +971,14 @@ export function AiDocumentDraftingPanel({
                         }}
                       >
                         <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>نهایی‌سازی و قفل پیش‌نویس</span>
+                        <span>{t('ai.btnFinalizeDraft')}</span>
                       </Button>
                     )}
                   </div>
                 ) : (
                   <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                     <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>تایید نهایی و قفل پیش‌نویس تنها در صلاحیت مالک موسسه، وکیل ارشد یا وکیل پایه یک است.</span>
+                    <span>{t('ai.draftApprovalLockNotice')}</span>
                   </div>
                 )}
               </div>
@@ -981,14 +989,14 @@ export function AiDocumentDraftingPanel({
               <div className="flex items-center gap-2">
                 <History className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                 <h4 className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                  تاریخچه نسخ تغییرناپذیر ({toPersianDigits(versions.length)})
+                  {t('ai.versionHistoryTitle', { count: versions.length })}
                 </h4>
               </div>
 
               {loadingVersions ? (
-                <LoadingState label="در حال بارگذاری تاریخچه نسخ..." />
+                <LoadingState label={t('ai.loadingVersions')} />
               ) : versions.length === 0 ? (
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">نسخه‌ای ثبت نشده است.</p>
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('ai.versionsEmpty')}</p>
               ) : (
                 <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
                   {versions.map((ver) => (
@@ -999,17 +1007,20 @@ export function AiDocumentDraftingPanel({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
-                            نسخه {toPersianDigits(ver.versionNumber)} — {getVersionOriginLabelFa(ver.changeOrigin)}
+                            {t('ai.versionRowTitle', {
+                              version: ver.versionNumber,
+                              origin: getVersionOriginLabel(ver.changeOrigin, locale),
+                            })}
                           </span>
                           {ver.versionId === selectedDraft.currentVersionId && (
-                            <StatusBadge tone="info" label="نسخه فعال" showIcon={false} />
+                            <StatusBadge tone="info" label={t('ai.activeVersionBadge')} showIcon={false} />
                           )}
                         </div>
                         <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                           <Clock className="h-3 w-3" aria-hidden="true" />
                           <span>
                             {ver.authorName} ·{' '}
-                            {ver.createdAt ? formatJalaliDateTime(ver.createdAt.toDate()) : 'اکنون'}
+                            {ver.createdAt ? formatDateTime(ver.createdAt.toDate()) : t('ai.nowTime')}
                           </span>
                         </div>
                       </div>
@@ -1024,12 +1035,14 @@ export function AiDocumentDraftingPanel({
                             onClick={() => {
                               setEditorContent(ver.content);
                               setManualChangeSummary(
-                                `بازگردانی متن از نسخه ${toPersianDigits(ver.versionNumber)}`,
+                                t('ai.restoredFromVersionSummary', {
+                                  version: formatDigits(ver.versionNumber),
+                                }),
                               );
                             }}
                           >
                             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>بارگذاری این نسخه در ویرایشگر</span>
+                            <span>{t('ai.loadVersionBtn')}</span>
                           </Button>
                         </div>
                       )}
@@ -1052,38 +1065,38 @@ export function AiDocumentDraftingPanel({
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {!creatingNewDraft && selectedDraft
-                  ? 'بازنویسی یا اصلاح پیش‌نویس فعلی با هوش مصنوعی (ایجاد نسخه جدید)'
-                  : 'تولید پیش‌نویس حقوقی ساختاریافته جدید'}
+                  ? t('ai.regenerateFormTitle')
+                  : t('ai.generateFormTitle')}
               </h3>
               {!policy.aiEnabled && (
-                <StatusBadge tone="danger" label="هوش مصنوعی غیرفعال توسط مدیر" />
+                <StatusBadge tone="danger" label={t('ai.statusDisabledByAdmin')} />
               )}
             </div>
 
             {creatingNewDraft && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <Input
-                  label="عنوان پیش‌نویس"
+                  label={t('ai.draftTitleLabel')}
                   required
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
-                  placeholder="مثال: لایحه دفاعیه دعوای مطالبه وجه چک"
+                  placeholder={t('ai.draftTitlePlaceholder')}
                 />
                 <Select
-                  label="نوع سند حقوقی"
+                  label={t('ai.draftTypeLabel')}
                   value={draftType}
                   onChange={(e) => setDraftType(e.target.value as AiDraftDocumentType)}
-                  options={AI_DRAFT_DOCUMENT_TYPES.map((t) => ({
-                    value: t,
-                    label: AI_DRAFT_TYPE_LABELS_FA[t],
+                  options={AI_DRAFT_DOCUMENT_TYPES.map((dt) => ({
+                    value: dt,
+                    label: getAiDraftTypeLabel(dt, locale),
                   }))}
                 />
                 <Select
-                  label="اتصال به پرونده (اختیاری)"
+                  label={t('ai.attachMatterLabel')}
                   value={draftMatterId}
                   onChange={(e) => setDraftMatterId(e.target.value)}
                   options={[
-                    { value: '', label: 'بدون اتصال پرونده' },
+                    { value: '', label: t('ai.draftNoMatterOption') },
                     ...matters.map((m) => ({
                       value: m.matterId,
                       label: `${m.internalRef} — ${m.title}`,
@@ -1120,7 +1133,7 @@ export function AiDocumentDraftingPanel({
                       onChange={() => toggleSource(cat)}
                       className="h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
                     />
-                    <span>{AI_SOURCE_CATEGORY_LABELS_FA[cat]}</span>
+                    <span>{getAiSourceCategoryLabel(cat, locale)}</span>
                   </label>
                 );
               })}
@@ -1129,14 +1142,14 @@ export function AiDocumentDraftingPanel({
             <Textarea
               label={
                 !creatingNewDraft && selectedDraft
-                  ? 'دستور اصلاح یا تکمیل برای نسخه بعدی (حداقل ۱۰ کاراکتر)'
-                  : 'شرح موضوع، مستندات و خواسته‌های پیش‌نویس (حداقل ۱۰ کاراکتر)'
+                  ? t('ai.draftRegenerateInstructionsLabel')
+                  : t('ai.draftGenerateInstructionsLabel')
               }
               required
               rows={4}
               value={draftInstructions}
               onChange={(e) => setDraftInstructions(e.target.value)}
-              placeholder="مثال: دفاع شکلی به استناد ماده ۸۴ قانون آیین دادرسی مدنی همراه با تشریح ایراد عدم توجه دعوا به خوانده ردیف دوم..."
+              placeholder={t('ai.draftInstructionsPlaceholder')}
             />
 
             <label className="flex items-start gap-2 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3 text-xs cursor-pointer">
@@ -1146,7 +1159,7 @@ export function AiDocumentDraftingPanel({
                 onChange={(e) => setDraftUseRag(e.target.checked)}
                 className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
               />
-              <span>بهره‌گیری مستند از پایگاه دانش و رویه‌های تاییدشده موسسه (RAG)</span>
+              <span>{t('ai.draftUseRagLabel')}</span>
             </label>
 
             <label className="flex items-start gap-2 rounded-md border border-[#E6D5B0] bg-[#FAF3E4] dark:border-[#6E5322] dark:bg-[#241B0D] p-3 text-xs cursor-pointer">
@@ -1157,7 +1170,7 @@ export function AiDocumentDraftingPanel({
                 className="mt-0.5 h-4 w-4 accent-[#8C6623] dark:accent-[#D1AA63]"
               />
               <span className="text-[#7D5A1D] dark:text-[#E5C17A] leading-5">
-                {policy.consentNoticeFa}
+                {displayConsentNotice}
               </span>
             </label>
 
@@ -1174,8 +1187,8 @@ export function AiDocumentDraftingPanel({
                 )}
                 <span>
                   {!creatingNewDraft && selectedDraft
-                    ? 'تولید نسخه جدید پیش‌نویس'
-                    : 'تولید پیش‌نویس ساختاریافته'}
+                    ? t('ai.regenerateDraftBtn')
+                    : t('ai.generateDraftBtn')}
                 </span>
               </Button>
             </div>
@@ -1189,21 +1202,23 @@ export function AiDocumentDraftingPanel({
         onClose={() => setReviewDialog(null)}
         title={
           reviewDialog?.decision === 'FINALIZED'
-            ? 'نهایی‌سازی و قفل نهایی پیش‌نویس حقوقی'
-            : 'ثبت نظر و تایید وکیل روی پیش‌نویس'
+            ? t('ai.draftFinalizeDialogTitle')
+            : t('ai.draftReviewDialogTitle')
         }
         description={
           reviewDialog
-            ? `تصمیم انتخابی: ${AI_DRAFT_STATUS_LABELS_FA[reviewDialog.decision]}`
+            ? t('ai.reviewDialogDesc', {
+                decision: getAiDraftStatusLabel(reviewDialog.decision, locale),
+              })
             : undefined
         }
         footer={
           <>
             <Button variant="ghost" onClick={() => setReviewDialog(null)}>
-              انصراف
+              {t('common.cancel')}
             </Button>
             <Button loading={submittingReview} onClick={handleConfirmDraftDecision}>
-              تایید و ثبت تصمیم
+              {t('ai.draftConfirmDecisionBtn')}
             </Button>
           </>
         }
@@ -1211,21 +1226,23 @@ export function AiDocumentDraftingPanel({
         <div className="flex flex-col gap-4">
           {reviewDialog?.decision === 'FINALIZED' ? (
             <p className="text-xs leading-6 text-[#334155] dark:text-[#CBD5E1]">
-              پس از نهایی‌سازی، پیش‌نویس «{reviewDialog.draft.title}» (نسخه{' '}
-              {toPersianDigits(reviewDialog.draft.currentVersionNumber)}) قفل می‌شود و دیگر امکان ویرایش روی آن وجود ندارد. مسئولیت بهره‌برداری و ثبت رسمی در مراجع قضایی منحصراً بر عهده وکیل است.
+              {t('ai.draftFinalizeConfirmBody', {
+                title: reviewDialog.draft.title,
+                version: reviewDialog.draft.currentVersionNumber,
+              })}
             </p>
           ) : (
             <Textarea
               label={
                 reviewDialog?.decision === 'APPROVED'
-                  ? 'یادداشت وکیل (اختیاری)'
-                  : 'توضیح دلیل اصلاح یا رد (الزامی، حداقل ۵ کاراکتر)'
+                  ? t('ai.reviewNoteOptionalLabel')
+                  : t('ai.reviewNoteRequiredLabel')
               }
               required={reviewDialog?.decision !== 'APPROVED'}
               rows={3}
               value={reviewNote}
               onChange={(e) => setReviewNote(e.target.value)}
-              placeholder="مثال: استنادات قانونی بررسی شد و ساختار لایحه مورد تایید است."
+              placeholder={t('ai.reviewNotePlaceholder')}
             />
           )}
         </div>

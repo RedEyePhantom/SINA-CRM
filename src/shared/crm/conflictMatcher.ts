@@ -1,4 +1,5 @@
 import { toLatinDigits } from '../localization/jalali.ts';
+import type { LocaleMode } from '../localization/locale.ts';
 
 export type ConflictTargetType = 'CLIENT' | 'OPPOSING_PARTY' | 'INQUIRY' | 'ORGANIZATION';
 
@@ -206,4 +207,23 @@ export function evaluateConflictCandidates(
     reviewStatus: 'PENDING_HUMAN_REVIEW',
     autoDeclaredConflict: false,
   };
+}
+
+export function getConflictMatchReason(
+  match: ConflictMatchResult,
+  locale: LocaleMode = 'fa',
+): string {
+  if (locale === 'fa') {
+    return match.matchReason;
+  }
+  if (match.signalType === 'EXACT_IDENTIFIER') {
+    return 'Exact National / Corporate ID match with an existing record';
+  }
+  if (match.signalType === 'EXACT_CONTACT') {
+    return 'Exact mobile number or email address match';
+  }
+  if (match.signalType === 'EXACT_NAME') {
+    return 'Exact name match — requires human attorney review';
+  }
+  return `Approximate name similarity (~${match.matchScore}%) — requires attorney verification`;
 }
