@@ -559,13 +559,17 @@ describe('Block 08 — Workflow Automation API & Transaction Integrity', () => {
       .send({ firmId: 'firm_1', action: 'CONVERTED_TO_CLIENT' });
     expect(blockedConvert.status).toBe(409);
 
-    // Seed a CLEARED conflictCheck doc and convert cleanly
+    // Seed a legitimately bound, complete, authorized CLEARED conflictCheck doc and convert cleanly
     fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_cleared_1'], {
       checkId: 'cnf_cleared_1',
       firmId: 'firm_1',
       firmOwnerUid: 'usr_owner',
+      linkedConsultationId: rebookId,
       subjectName: 'متقاضی جایگزین',
       reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'عدم تعارض منافع توسط وکیل بررسی و تایید شد.',
     });
     const okConvert = await request(app)
       .post(`/api/v1/workflows/consultations/${rebookId}/convert`)
@@ -590,11 +594,23 @@ describe('Block 08 — Workflow Automation API & Transaction Integrity', () => {
       fullName: 'موکل بررسی‌نشده',
       conflictCheckStatus: 'PENDING_HUMAN_REVIEW',
     });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_cli_cleared'], {
+      checkId: 'cnf_cli_cleared',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedClientId: 'cli_cleared',
+      subjectName: 'موکل تاییدشده',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'سوابق بررسی و عدم تعارض تایید شد.',
+    });
     fs.seedRawDoc(['firms', 'firm_1', 'clients', 'cli_cleared'], {
       clientId: 'cli_cleared',
       firmId: 'firm_1',
       firmOwnerUid: 'usr_owner',
       fullName: 'موکل تاییدشده',
+      conflictCheckId: 'cnf_cli_cleared',
       conflictCheckStatus: 'CLEARED',
     });
 
@@ -893,6 +909,7 @@ describe('Block 08 — Workflow Automation API & Transaction Integrity', () => {
         firmId: 'firm_1',
         title: 'تست پرونده',
         category: 'CIVIL',
+        primaryClientId: 'cli_any',
         primaryClientName: 'تست',
         leadLawyerUid: 'usr_lawyer',
         leadLawyerName: 'وکیل',
@@ -941,5 +958,523 @@ describe('Block 08 — Workflow Automation API & Transaction Integrity', () => {
       });
     expect(unavailableRes.status).toBe(503);
     fs.setUnavailable(false);
+  });
+});
+
+describe('Block 08 Remediation 01 — Conflict-of-Interest Authorization Regressions', () => {
+  it('A. rejects client lifecycle transitions that rely solely on client.conflictCheckStatus === CLEARED', async () => {
+    const { app, fs } = createWorkflowHarness();
+
+    // 1. Forged/stale client status CLEARED with NO conflictChecks doc
+    fs.seedRawDoc(['firms', 'firm_1', 'clients', 'cli_forged'], {
+      clientId: 'cli_forged',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      fullName: 'موکل با وضعیت جعلی',
+      lifecycleStage: 'CONSULTATION_COMPLETED',
+      conflictCheckStatus: 'CLEARED',
+    });
+    for (const nextStage of ['ENGAGEMENT_PENDING', 'ACTIVE_CLIENT'] as const) {
+      const res = await request(app)
+        .post('/api/v1/workflows/clients/cli_forged/transition')
+        .set('Authorization', 'Bearer tok_owner')
+        .send({ firmId: 'firm_1', nextStage });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('CONFLICT_CHECK_REQUIRED');
+    }
+
+    // 2. PENDING_HUMAN_REVIEW check doc
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_pending_a'], {
+      checkId: 'cnf_pending_a',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedClientId: 'cli_forged',
+      subjectName: 'موکل با وضعیت جعلی',
+      reviewStatus: 'PENDING_HUMAN_REVIEW',
+    });
+    const pendingRes = await request(app)
+      .post('/api/v1/workflows/clients/cli_forged/transition')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({ firmId: 'firm_1', nextStage: 'ENGAGEMENT_PENDING', conflictCheckId: 'cnf_pending_a' });
+    expect(pendingRes.status).toBe(409);
+    expect(pendingRes.body.error.code).toBe('CONFLICT_CHECK_REQUIRED');
+
+    // 3. CONFIRMED_CONFLICT check doc
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_confirmed_a'], {
+      checkId: 'cnf_confirmed_a',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedClientId: 'cli_forged',
+      subjectName: 'موکل با وضعیت جعلی',
+      reviewStatus: 'CONFIRMED_CONFLICT',
+    });
+    const confirmedRes = await request(app)
+      .post('/api/v1/workflows/clients/cli_forged/transition')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({ firmId: 'firm_1', nextStage: 'ACTIVE_CLIENT', conflictCheckId: 'cnf_confirmed_a' });
+    expect(confirmedRes.status).toBe(409);
+    expect(confirmedRes.body.error.code).toBe('CONFLICT_CONFIRMED');
+
+    // 4. Incomplete review metadata (missing reviewNotes / reviewedAt)
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_incomplete'], {
+      checkId: 'cnf_incomplete',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedClientId: 'cli_forged',
+      subjectName: 'موکل با وضعیت جعلی',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewNotes: 'ok',
+    });
+    const incompleteRes = await request(app)
+      .post('/api/v1/workflows/clients/cli_forged/transition')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({ firmId: 'firm_1', nextStage: 'ENGAGEMENT_PENDING', conflictCheckId: 'cnf_incomplete' });
+    expect(incompleteRes.status).toBe(409);
+    expect(incompleteRes.body.error.code).toBe('CONFLICT_CHECK_INCOMPLETE_REVIEW');
+
+    // 5. Unauthorized reviewer (SECRETARY lacks crm.conflicts.review)
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_unauth_rev'], {
+      checkId: 'cnf_unauth_rev',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedClientId: 'cli_forged',
+      subjectName: 'موکل با وضعیت جعلی',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_secretary',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'تایید غیرمجاز دبیرخانه',
+    });
+    const unauthRevRes = await request(app)
+      .post('/api/v1/workflows/clients/cli_forged/transition')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({ firmId: 'firm_1', nextStage: 'ENGAGEMENT_PENDING', conflictCheckId: 'cnf_unauth_rev' });
+    expect(unauthRevRes.status).toBe(409);
+    expect(unauthRevRes.body.error.code).toBe('CONFLICT_CHECK_UNAUTHORIZED_REVIEWER');
+  });
+
+  it('B. enforces strict entity binding, subject identity match, and cross-firm isolation', async () => {
+    const { app, fs } = createWorkflowHarness();
+
+    fs.seedRawDoc(['firms', 'firm_1', 'clients', 'cli_a'], {
+      clientId: 'cli_a',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      fullName: 'موکل الف',
+      nationalId: '0011223344',
+      lifecycleStage: 'CONSULTATION_COMPLETED',
+      conflictCheckStatus: 'CLEARED',
+      conflictCheckId: 'cnf_for_a',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'clients', 'cli_b'], {
+      clientId: 'cli_b',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      fullName: 'موکل ب',
+      nationalId: '5566778899',
+      lifecycleStage: 'CONSULTATION_COMPLETED',
+      conflictCheckStatus: 'NOT_RUN',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_for_a'], {
+      checkId: 'cnf_for_a',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedClientId: 'cli_a',
+      subjectName: 'موکل الف',
+      subjectNationalId: '0011223344',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'بررسی موکل الف تکمیل و تایید شد.',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_unbound'], {
+      checkId: 'cnf_unbound',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      subjectName: 'موکل ب',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'گزارش بدون لینک به موجودیت',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_wrong_identity'], {
+      checkId: 'cnf_wrong_identity',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedClientId: 'cli_b',
+      subjectName: 'شخص کاملاً متفاوت',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'هویت نامرتبط با موکل ب',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_wrong_firm'], {
+      checkId: 'cnf_wrong_firm',
+      firmId: 'firm_2',
+      firmOwnerUid: 'usr_other_owner',
+      linkedClientId: 'cli_b',
+      subjectName: 'موکل ب',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_other_owner',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'متعلق به موسسه دیگر',
+    });
+
+    // Client A's check MUST NOT authorize Client B
+    const crossClient = await request(app)
+      .post('/api/v1/workflows/clients/cli_b/transition')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({ firmId: 'firm_1', nextStage: 'ENGAGEMENT_PENDING', conflictCheckId: 'cnf_for_a' });
+    expect(crossClient.status).toBe(409);
+    expect(crossClient.body.error.code).toBe('CONFLICT_CHECK_ENTITY_MISMATCH');
+
+    // Unbound check MUST NOT authorize Client B
+    const unbound = await request(app)
+      .post('/api/v1/workflows/clients/cli_b/transition')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({ firmId: 'firm_1', nextStage: 'ENGAGEMENT_PENDING', conflictCheckId: 'cnf_unbound' });
+    expect(unbound.status).toBe(409);
+    expect(unbound.body.error.code).toBe('CONFLICT_CHECK_UNBOUND');
+
+    // Identity mismatch MUST NOT authorize Client B
+    const wrongId = await request(app)
+      .post('/api/v1/workflows/clients/cli_b/transition')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({ firmId: 'firm_1', nextStage: 'ENGAGEMENT_PENDING', conflictCheckId: 'cnf_wrong_identity' });
+    expect(wrongId.status).toBe(409);
+    expect(wrongId.body.error.code).toBe('CONFLICT_CHECK_IDENTITY_MISMATCH');
+
+    // Cross-firm tampered doc MUST be rejected with 403
+    const wrongFirm = await request(app)
+      .post('/api/v1/workflows/clients/cli_b/transition')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({ firmId: 'firm_1', nextStage: 'ENGAGEMENT_PENDING', conflictCheckId: 'cnf_wrong_firm' });
+    expect(wrongFirm.status).toBe(403);
+    expect(wrongFirm.body.error.code).toBe('TENANT_ISOLATION_VIOLATION');
+  });
+
+  it('C. closes matter creation bypasses and enforces temporary internal matter controls & audit', async () => {
+    const { app, fs } = createWorkflowHarness();
+
+    fs.seedRawDoc(['firms', 'firm_1', 'clients', 'cli_stale_flag'], {
+      clientId: 'cli_stale_flag',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      fullName: 'موکل بدون سند تعارض',
+      conflictCheckStatus: 'CLEARED',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'clients', 'cli_other'], {
+      clientId: 'cli_other',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      fullName: 'موکل دیگر',
+      conflictCheckStatus: 'CLEARED',
+      conflictCheckId: 'cnf_other_ok',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_other_ok'], {
+      checkId: 'cnf_other_ok',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedClientId: 'cli_other',
+      subjectName: 'موکل دیگر',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'عدم تعارض موکل دیگر تایید شد.',
+    });
+
+    // Normal matter without primaryClientId rejected (400)
+    const noClient = await request(app)
+      .post('/api/v1/workflows/matters')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        title: 'پرونده بدون موکل',
+        category: 'CIVIL',
+        isTemporary: false,
+        primaryClientName: 'نامشخص',
+        leadLawyerUid: 'usr_lawyer',
+        leadLawyerName: 'وکیل پرونده',
+      });
+    expect(noClient.status).toBe(400);
+
+    // Client with conflictCheckStatus=CLEARED but NO check doc rejected (409)
+    const noCheckDoc = await request(app)
+      .post('/api/v1/workflows/matters')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        title: 'پرونده بدون سند بررسی تعارض',
+        category: 'CIVIL',
+        primaryClientId: 'cli_stale_flag',
+        primaryClientName: 'موکل بدون سند تعارض',
+        leadLawyerUid: 'usr_lawyer',
+        leadLawyerName: 'وکیل پرونده',
+      });
+    expect(noCheckDoc.status).toBe(409);
+
+    // Client A's cleared check rejected for Client B matter (409)
+    const wrongCheck = await request(app)
+      .post('/api/v1/workflows/matters')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        title: 'تلاش برای استفاده از گزارش موکل دیگر',
+        category: 'CIVIL',
+        primaryClientId: 'cli_stale_flag',
+        primaryClientName: 'موکل بدون سند تعارض',
+        conflictCheckId: 'cnf_other_ok',
+        leadLawyerUid: 'usr_lawyer',
+        leadLawyerName: 'وکیل پرونده',
+      });
+    expect(wrongCheck.status).toBe(409);
+    expect(wrongCheck.body.error.code).toBe('CONFLICT_CHECK_ENTITY_MISMATCH');
+
+    // isTemporary: true WITH primaryClientId still MUST pass conflict screening (409)
+    const tempWithClient = await request(app)
+      .post('/api/v1/workflows/matters')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        title: 'دور زدن با پرچم موقت',
+        category: 'CIVIL',
+        isTemporary: true,
+        primaryClientId: 'cli_stale_flag',
+        primaryClientName: 'موکل بدون سند تعارض',
+        leadLawyerUid: 'usr_lawyer',
+        leadLawyerName: 'وکیل پرونده',
+      });
+    expect(tempWithClient.status).toBe(409);
+
+    // Client-less temporary matter denied for LAWYER without matter.temporary.create (403)
+    const lawyerTemp = await request(app)
+      .post('/api/v1/workflows/matters')
+      .set('Authorization', 'Bearer tok_lawyer')
+      .send({
+        firmId: 'firm_1',
+        title: 'پرونده داخلی بدون مجوز',
+        category: 'CIVIL',
+        isTemporary: true,
+        internalMatterReason: 'مطالعه داخلی پیش از تشکیل پرونده رسمی',
+        primaryClientName: 'داخلی موسسه',
+        leadLawyerUid: 'usr_lawyer',
+        leadLawyerName: 'وکیل پرونده',
+      });
+    expect(lawyerTemp.status).toBe(403);
+    expect(lawyerTemp.body.error.code).toBe('FORBIDDEN_TEMPORARY_MATTER');
+
+    // Client-less temporary matter with clientPortalVisible=true rejected (400)
+    const tempPortal = await request(app)
+      .post('/api/v1/workflows/matters')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        title: 'پرونده موقت با پورتال',
+        category: 'CIVIL',
+        isTemporary: true,
+        internalMatterReason: 'مطالعه داخلی پیش از تشکیل پرونده رسمی',
+        primaryClientName: 'داخلی موسسه',
+        leadLawyerUid: 'usr_lawyer',
+        leadLawyerName: 'وکیل پرونده',
+        clientPortalVisible: true,
+      });
+    expect(tempPortal.status).toBe(400);
+
+    // Authorized FIRM_OWNER client-less temporary matter succeeds with audit log and portal hidden
+    const ownerTemp = await request(app)
+      .post('/api/v1/workflows/matters')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        title: 'پرونده تحقیقاتی داخلی موسسه',
+        category: 'COMMERCIAL',
+        isTemporary: true,
+        internalMatterReason: 'تحقیقات حقوقی و ارزیابی اولیه داخلی موسسه',
+        primaryClientName: 'داخلی موسسه',
+        leadLawyerUid: 'usr_owner',
+        leadLawyerName: 'مالک موسسه',
+      });
+    expect(ownerTemp.status).toBe(201);
+    expect(ownerTemp.body.isTemporary).toBe(true);
+    expect(ownerTemp.body.clientPortalVisible).toBe(false);
+
+    const audits = fs.listRawCollection(['firms', 'firm_1', 'auditLogs']);
+    expect(
+      audits.some((a) => {
+        const actionField = a.fields.action as { stringValue?: string } | undefined;
+        return actionField?.stringValue === 'TEMPORARY_INTERNAL_MATTER_CREATED';
+      }),
+    ).toBe(true);
+  });
+
+  it('D. enforces consultation conversion binding, identity match, mismatch rejection, and duplicate/concurrent safety', async () => {
+    const { app, fs } = createWorkflowHarness();
+
+    fs.seedRawDoc(['firms', 'firm_1', 'inquiries', 'inq_conv_a'], {
+      inquiryId: 'inq_conv_a',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      applicantName: 'سارا محمدی',
+      applicantMobile: '09123334455',
+      conflictCheckId: 'cnf_conv_a',
+      status: 'CONSULTATION_SCHEDULED',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_conv_a'], {
+      checkId: 'cnf_conv_a',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedInquiryId: 'inq_conv_a',
+      subjectName: 'سارا محمدی',
+      subjectMobile: '09123334455',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'بررسی تعارض سارا محمدی تایید شد.',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_conv_b'], {
+      checkId: 'cnf_conv_b',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedInquiryId: 'inq_conv_b',
+      subjectName: 'شخص دیگر',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'متعلق به تقاضای دیگر است.',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'consultations', 'con_conv_a'], {
+      consultationId: 'con_conv_a',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      inquiryId: 'inq_conv_a',
+      clientName: 'سارا محمدی',
+      assignedLawyerUid: 'usr_lawyer',
+      assignedLawyerName: 'وکیل پرونده',
+      status: 'SCHEDULED',
+      postConsultationAction: 'NONE',
+    });
+
+    // Supplying unrelated conflictCheckId that conflicts with linked inquiry MUST fail (409)
+    const spoofed = await request(app)
+      .post('/api/v1/workflows/consultations/con_conv_a/convert')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        action: 'CONVERTED_TO_CLIENT',
+        conflictCheckId: 'cnf_conv_b',
+      });
+    expect(spoofed.status).toBe(409);
+    expect(spoofed.body.error.code).toBe('CONFLICT_CHECK_ENTITY_MISMATCH');
+
+    // Concurrent conversion race using legitimate linked inquiry check -> exactly ONE succeeds
+    const [c1, c2] = await Promise.all([
+      request(app)
+        .post('/api/v1/workflows/consultations/con_conv_a/convert')
+        .set('Authorization', 'Bearer tok_owner')
+        .send({ firmId: 'firm_1', action: 'CONVERTED_TO_CLIENT' }),
+      request(app)
+        .post('/api/v1/workflows/consultations/con_conv_a/convert')
+        .set('Authorization', 'Bearer tok_owner')
+        .send({ firmId: 'firm_1', action: 'CONVERTED_TO_CLIENT' }),
+    ]);
+    expect([c1.status, c2.status].sort((a, b) => a - b)).toEqual([200, 409]);
+
+    const winning = c1.status === 200 ? c1.body : c2.body;
+    expect(winning.conflictCheckId).toBe('cnf_conv_a');
+    const createdClient = fs.getRawDoc(['firms', 'firm_1', 'clients', winning.clientId]);
+    expect((createdClient?.fields.conflictCheckId as { stringValue?: string })?.stringValue).toBe('cnf_conv_a');
+
+    // Identity mismatch against consultation.clientName rejected
+    fs.seedRawDoc(['firms', 'firm_1', 'consultations', 'con_mismatch_name'], {
+      consultationId: 'con_mismatch_name',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      clientName: 'نام متفاوت در مشاوره',
+      assignedLawyerUid: 'usr_lawyer',
+      assignedLawyerName: 'وکیل پرونده',
+      status: 'SCHEDULED',
+      postConsultationAction: 'NONE',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_mismatch_name'], {
+      checkId: 'cnf_mismatch_name',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedConsultationId: 'con_mismatch_name',
+      subjectName: 'هویت قدیمی',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'عدم تطابق نام با مشاوره',
+    });
+    const mismatchNameRes = await request(app)
+      .post('/api/v1/workflows/consultations/con_mismatch_name/convert')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        action: 'CONVERTED_TO_CLIENT',
+        conflictCheckId: 'cnf_mismatch_name',
+      });
+    expect(mismatchNameRes.status).toBe(409);
+    expect(mismatchNameRes.body.error.code).toBe('CONFLICT_CHECK_IDENTITY_MISMATCH');
+  });
+
+  it('E. audits explicit conflict override and never regresses already ACTIVE_CLIENT lifecycle stage on re-review', async () => {
+    const { app, fs } = createWorkflowHarness();
+
+    fs.seedRawDoc(['firms', 'firm_1', 'clients', 'cli_active_keep'], {
+      clientId: 'cli_active_keep',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      fullName: 'موکل فعال پایدار',
+      lifecycleStage: 'ACTIVE_CLIENT',
+      conflictCheckStatus: 'CLEARED',
+      conflictCheckId: 'cnf_active_rev',
+    });
+    fs.seedRawDoc(['firms', 'firm_1', 'conflictChecks', 'cnf_active_rev'], {
+      checkId: 'cnf_active_rev',
+      firmId: 'firm_1',
+      firmOwnerUid: 'usr_owner',
+      linkedClientId: 'cli_active_keep',
+      subjectName: 'موکل فعال پایدار',
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'usr_lawyer',
+      reviewedAt: '2026-06-21T08:00:00.000Z',
+      reviewNotes: 'تایید اولیه بدون تعارض',
+    });
+
+    // Short reviewNotes rejected (400)
+    const shortNote = await request(app)
+      .post('/api/v1/workflows/conflicts/cnf_active_rev/review')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        decision: 'CONFIRMED_CONFLICT',
+        reviewNotes: 'no',
+        overrideExisting: true,
+      });
+    expect(shortNote.status).toBe(400);
+
+    // Explicit FIRM_OWNER override emits CONFLICT_CHECK_OVERRIDDEN and preserves ACTIVE_CLIENT stage
+    const overrideRes = await request(app)
+      .post('/api/v1/workflows/conflicts/cnf_active_rev/review')
+      .set('Authorization', 'Bearer tok_owner')
+      .send({
+        firmId: 'firm_1',
+        decision: 'CONFIRMED_CONFLICT',
+        reviewNotes: 'کشف سند مرتبط جدید نیازمند بررسی حقوقی فوری بدون تغییر مرحله فعلی موکل',
+        overrideExisting: true,
+      });
+    expect(overrideRes.status).toBe(200);
+    expect(overrideRes.body.overridden).toBe(true);
+
+    const updatedClient = fs.getRawDoc(['firms', 'firm_1', 'clients', 'cli_active_keep']);
+    expect((updatedClient?.fields.lifecycleStage as { stringValue?: string })?.stringValue).toBe('ACTIVE_CLIENT');
+    expect((updatedClient?.fields.conflictCheckStatus as { stringValue?: string })?.stringValue).toBe('CONFIRMED_CONFLICT');
+    expect((updatedClient?.fields.conflictCheckId as { stringValue?: string })?.stringValue).toBe('cnf_active_rev');
+
+    const audits = fs.listRawCollection(['firms', 'firm_1', 'auditLogs']);
+    expect(
+      audits.some((a) => (a.fields.action as { stringValue?: string })?.stringValue === 'CONFLICT_CHECK_OVERRIDDEN'),
+    ).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
-import { isStaffRoleList } from '../../../shared/auth/roles.ts';
+import { hasPermission, isStaffRoleList } from '../../../shared/auth/roles.ts';
 import {
   evaluateConflictCandidates,
   type ConflictCandidateRecord,
@@ -17,12 +17,21 @@ import type {
 import type { CurrencyUnit } from '../../../shared/localization/currency.ts';
 import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import {
+  EARLY_CONFLICT_ADVANCE_STAGES,
+  isConflictReviewRecordComplete,
+  matchesConflictSubjectIdentity,
+  PRE_ENGAGEMENT_CLIENT_STAGES,
+  verifyConflictEntityBinding,
+  type ConflictBindingExpectation,
+} from '../../../shared/workflow/workflowTypes.ts';
+import {
   assertFirmScopeContext,
   assertValidResourceId,
   ClientRepositoryError,
   defaultFirmRepository,
   type FirmRepository,
   type FirmScopeContext,
+  type FirmTxHelper,
 } from '../../lib/firestoreRepository.ts';
 import type { FirmDoc, FirmMembershipDoc } from '../identity/identityService.ts';
 
@@ -83,6 +92,7 @@ export interface ClientRecordDoc {
   assignedLawyerName?: string;
   internalNotes?: string;
   followUpDateJalali?: string;
+  conflictCheckId?: string;
   conflictCheckStatus: 'NOT_RUN' | ConflictReviewStatus;
   onboardingIdentityVerified: boolean;
   onboardingConflictCleared: boolean;
@@ -144,6 +154,7 @@ export interface ConflictCheckDoc {
   relatedOrgName?: string;
   linkedInquiryId?: string;
   linkedClientId?: string;
+  linkedConsultationId?: string;
   thresholdPercent: number;
   highestScore: number;
   matches: ConflictMatchResult[];
@@ -216,6 +227,8 @@ const CLIENT_FULL_UPDATE_KEYS = new Set<string>([
   'followUpDateJalali',
   'assignedLawyerUid',
   'assignedLawyerName',
+  'conflictCheckId',
+  'conflictCheckStatus',
 ]);
 
 const CLIENT_LIFECYCLE_UPDATE_KEYS = new Set<string>([
@@ -228,6 +241,7 @@ const CLIENT_LIFECYCLE_UPDATE_KEYS = new Set<string>([
   'followUpDateJalali',
   'assignedLawyerUid',
   'assignedLawyerName',
+  'conflictCheckId',
   'conflictCheckStatus',
 ]);
 
@@ -275,6 +289,110 @@ export function buildStaffAccessUids(
     }
   }
   return Array.from(uidSet).slice(0, 25);
+}
+
+export async function verifyConflictCheckInClientTx(
+  tx: FirmTxHelper,
+  firm: FirmDoc,
+  conflictCheckId: string | undefined,
+  binding: ConflictBindingExpectation,
+  locale: LocaleMode = 'fa',
+): Promise<ConflictCheckDoc> {
+  const cleanCheckId = conflictCheckId?.trim();
+  if (!cleanCheckId) {
+    throw new ClientRepositoryError(
+      'INVALID_STATE_TRANSITION',
+      locale === 'en'
+        ? 'An attorney-cleared conflict check document is required before proceeding.'
+        : 'پیش از انجام این عملیات، وجود و تایید گزارش معتبر عدم تعارض منافع الزامی است.',
+    );
+  }
+  assertValidResourceId(cleanCheckId, 'شناسه بررسی تعارض');
+
+  const liveCheck = await tx.getOptionalScoped<ConflictCheckDoc>(['conflictChecks', cleanCheckId]);
+  if (!liveCheck) {
+    throw new ClientRepositoryError(
+      'INVALID_STATE_TRANSITION',
+      locale === 'en'
+        ? 'The referenced conflict check document could not be found.'
+        : 'گزارش بررسی تعارض منافع ارجاع‌شده یافت نشد.',
+    );
+  }
+  if (liveCheck.firmId !== firm.firmId || liveCheck.firmOwnerUid !== firm.ownerUid) {
+    throw new ClientRepositoryError(
+      'INVALID_STATE_TRANSITION',
+      locale === 'en'
+        ? 'Conflict check firm ownership mismatch.'
+        : 'ناسازگاری مالکیت موسسه در گزارش تعارض منافع شناسایی شد.',
+    );
+  }
+  if (liveCheck.reviewStatus === 'CONFIRMED_CONFLICT') {
+    throw new ClientRepositoryError(
+      'INVALID_STATE_TRANSITION',
+      locale === 'en'
+        ? 'Operation blocked because a confirmed conflict of interest exists.'
+        : 'به دلیل تایید قطعی تعارض منافع، انجام این عملیات مجاز نیست.',
+    );
+  }
+  if (liveCheck.reviewStatus !== 'CLEARED') {
+    throw new ClientRepositoryError(
+      'INVALID_STATE_TRANSITION',
+      locale === 'en'
+        ? 'Conflict check has not been cleared by an authorized attorney yet.'
+        : 'گزارش بررسی تعارض منافع هنوز توسط وکیل مجاز تایید (CLEARED) نشده است.',
+    );
+  }
+
+  const bindingCheck = verifyConflictEntityBinding(liveCheck, binding);
+  if (!bindingCheck.valid) {
+    throw new ClientRepositoryError(
+      'INVALID_STATE_TRANSITION',
+      bindingCheck.reason ??
+        (locale === 'en'
+          ? 'Conflict check is not linked to this record.'
+          : 'گزارش تعارض منافع به این رکورد متصل نیست.'),
+    );
+  }
+
+  const identityCheck = matchesConflictSubjectIdentity(liveCheck, binding.expectedIdentity);
+  if (!identityCheck.valid) {
+    throw new ClientRepositoryError(
+      'INVALID_STATE_TRANSITION',
+      identityCheck.reason ??
+        (locale === 'en'
+          ? 'Conflict check subject identity does not match the target record.'
+          : 'هویت ثبت‌شده در گزارش تعارض منافع با رکورد هدف مطابقت ندارد.'),
+    );
+  }
+
+  if (!isConflictReviewRecordComplete(liveCheck) || !liveCheck.reviewedByUid) {
+    throw new ClientRepositoryError(
+      'INVALID_STATE_TRANSITION',
+      locale === 'en'
+        ? 'Conflict check human review record is incomplete (missing reviewer, timestamp, or notes).'
+        : 'سابقه بررسی انسانی تعارض منافع ناقص است (شناسه بررسی‌کننده، زمان ثبت یا یادداشت تصمیم ناقص است).',
+    );
+  }
+
+  const reviewerMembership = await tx.getOptionalScoped<FirmMembershipDoc>([
+    'memberships',
+    liveCheck.reviewedByUid,
+  ]);
+  if (
+    !reviewerMembership ||
+    reviewerMembership.firmId !== firm.firmId ||
+    reviewerMembership.status !== 'ACTIVE' ||
+    !hasPermission(reviewerMembership.roles, 'crm.conflicts.review')
+  ) {
+    throw new ClientRepositoryError(
+      'INVALID_STATE_TRANSITION',
+      locale === 'en'
+        ? 'The reviewer recorded on this conflict check does not hold active conflict-review permission.'
+        : 'تاییدکننده ثبت‌شده روی گزارش تعارض منافع دارای مجوز فعال بررسی تعارض نیست.',
+    );
+  }
+
+  return liveCheck;
 }
 
 export async function saveFirmPracticeConfig(
@@ -660,8 +778,10 @@ export async function updateClientFullRecord(
     onboardingConflictCleared: boolean;
     onboardingContactConfirmed: boolean;
     onboardingEngagementSigned: boolean;
+    conflictCheckId?: string;
   },
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<void> {
   const firmCtx: FirmScopeContext = {
     firmId: firm.firmId,
@@ -683,13 +803,34 @@ export async function updateClientFullRecord(
     firmCtx,
     async (tx) => {
       const liveClient = await tx.getScoped<ClientRecordDoc>(['clients', client.clientId]);
-      const conflictIsActuallyCleared = liveClient.conflictCheckStatus === 'CLEARED';
       const requiresClearedConflict =
         patch.lifecycleStage === 'ENGAGEMENT_PENDING' || patch.lifecycleStage === 'ACTIVE_CLIENT';
-      if (requiresClearedConflict && !conflictIsActuallyCleared) {
-        throw new ClientRepositoryError(
-          'INVALID_STATE_TRANSITION',
-          'پیش از تنظیم قرارداد وکالت یا فعال‌سازی موکل، تایید عدم تعارض منافع توسط وکیل مجاز الزامی است.',
+
+      let verifiedCheck: ConflictCheckDoc | null = null;
+      if (requiresClearedConflict) {
+        const requestedCheckId = patch.conflictCheckId?.trim();
+        if (liveClient.conflictCheckId && requestedCheckId && liveClient.conflictCheckId !== requestedCheckId) {
+          throw new ClientRepositoryError(
+            'INVALID_STATE_TRANSITION',
+            locale === 'en'
+              ? 'Provided conflict check ID does not match the latest check linked to this client.'
+              : 'شناسه گزارش تعارض منافع ارسالی با آخرین گزارش متصل به این موکل مغایرت دارد.',
+          );
+        }
+        verifiedCheck = await verifyConflictCheckInClientTx(
+          tx,
+          firm,
+          requestedCheckId ?? liveClient.conflictCheckId,
+          {
+            expectedClientId: liveClient.clientId,
+            expectedIdentity: {
+              fullName: liveClient.fullName,
+              nationalId: liveClient.nationalId,
+              mobile: liveClient.mobile,
+              email: liveClient.email,
+            },
+          },
+          locale,
         );
       }
 
@@ -699,13 +840,19 @@ export async function updateClientFullRecord(
         category: patch.category.trim(),
         lifecycleStage: patch.lifecycleStage,
         onboardingIdentityVerified: patch.onboardingIdentityVerified,
-        onboardingConflictCleared: conflictIsActuallyCleared
-          ? patch.onboardingConflictCleared
-          : false,
+        onboardingConflictCleared: verifiedCheck
+          ? true
+          : liveClient.conflictCheckStatus === 'CLEARED'
+            ? patch.onboardingConflictCleared
+            : false,
         onboardingContactConfirmed: patch.onboardingContactConfirmed,
         onboardingEngagementSigned: patch.onboardingEngagementSigned,
         staffAccessUids: buildStaffAccessUids(firm, memberships, actorUid),
       };
+      if (verifiedCheck) {
+        updatePayload.conflictCheckId = verifiedCheck.checkId;
+        updatePayload.conflictCheckStatus = 'CLEARED';
+      }
 
       if (patch.nationalId !== undefined) updatePayload.nationalId = patch.nationalId.trim();
       if (patch.mobile !== undefined) updatePayload.mobile = patch.mobile.trim();
@@ -759,8 +906,10 @@ export async function updateClientLifecycleAndChecklist(
     onboardingConflictCleared: boolean;
     onboardingContactConfirmed: boolean;
     onboardingEngagementSigned: boolean;
+    conflictCheckId?: string;
   },
   repo: FirmRepository = defaultFirmRepository,
+  locale: LocaleMode = 'fa',
 ): Promise<void> {
   const firmCtx: FirmScopeContext = {
     firmId: firm.firmId,
@@ -777,25 +926,52 @@ export async function updateClientLifecycleAndChecklist(
     firmCtx,
     async (tx) => {
       const liveClient = await tx.getScoped<ClientRecordDoc>(['clients', client.clientId]);
-      const conflictIsActuallyCleared = liveClient.conflictCheckStatus === 'CLEARED';
       const requiresClearedConflict =
         patch.lifecycleStage === 'ENGAGEMENT_PENDING' || patch.lifecycleStage === 'ACTIVE_CLIENT';
-      if (requiresClearedConflict && !conflictIsActuallyCleared) {
-        throw new ClientRepositoryError(
-          'INVALID_STATE_TRANSITION',
-          'پیش از تنظیم قرارداد وکالت یا فعال‌سازی موکل، تایید عدم تعارض منافع توسط وکیل مجاز الزامی است.',
+
+      let verifiedCheck: ConflictCheckDoc | null = null;
+      if (requiresClearedConflict) {
+        const requestedCheckId = patch.conflictCheckId?.trim();
+        if (liveClient.conflictCheckId && requestedCheckId && liveClient.conflictCheckId !== requestedCheckId) {
+          throw new ClientRepositoryError(
+            'INVALID_STATE_TRANSITION',
+            locale === 'en'
+              ? 'Provided conflict check ID does not match the latest check linked to this client.'
+              : 'شناسه گزارش تعارض منافع ارسالی با آخرین گزارش متصل به این موکل مغایرت دارد.',
+          );
+        }
+        verifiedCheck = await verifyConflictCheckInClientTx(
+          tx,
+          firm,
+          requestedCheckId ?? liveClient.conflictCheckId,
+          {
+            expectedClientId: liveClient.clientId,
+            expectedIdentity: {
+              fullName: liveClient.fullName,
+              nationalId: liveClient.nationalId,
+              mobile: liveClient.mobile,
+              email: liveClient.email,
+            },
+          },
+          locale,
         );
       }
 
       const updatePayload: Record<string, unknown> = {
         lifecycleStage: patch.lifecycleStage,
         onboardingIdentityVerified: patch.onboardingIdentityVerified,
-        onboardingConflictCleared: conflictIsActuallyCleared
-          ? patch.onboardingConflictCleared
-          : false,
+        onboardingConflictCleared: verifiedCheck
+          ? true
+          : liveClient.conflictCheckStatus === 'CLEARED'
+            ? patch.onboardingConflictCleared
+            : false,
         onboardingContactConfirmed: patch.onboardingContactConfirmed,
         onboardingEngagementSigned: patch.onboardingEngagementSigned,
       };
+      if (verifiedCheck) {
+        updatePayload.conflictCheckId = verifiedCheck.checkId;
+        updatePayload.conflictCheckStatus = 'CLEARED';
+      }
 
       if (patch.internalNotes !== undefined && patch.internalNotes.trim()) {
         updatePayload.internalNotes = patch.internalNotes.trim();
@@ -1092,11 +1268,17 @@ export async function runFirmConflictCheck(
       }
 
       if (input.linkedClientId) {
+        const liveClient = await tx.getScoped<ClientRecordDoc>(['clients', input.linkedClientId]);
+        const nextStage = EARLY_CONFLICT_ADVANCE_STAGES.has(liveClient.lifecycleStage)
+          ? 'CONFLICT_CHECK'
+          : liveClient.lifecycleStage;
         tx.updateScoped(
           ['clients', input.linkedClientId],
           {
+            conflictCheckId: checkId,
             conflictCheckStatus: 'PENDING_HUMAN_REVIEW',
-            lifecycleStage: 'CONFLICT_CHECK',
+            onboardingConflictCleared: false,
+            lifecycleStage: nextStage,
           },
           { allowedKeys: CLIENT_LIFECYCLE_UPDATE_KEYS },
         );
@@ -1133,6 +1315,7 @@ export async function reviewConflictCheckDecision(
   decision: 'CLEARED' | 'CONFIRMED_CONFLICT',
   reviewNotes: string,
   repo: FirmRepository = defaultFirmRepository,
+  options: { overrideExisting?: boolean; locale?: LocaleMode } = {},
 ): Promise<void> {
   const firmCtx: FirmScopeContext = {
     firmId: firm.firmId,
@@ -1143,21 +1326,61 @@ export async function reviewConflictCheckDecision(
   assertValidResourceId(reviewerUid, 'شناسه بررسی‌کننده');
   assertValidResourceId(check.checkId, 'شناسه گزارش تعارض');
 
+  const locale = options.locale ?? 'fa';
+  const cleanNotes = reviewNotes.trim();
+  if (cleanNotes.length < 3) {
+    throw new ClientRepositoryError(
+      'VALIDATION_FAILED',
+      locale === 'en'
+        ? 'Review notes of at least 3 characters are required for conflict decisions.'
+        : 'ثبت دلیل و یادداشت بررسی انسانی (حداقل ۳ کاراکتر) برای تصمیم تعارض منافع الزامی است.',
+    );
+  }
+
   const auditId = generateId('aud');
 
   await repo.runFirmTransaction(
     firmCtx,
     async (tx) => {
+      const reviewerMembership = await tx.getOptionalScoped<FirmMembershipDoc>([
+        'memberships',
+        reviewerUid,
+      ]);
+      if (
+        !reviewerMembership ||
+        reviewerMembership.firmId !== firm.firmId ||
+        reviewerMembership.status !== 'ACTIVE' ||
+        !hasPermission(reviewerMembership.roles, 'crm.conflicts.review')
+      ) {
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          locale === 'en'
+            ? 'You do not have active permission to review conflict checks.'
+            : 'شما مجوز فعال بررسی و تصمیم‌گیری درباره تعارض منافع را ندارید.',
+        );
+      }
+
       const liveCheck = await tx.getScoped<ConflictCheckDoc>(['conflictChecks', check.checkId]);
+      const isOverride = liveCheck.reviewStatus !== 'PENDING_HUMAN_REVIEW';
+      const isAdmin =
+        reviewerMembership.roles.includes('FIRM_OWNER') ||
+        reviewerMembership.roles.includes('FIRM_ADMIN');
+      if (isOverride && !(options.overrideExisting === true && isAdmin)) {
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          locale === 'en'
+            ? 'This conflict check has already been decided. Only a firm owner/admin can explicitly override it.'
+            : 'این بررسی تعارض قبلاً تصمیم‌گیری شده است. تغییر مجدد تنها با مجوز صریح مدیر/مالک موسسه مجاز است.',
+        );
+      }
+
       const nowServer = repo.adapter.serverTimestamp();
 
       tx.updateScoped(
         ['conflictChecks', liveCheck.checkId],
         {
           reviewStatus: decision,
-          reviewNotes:
-            reviewNotes.trim() ||
-            (decision === 'CLEARED' ? 'بررسی و تایید عدم تعارض توسط وکیل' : 'تعارض منافع تایید شد'),
+          reviewNotes: cleanNotes,
           reviewedByUid: reviewerUid,
           reviewedByName: reviewerName.trim(),
           reviewedAt: nowServer,
@@ -1166,15 +1389,30 @@ export async function reviewConflictCheckDecision(
       );
 
       if (liveCheck.linkedClientId) {
-        tx.updateScoped(
-          ['clients', liveCheck.linkedClientId],
-          {
-            conflictCheckStatus: decision,
-            onboardingConflictCleared: decision === 'CLEARED',
-            lifecycleStage: decision === 'CLEARED' ? 'CONSULTATION_PENDING' : 'DECLINED',
-          },
-          { allowedKeys: CLIENT_LIFECYCLE_UPDATE_KEYS },
-        );
+        const liveClient = await tx.getOptionalScoped<ClientRecordDoc>([
+          'clients',
+          liveCheck.linkedClientId,
+        ]);
+        if (liveClient) {
+          const nextStage =
+            decision === 'CLEARED'
+              ? EARLY_CONFLICT_ADVANCE_STAGES.has(liveClient.lifecycleStage)
+                ? 'CONSULTATION_PENDING'
+                : liveClient.lifecycleStage
+              : PRE_ENGAGEMENT_CLIENT_STAGES.has(liveClient.lifecycleStage)
+                ? 'DECLINED'
+                : liveClient.lifecycleStage;
+          tx.updateScoped(
+            ['clients', liveCheck.linkedClientId],
+            {
+              conflictCheckId: liveCheck.checkId,
+              conflictCheckStatus: decision,
+              onboardingConflictCleared: decision === 'CLEARED',
+              lifecycleStage: nextStage,
+            },
+            { allowedKeys: CLIENT_LIFECYCLE_UPDATE_KEYS },
+          );
+        }
       }
 
       if (liveCheck.linkedInquiryId && decision === 'CONFIRMED_CONFLICT') {
@@ -1190,11 +1428,17 @@ export async function reviewConflictCheckDecision(
         firmId: firm.firmId,
         firmOwnerUid: firm.ownerUid,
         actorUid: reviewerUid,
-        action: decision === 'CLEARED' ? 'CONFLICT_CHECK_CLEARED' : 'CONFLICT_CHECK_CONFIRMED',
+        action: isOverride
+          ? 'CONFLICT_CHECK_OVERRIDDEN'
+          : decision === 'CLEARED'
+            ? 'CONFLICT_CHECK_CLEARED'
+            : 'CONFLICT_CHECK_CONFIRMED',
         resourceType: 'CONFLICT_CHECK',
         resourceId: liveCheck.checkId,
         outcome: 'SUCCESS',
-        summary: `تصمیم انسانی تعارض منافع برای «${liveCheck.subjectName}»: ${decision}`,
+        summary: isOverride
+          ? `تغییر تصمیم تعارض منافع برای «${liveCheck.subjectName}» از ${liveCheck.reviewStatus} به ${decision}`
+          : `تصمیم انسانی تعارض منافع برای «${liveCheck.subjectName}»: ${decision}`,
         createdAt: nowServer,
       });
     },
@@ -1411,33 +1655,37 @@ export async function convertConsultationToClient(
         existingClientDoc = await tx.getScoped<ClientRecordDoc>(['clients', liveConsult.clientId]);
       }
 
-      // CRITICAL FIX: Read the actual conflictCheck document; never treat mere existence of conflictCheckId as CLEARED.
-      let verifiedConflictStatus: 'NOT_RUN' | 'PENDING_HUMAN_REVIEW' | 'CLEARED' | 'CONFIRMED_CONFLICT' =
-        existingClientDoc?.conflictCheckStatus ?? 'NOT_RUN';
-      if (liveInquiry?.conflictCheckId) {
-        const liveCheck = await tx.getOptionalScoped<ConflictCheckDoc>([
-          'conflictChecks',
-          liveInquiry.conflictCheckId,
-        ]);
-        verifiedConflictStatus = liveCheck?.reviewStatus ?? 'NOT_RUN';
+      const linkedInqCheckId = liveInquiry?.conflictCheckId;
+      const linkedClientCheckId = existingClientDoc?.conflictCheckId;
+      if (linkedInqCheckId && linkedClientCheckId && linkedInqCheckId !== linkedClientCheckId) {
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          locale === 'en'
+            ? 'Conflict check references on the linked inquiry and client do not match.'
+            : 'گزارش‌های تعارض منافع متصل به تقاضا و موکل با هم مغایرت دارند.',
+        );
       }
 
-      if (verifiedConflictStatus === 'CONFIRMED_CONFLICT') {
-        throw new ClientRepositoryError(
-          'INVALID_STATE_TRANSITION',
-          locale === 'en'
-            ? 'Cannot convert consultation because a confirmed conflict of interest exists.'
-            : 'به دلیل تایید قطعی تعارض منافع، امکان تبدیل این مشاوره به موکل یا پرونده وجود ندارد.',
-        );
-      }
-      if (verifiedConflictStatus !== 'CLEARED') {
-        throw new ClientRepositoryError(
-          'INVALID_STATE_TRANSITION',
-          locale === 'en'
-            ? 'An attorney-cleared conflict check is required before converting this consultation to an engaged client.'
-            : 'پیش از تبدیل جلسه مشاوره به موکل رسمی، تایید عدم تعارض منافع توسط وکیل مجاز الزامی است.',
-        );
-      }
+      // Fail closed: Never trust existingClientDoc.conflictCheckStatus alone; verify the actual
+      // bound, identity-matched, complete, authorized conflictChecks document.
+      const effectiveCheckId = linkedInqCheckId ?? linkedClientCheckId;
+      const verifiedCheck = await verifyConflictCheckInClientTx(
+        tx,
+        firm,
+        effectiveCheckId,
+        {
+          expectedClientId: liveConsult.clientId,
+          expectedInquiryId: liveConsult.inquiryId,
+          expectedConsultationId: liveConsult.consultationId,
+          expectedIdentity: {
+            fullName: liveConsult.clientName,
+            nationalId: liveInquiry?.applicantNationalId ?? existingClientDoc?.nationalId,
+            mobile: liveInquiry?.applicantMobile ?? existingClientDoc?.mobile,
+            email: liveInquiry?.applicantEmail ?? existingClientDoc?.email,
+          },
+        },
+        locale,
+      );
 
       const nowServer = repo.adapter.serverTimestamp();
       if (!liveConsult.clientId) {
@@ -1451,6 +1699,7 @@ export async function convertConsultationToClient(
           lifecycleStage: action === 'MATTER_PREP_READY' ? 'ACTIVE_CLIENT' : 'ENGAGEMENT_PENDING',
           assignedLawyerUid: liveConsult.assignedLawyerUid,
           assignedLawyerName: liveConsult.assignedLawyerName,
+          conflictCheckId: verifiedCheck.checkId,
           conflictCheckStatus: 'CLEARED',
           onboardingIdentityVerified: Boolean(liveInquiry?.applicantNationalId),
           onboardingConflictCleared: true,
@@ -1473,6 +1722,8 @@ export async function convertConsultationToClient(
           ['clients', targetClientId],
           {
             lifecycleStage: action === 'MATTER_PREP_READY' ? 'ACTIVE_CLIENT' : 'ENGAGEMENT_PENDING',
+            conflictCheckId: verifiedCheck.checkId,
+            conflictCheckStatus: 'CLEARED',
             onboardingConflictCleared: true,
             onboardingEngagementSigned: action === 'MATTER_PREP_READY',
           },

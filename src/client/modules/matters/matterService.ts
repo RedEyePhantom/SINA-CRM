@@ -1,4 +1,5 @@
 import { Timestamp } from 'firebase/firestore';
+import { hasPermission } from '../../../shared/auth/roles.ts';
 import { toLatinDigits } from '../../../shared/localization/jalali.ts';
 import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import { validateMatterTransition } from '../../../shared/matters/matterStateMachine.ts';
@@ -15,11 +16,16 @@ import {
 import {
   assertFirmScopeContext,
   assertValidResourceId,
+  ClientRepositoryError,
   defaultFirmRepository,
   type FirmRepository,
   type FirmScopeContext,
 } from '../../lib/firestoreRepository.ts';
-import { buildStaffAccessUids } from '../crm/crmService.ts';
+import {
+  buildStaffAccessUids,
+  verifyConflictCheckInClientTx,
+  type ClientRecordDoc,
+} from '../crm/crmService.ts';
 import type { FirmDoc, FirmMembershipDoc } from '../identity/identityService.ts';
 
 export interface MatterDoc {
@@ -37,6 +43,8 @@ export interface MatterDoc {
   description?: string;
   primaryClientId?: string;
   primaryClientName: string;
+  conflictCheckId?: string;
+  internalMatterReason?: string;
   leadLawyerUid: string;
   leadLawyerName: string;
   assignedLawyerUids: string[];
@@ -210,6 +218,8 @@ export async function createMatterWorkspace(
     description?: string;
     primaryClientId?: string;
     primaryClientName: string;
+    conflictCheckId?: string;
+    internalMatterReason?: string;
     leadLawyerUid: string;
     leadLawyerName: string;
     assignedLawyerUids: string[];
@@ -221,11 +231,35 @@ export async function createMatterWorkspace(
   locale: LocaleMode = 'fa',
 ): Promise<string> {
   const firmCtx = buildMatterScope(firm, actorUid);
-  if (input.primaryClientId?.trim()) {
-    assertValidResourceId(input.primaryClientId.trim(), 'شناسه موکل');
+  const cleanClientId = input.primaryClientId?.trim() || undefined;
+  const cleanRequestedCheckId = input.conflictCheckId?.trim() || undefined;
+  if (cleanClientId) {
+    assertValidResourceId(cleanClientId, 'شناسه موکل');
+  }
+  if (cleanRequestedCheckId) {
+    assertValidResourceId(cleanRequestedCheckId, 'شناسه بررسی تعارض');
   }
   if (input.linkedClientPortalUid?.trim()) {
     assertValidResourceId(input.linkedClientPortalUid.trim(), 'شناسه پورتال موکل');
+  }
+
+  const isClientlessTemporary = Boolean(input.isTemporary && !cleanClientId);
+  const cleanInternalReason = input.internalMatterReason?.trim() || undefined;
+  if (!isClientlessTemporary && !cleanClientId) {
+    throw new ClientRepositoryError(
+      'VALIDATION_FAILED',
+      locale === 'en'
+        ? 'A primary client and a verified cleared conflict check are required to open a formal matter.'
+        : 'برای ایجاد پرونده اصلی، انتخاب موکل و ارائه بررسی عدم تعارض تاییدشده الزامی است.',
+    );
+  }
+  if (isClientlessTemporary && (!cleanInternalReason || cleanInternalReason.length < 5)) {
+    throw new ClientRepositoryError(
+      'VALIDATION_FAILED',
+      locale === 'en'
+        ? 'Temporary client-less matters require an explicit internal reason (at least 5 characters).'
+        : 'برای ثبت پرونده موقت/داخلی بدون موکل، ذکر دلیل صریح داخلی (حداقل ۵ کاراکتر) الزامی است.',
+    );
   }
 
   const matterId = generateId('mat');
@@ -240,79 +274,141 @@ export async function createMatterWorkspace(
     ? input.assignedLawyerNames
     : [input.leadLawyerName];
 
-  const matterPayload: Record<string, unknown> = {
-    matterId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    internalRef: input.internalRef.trim().toUpperCase(),
-    isTemporary: input.isTemporary,
-    title: input.title.trim(),
-    category: input.category,
-    status: input.initialStatus,
-    priority: input.priority,
-    primaryClientName: input.primaryClientName.trim(),
-    leadLawyerUid: input.leadLawyerUid,
-    leadLawyerName: input.leadLawyerName.trim(),
-    assignedLawyerUids: assignedUids,
-    assignedLawyerNames: assignedNames,
-    clientPortalVisible: input.clientPortalVisible,
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: nowTs,
-    updatedAt: nowTs,
-  };
-
-  if (input.jurisdiction?.trim()) matterPayload.jurisdiction = input.jurisdiction.trim();
-  if (input.departmentName?.trim()) matterPayload.departmentName = input.departmentName.trim();
-  if (input.description?.trim()) matterPayload.description = input.description.trim();
-  if (input.primaryClientId?.trim()) matterPayload.primaryClientId = input.primaryClientId.trim();
-  if (input.linkedClientPortalUid?.trim()) matterPayload.linkedClientPortalUid = input.linkedClientPortalUid.trim();
-
-  const eventPayload: Record<string, unknown> = {
-    eventId,
-    matterId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    eventType: 'MATTER_CREATED',
-    title:
-      locale === 'en'
-        ? input.isTemporary
-          ? 'Provisional Matter Opened'
-          : 'Legal Matter Opened'
-        : input.isTemporary
-          ? 'تشکیل پرونده موقت داخلی'
-          : 'تشکیل پرونده حقوقی',
-    description:
-      locale === 'en'
-        ? `Matter ${input.internalRef.trim().toUpperCase()} opened with status "${getMatterStatusLabel(input.initialStatus, 'en')}".`
-        : `پرونده با کد داخلی ${input.internalRef.trim().toUpperCase()} در وضعیت «${getMatterStatusLabel(input.initialStatus, 'fa')}» ایجاد شد.`,
-    toStatus: input.initialStatus,
-    occurredDateJalali: getTodayJalaliYmd(),
-    clientVisible: input.clientPortalVisible,
-    actorUid,
-    actorName: actorName.trim(),
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: nowTs,
-  };
-  if (input.linkedClientPortalUid?.trim()) eventPayload.linkedClientPortalUid = input.linkedClientPortalUid.trim();
-
-  const partyPayload: Record<string, unknown> = {
-    partyId,
-    matterId,
-    firmId: firm.firmId,
-    firmOwnerUid: firm.ownerUid,
-    fullName: input.primaryClientName.trim(),
-    partyRole: 'CLIENT_PLAINTIFF',
-    staffAccessUids,
-    createdByUid: actorUid,
-    createdAt: nowTs,
-  };
-  if (input.primaryClientId?.trim()) partyPayload.clientId = input.primaryClientId.trim();
+  const effectivePortalVisible = isClientlessTemporary ? false : input.clientPortalVisible;
 
   await repo.runFirmTransaction(
     firmCtx,
     async (tx) => {
+      let verifiedCheckId: string | undefined;
+      if (isClientlessTemporary) {
+        const actorMember = await tx.getOptionalScoped<FirmMembershipDoc>(['memberships', actorUid]);
+        if (
+          !actorMember ||
+          actorMember.firmId !== firm.firmId ||
+          actorMember.status !== 'ACTIVE' ||
+          !hasPermission(actorMember.roles, 'matter.temporary.create')
+        ) {
+          throw new ClientRepositoryError(
+            'INVALID_STATE_TRANSITION',
+            locale === 'en'
+              ? 'You do not have permission to open a temporary internal matter without a client.'
+              : 'شما مجوز ایجاد پرونده موقت داخلی بدون موکل را ندارید.',
+          );
+        }
+      } else if (cleanClientId) {
+        const liveClient = await tx.getScoped<ClientRecordDoc>(['clients', cleanClientId]);
+        if (
+          liveClient.conflictCheckId &&
+          cleanRequestedCheckId &&
+          liveClient.conflictCheckId !== cleanRequestedCheckId
+        ) {
+          throw new ClientRepositoryError(
+            'INVALID_STATE_TRANSITION',
+            locale === 'en'
+              ? 'Provided conflict check ID does not match the latest check linked to this client.'
+              : 'شناسه گزارش تعارض منافع ارسالی با آخرین گزارش متصل به این موکل مغایرت دارد.',
+          );
+        }
+        const verifiedCheck = await verifyConflictCheckInClientTx(
+          tx,
+          firm,
+          cleanRequestedCheckId ?? liveClient.conflictCheckId,
+          {
+            expectedClientId: cleanClientId,
+            expectedIdentity: {
+              fullName: liveClient.fullName,
+              nationalId: liveClient.nationalId,
+              mobile: liveClient.mobile,
+              email: liveClient.email,
+            },
+          },
+          locale,
+        );
+        verifiedCheckId = verifiedCheck.checkId;
+      }
+
+      const matterPayload: Record<string, unknown> = {
+        matterId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        internalRef: input.internalRef.trim().toUpperCase(),
+        isTemporary: input.isTemporary,
+        title: input.title.trim(),
+        category: input.category,
+        status: input.initialStatus,
+        priority: input.priority,
+        primaryClientName: input.primaryClientName.trim(),
+        leadLawyerUid: input.leadLawyerUid,
+        leadLawyerName: input.leadLawyerName.trim(),
+        assignedLawyerUids: assignedUids,
+        assignedLawyerNames: assignedNames,
+        clientPortalVisible: effectivePortalVisible,
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+        updatedAt: nowTs,
+      };
+
+      if (input.jurisdiction?.trim()) matterPayload.jurisdiction = input.jurisdiction.trim();
+      if (input.departmentName?.trim()) matterPayload.departmentName = input.departmentName.trim();
+      if (input.description?.trim()) matterPayload.description = input.description.trim();
+      if (cleanClientId) matterPayload.primaryClientId = cleanClientId;
+      if (verifiedCheckId) matterPayload.conflictCheckId = verifiedCheckId;
+      if (isClientlessTemporary && cleanInternalReason) {
+        matterPayload.internalMatterReason = cleanInternalReason;
+      }
+      if (!isClientlessTemporary && input.linkedClientPortalUid?.trim()) {
+        matterPayload.linkedClientPortalUid = input.linkedClientPortalUid.trim();
+      }
+
+      const eventPayload: Record<string, unknown> = {
+        eventId,
+        matterId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        eventType: 'MATTER_CREATED',
+        title:
+          locale === 'en'
+            ? input.isTemporary
+              ? 'Provisional Matter Opened'
+              : 'Legal Matter Opened'
+            : input.isTemporary
+              ? 'تشکیل پرونده موقت داخلی'
+              : 'تشکیل پرونده حقوقی',
+        description:
+          locale === 'en'
+            ? isClientlessTemporary
+              ? `Internal provisional matter ${input.internalRef.trim().toUpperCase()} opened. Reason: ${cleanInternalReason}`
+              : `Matter ${input.internalRef.trim().toUpperCase()} opened with status "${getMatterStatusLabel(input.initialStatus, 'en')}".`
+            : isClientlessTemporary
+              ? `پرونده موقت داخلی ${input.internalRef.trim().toUpperCase()} ایجاد شد. دلیل: ${cleanInternalReason}`
+              : `پرونده با کد داخلی ${input.internalRef.trim().toUpperCase()} در وضعیت «${getMatterStatusLabel(input.initialStatus, 'fa')}» ایجاد شد.`,
+        toStatus: input.initialStatus,
+        occurredDateJalali: getTodayJalaliYmd(),
+        clientVisible: effectivePortalVisible,
+        actorUid,
+        actorName: actorName.trim(),
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      };
+      if (!isClientlessTemporary && input.linkedClientPortalUid?.trim()) {
+        eventPayload.linkedClientPortalUid = input.linkedClientPortalUid.trim();
+      }
+
+      const partyPayload: Record<string, unknown> = {
+        partyId,
+        matterId,
+        firmId: firm.firmId,
+        firmOwnerUid: firm.ownerUid,
+        fullName: input.primaryClientName.trim(),
+        partyRole: 'CLIENT_PLAINTIFF',
+        staffAccessUids,
+        createdByUid: actorUid,
+        createdAt: nowTs,
+      };
+      if (cleanClientId) partyPayload.clientId = cleanClientId;
+
       tx.setScoped(['matters', matterId], matterPayload);
       tx.setScoped(['matters', matterId, 'events', eventId], eventPayload);
       tx.setScoped(['matters', matterId, 'parties', partyId], partyPayload);
@@ -321,11 +417,13 @@ export async function createMatterWorkspace(
         firmId: firm.firmId,
         firmOwnerUid: firm.ownerUid,
         actorUid,
-        action: 'MATTER_CREATED',
+        action: isClientlessTemporary ? 'TEMPORARY_INTERNAL_MATTER_CREATED' : 'MATTER_CREATED',
         resourceType: 'MATTER',
         resourceId: matterId,
         outcome: 'SUCCESS',
-        summary: `ایجاد پرونده «${input.title.trim()}» (${input.internalRef.trim().toUpperCase()})`,
+        summary: isClientlessTemporary
+          ? `ایجاد پرونده موقت داخلی «${input.title.trim()}» (${input.internalRef.trim().toUpperCase()})`
+          : `ایجاد پرونده «${input.title.trim()}» (${input.internalRef.trim().toUpperCase()})`,
         createdAt: nowTs,
       });
     },

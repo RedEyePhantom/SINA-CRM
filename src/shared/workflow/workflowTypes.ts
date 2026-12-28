@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import {
+  normalizeIdentifier,
+  normalizePersianText,
+  normalizePhoneNumber,
+} from '../crm/conflictMatcher.ts';
+import {
   CLIENT_LIFECYCLE_STAGES,
   CONFLICT_REVIEW_STATUSES,
   CONSULTATION_STAGES,
@@ -122,6 +127,207 @@ export function validateClientLifecycleTransition(params: {
 
 export function isConflictStatusCleared(status: unknown): boolean {
   return status === 'CLEARED';
+}
+
+export const PRE_ENGAGEMENT_CLIENT_STAGES: ReadonlySet<ClientLifecycleStage> = new Set([
+  'LEAD',
+  'INQUIRY_RECEIVED',
+  'INITIAL_REVIEW',
+  'CONFLICT_CHECK',
+  'CONSULTATION_PENDING',
+  'CONSULTATION_COMPLETED',
+]);
+
+export const EARLY_CONFLICT_ADVANCE_STAGES: ReadonlySet<ClientLifecycleStage> = new Set([
+  'LEAD',
+  'INQUIRY_RECEIVED',
+  'INITIAL_REVIEW',
+  'CONFLICT_CHECK',
+]);
+
+export interface ConflictTargetIdentity {
+  fullName?: string;
+  nationalId?: string;
+  mobile?: string;
+  email?: string;
+}
+
+export interface ConflictBindingExpectation {
+  expectedClientId?: string;
+  expectedInquiryId?: string;
+  expectedConsultationId?: string;
+  expectedIdentity: ConflictTargetIdentity;
+}
+
+export interface ConflictIdentityMatchResult {
+  valid: boolean;
+  code?: 'CONFLICT_CHECK_IDENTITY_MISMATCH' | 'CONFLICT_CHECK_ENTITY_MISMATCH' | 'CONFLICT_CHECK_UNBOUND';
+  reason?: string;
+}
+
+/**
+ * Enforces strict normalized identity agreement between a conflictChecks document
+ * and the target entity being authorized (client, inquiry, consultation, or matter).
+ */
+export function matchesConflictSubjectIdentity(
+  checkDoc: {
+    subjectName?: unknown;
+    subjectNationalId?: unknown;
+    subjectMobile?: unknown;
+    subjectEmail?: unknown;
+  },
+  target: ConflictTargetIdentity,
+): ConflictIdentityMatchResult {
+  const checkNameRaw = typeof checkDoc.subjectName === 'string' ? checkDoc.subjectName : '';
+  const targetNameRaw = typeof target.fullName === 'string' ? target.fullName : '';
+  const normCheckName = normalizePersianText(checkNameRaw);
+  const normTargetName = normalizePersianText(targetNameRaw);
+
+  if (!normCheckName || !normTargetName || normCheckName !== normTargetName) {
+    return {
+      valid: false,
+      code: 'CONFLICT_CHECK_IDENTITY_MISMATCH',
+      reason: 'نام موضوع ثبت‌شده در گزارش تعارض منافع با هویت طرف مقابل/موکل هدف مطابقت ندارد.',
+    };
+  }
+
+  const normCheckNid = normalizeIdentifier(
+    typeof checkDoc.subjectNationalId === 'string' ? checkDoc.subjectNationalId : undefined,
+  );
+  const normTargetNid = normalizeIdentifier(target.nationalId);
+  if (normCheckNid && normTargetNid && normCheckNid !== normTargetNid) {
+    return {
+      valid: false,
+      code: 'CONFLICT_CHECK_IDENTITY_MISMATCH',
+      reason: 'شناسه ملی ثبت‌شده در گزارش تعارض منافع با شناسه ملی موکل/متقاضی هدف مطابقت ندارد.',
+    };
+  }
+
+  const normCheckMob = normalizePhoneNumber(
+    typeof checkDoc.subjectMobile === 'string' ? checkDoc.subjectMobile : undefined,
+  );
+  const normTargetMob = normalizePhoneNumber(target.mobile);
+  if (normCheckMob && normTargetMob && normCheckMob !== normTargetMob) {
+    return {
+      valid: false,
+      code: 'CONFLICT_CHECK_IDENTITY_MISMATCH',
+      reason: 'شماره تماس ثبت‌شده در گزارش تعارض منافع با شماره تماس موکل/متقاضی هدف مطابقت ندارد.',
+    };
+  }
+
+  const normCheckEmail =
+    typeof checkDoc.subjectEmail === 'string' ? checkDoc.subjectEmail.trim().toLowerCase() : '';
+  const normTargetEmail =
+    typeof target.email === 'string' ? target.email.trim().toLowerCase() : '';
+  if (normCheckEmail && normTargetEmail && normCheckEmail !== normTargetEmail) {
+    return {
+      valid: false,
+      code: 'CONFLICT_CHECK_IDENTITY_MISMATCH',
+      reason: 'نشانی ایمیل ثبت‌شده در گزارش تعارض منافع با ایمیل موکل/متقاضی هدف مطابقت ندارد.',
+    };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Verifies that a conflictChecks document is explicitly bound to the exact target entity
+ * and is never reused across unrelated clients, inquiries, or consultations.
+ */
+export function verifyConflictEntityBinding(
+  checkDoc: {
+    linkedClientId?: unknown;
+    linkedInquiryId?: unknown;
+    linkedConsultationId?: unknown;
+  },
+  binding: ConflictBindingExpectation,
+): ConflictIdentityMatchResult {
+  const linkedClientId =
+    typeof checkDoc.linkedClientId === 'string' && checkDoc.linkedClientId.trim().length > 0
+      ? checkDoc.linkedClientId.trim()
+      : undefined;
+  const linkedInquiryId =
+    typeof checkDoc.linkedInquiryId === 'string' && checkDoc.linkedInquiryId.trim().length > 0
+      ? checkDoc.linkedInquiryId.trim()
+      : undefined;
+  const linkedConsultationId =
+    typeof checkDoc.linkedConsultationId === 'string' &&
+    checkDoc.linkedConsultationId.trim().length > 0
+      ? checkDoc.linkedConsultationId.trim()
+      : undefined;
+
+  if (!linkedClientId && !linkedInquiryId && !linkedConsultationId) {
+    return {
+      valid: false,
+      code: 'CONFLICT_CHECK_UNBOUND',
+      reason: 'گزارش تعارض منافع به هیچ موکل، تقاضا یا مشاوره مشخصی متصل نشده است.',
+    };
+  }
+
+  let matchedAtLeastOne = false;
+
+  if (linkedClientId) {
+    if (!binding.expectedClientId || linkedClientId !== binding.expectedClientId) {
+      return {
+        valid: false,
+        code: 'CONFLICT_CHECK_ENTITY_MISMATCH',
+        reason: 'گزارش تعارض منافع متعلق به موکل دیگری است و برای این رکورد قابل استفاده نیست.',
+      };
+    }
+    matchedAtLeastOne = true;
+  }
+
+  if (linkedInquiryId) {
+    if (!binding.expectedInquiryId || linkedInquiryId !== binding.expectedInquiryId) {
+      return {
+        valid: false,
+        code: 'CONFLICT_CHECK_ENTITY_MISMATCH',
+        reason: 'گزارش تعارض منافع متعلق به تقاضای دیگری است و برای این رکورد قابل استفاده نیست.',
+      };
+    }
+    matchedAtLeastOne = true;
+  }
+
+  if (linkedConsultationId) {
+    if (
+      !binding.expectedConsultationId ||
+      linkedConsultationId !== binding.expectedConsultationId
+    ) {
+      return {
+        valid: false,
+        code: 'CONFLICT_CHECK_ENTITY_MISMATCH',
+        reason: 'گزارش تعارض منافع متعلق به جلسه مشاوره دیگری است و برای این رکورد قابل استفاده نیست.',
+      };
+    }
+    matchedAtLeastOne = true;
+  }
+
+  if (!matchedAtLeastOne) {
+    return {
+      valid: false,
+      code: 'CONFLICT_CHECK_ENTITY_MISMATCH',
+      reason: 'ارتباط گزارش تعارض منافع با موجودیت هدف احراز نشد.',
+    };
+  }
+
+  return { valid: true };
+}
+
+export function isConflictReviewRecordComplete(checkDoc: {
+  reviewStatus?: unknown;
+  reviewedByUid?: unknown;
+  reviewedAt?: unknown;
+  reviewNotes?: unknown;
+}): boolean {
+  const status = typeof checkDoc.reviewStatus === 'string' ? checkDoc.reviewStatus : '';
+  const reviewerUid =
+    typeof checkDoc.reviewedByUid === 'string' ? checkDoc.reviewedByUid.trim() : '';
+  const reviewedAt = checkDoc.reviewedAt;
+  const hasReviewedAt =
+    (typeof reviewedAt === 'string' && reviewedAt.trim().length >= 8) ||
+    (typeof reviewedAt === 'object' && reviewedAt !== null);
+  const notes = typeof checkDoc.reviewNotes === 'string' ? checkDoc.reviewNotes.trim() : '';
+  return status === 'CLEARED' && reviewerUid.length > 0 && hasReviewedAt && notes.length >= 3;
 }
 
 export interface TehranDateTimeParts {
@@ -454,6 +660,7 @@ export const workflowConflictRunSchema = z.object({
   relatedOrgName: z.string().trim().max(140).optional(),
   linkedInquiryId: safeResourceId.optional(),
   linkedClientId: safeResourceId.optional(),
+  linkedConsultationId: safeResourceId.optional(),
   thresholdPercent: z.number().int().min(50).max(95).optional(),
 });
 
@@ -510,28 +717,57 @@ export const workflowConsultationConvertSchema = z.object({
   conflictCheckId: safeResourceId.optional(),
 });
 
-export const workflowMatterCreateSchema = z.object({
-  firmId: safeResourceId,
-  idempotencyKey: idempotencyKeySchema,
-  title: nonEmptyPersianTextSchema(3, 180),
-  category: z.enum(MATTER_CATEGORIES),
-  isTemporary: z.boolean().default(false),
-  initialStatus: z.enum(['DRAFT', 'INTAKE', 'UNDER_REVIEW', 'ACTIVE']).default('DRAFT'),
-  priority: z.enum(MATTER_PRIORITIES).default('NORMAL'),
-  jurisdiction: z.string().trim().max(140).optional(),
-  departmentName: z.string().trim().max(100).optional(),
-  description: z.string().trim().max(1500).optional(),
-  primaryClientId: safeResourceId.optional(),
-  primaryClientName: nonEmptyPersianTextSchema(2, 140),
-  conflictCheckId: safeResourceId.optional(),
-  leadLawyerUid: safeResourceId,
-  leadLawyerName: nonEmptyPersianTextSchema(2, 120),
-  assignedLawyerUids: z.array(safeResourceId).max(25).optional(),
-  assignedLawyerNames: z.array(z.string().trim().min(2).max(120)).max(25).optional(),
-  opposingPartyName: z.string().trim().max(140).optional(),
-  clientPortalVisible: z.boolean().default(false),
-  linkedClientPortalUid: safeResourceId.optional(),
-});
+export const workflowMatterCreateSchema = z
+  .object({
+    firmId: safeResourceId,
+    idempotencyKey: idempotencyKeySchema,
+    title: nonEmptyPersianTextSchema(3, 180),
+    category: z.enum(MATTER_CATEGORIES),
+    isTemporary: z.boolean().default(false),
+    internalMatterReason: z.string().trim().max(500).optional(),
+    initialStatus: z.enum(['DRAFT', 'INTAKE', 'UNDER_REVIEW', 'ACTIVE']).default('DRAFT'),
+    priority: z.enum(MATTER_PRIORITIES).default('NORMAL'),
+    jurisdiction: z.string().trim().max(140).optional(),
+    departmentName: z.string().trim().max(100).optional(),
+    description: z.string().trim().max(1500).optional(),
+    primaryClientId: safeResourceId.optional(),
+    primaryClientName: nonEmptyPersianTextSchema(2, 140),
+    conflictCheckId: safeResourceId.optional(),
+    leadLawyerUid: safeResourceId,
+    leadLawyerName: nonEmptyPersianTextSchema(2, 120),
+    assignedLawyerUids: z.array(safeResourceId).max(25).optional(),
+    assignedLawyerNames: z.array(z.string().trim().min(2).max(120)).max(25).optional(),
+    opposingPartyName: z.string().trim().max(140).optional(),
+    clientPortalVisible: z.boolean().default(false),
+    linkedClientPortalUid: safeResourceId.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.isTemporary && !data.primaryClientId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['primaryClientId'],
+        message: 'برای ایجاد پرونده اصلی موکل، مشخص کردن شناسه موکل (primaryClientId) و بررسی تعارض تاییدشده الزامی است.',
+      });
+    }
+    if (
+      data.isTemporary &&
+      !data.primaryClientId &&
+      (!data.internalMatterReason || data.internalMatterReason.trim().length < 5)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['internalMatterReason'],
+        message: 'برای ثبت پرونده موقت/داخلی بدون موکل، ذکر دلیل صریح داخلی (حداقل ۵ کاراکتر) الزامی است.',
+      });
+    }
+    if (data.isTemporary && !data.primaryClientId && data.clientPortalVisible) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['clientPortalVisible'],
+        message: 'پرونده موقت داخلی بدون موکل نمی‌تواند در پورتال موکل قابل مشاهده باشد.',
+      });
+    }
+  });
 
 export const workflowMatterTransitionSchema = z.object({
   firmId: safeResourceId,

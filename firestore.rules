@@ -535,7 +535,7 @@ service cloud.firestore {
           'clientId', 'firmId', 'firmOwnerUid', 'fullName', 'clientType',
           'nationalId', 'mobile', 'email', 'organizationName', 'address',
           'category', 'lifecycleStage', 'assignedLawyerUid', 'assignedLawyerName',
-          'internalNotes', 'followUpDateJalali', 'conflictCheckStatus',
+          'internalNotes', 'followUpDateJalali', 'conflictCheckStatus', 'conflictCheckId',
           'onboardingIdentityVerified', 'onboardingConflictCleared',
           'onboardingContactConfirmed', 'onboardingEngagementSigned',
           'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
@@ -565,6 +565,7 @@ service cloud.firestore {
         && (!('assignedLawyerName' in data) || isOptStr(data.assignedLawyerName, 120))
         && (!('internalNotes' in data) || isOptStr(data.internalNotes, 1500))
         && (!('followUpDateJalali' in data) || isOptStr(data.followUpDateJalali, 10))
+        && (!('conflictCheckId' in data) || isValidId(data.conflictCheckId))
         && isValidStaffAccessList(data.staffAccessUids)
         && isUid(data.createdByUid);
     }
@@ -633,7 +634,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'checkId', 'firmId', 'firmOwnerUid', 'subjectName', 'subjectNationalId',
           'subjectMobile', 'subjectEmail', 'opposingPartyName', 'relatedOrgName',
-          'linkedInquiryId', 'linkedClientId', 'thresholdPercent', 'highestScore',
+          'linkedInquiryId', 'linkedClientId', 'linkedConsultationId', 'thresholdPercent', 'highestScore',
           'matches', 'reviewStatus', 'reviewNotes', 'reviewedByUid', 'reviewedByName',
           'reviewedAt', 'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
         ])
@@ -653,6 +654,7 @@ service cloud.firestore {
         && (!('relatedOrgName' in data) || (data.relatedOrgName is string && data.relatedOrgName.size() <= 140))
         && (!('linkedInquiryId' in data) || isValidId(data.linkedInquiryId))
         && (!('linkedClientId' in data) || isValidId(data.linkedClientId))
+        && (!('linkedConsultationId' in data) || isValidId(data.linkedConsultationId))
         && (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 1000))
         && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128))
         && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 120))
@@ -712,7 +714,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'matterId', 'firmId', 'firmOwnerUid', 'internalRef', 'isTemporary',
           'title', 'category', 'status', 'priority', 'jurisdiction', 'departmentName',
-          'description', 'primaryClientId', 'primaryClientName', 'leadLawyerUid',
+          'description', 'primaryClientId', 'primaryClientName', 'conflictCheckId',
+          'internalMatterReason', 'leadLawyerUid',
           'leadLawyerName', 'assignedLawyerUids', 'assignedLawyerNames',
           'lastTransitionReason', 'clientPortalVisible', 'linkedClientPortalUid',
           'staffAccessUids', 'createdByUid', 'createdAt', 'updatedAt'
@@ -737,6 +740,8 @@ service cloud.firestore {
         && (!('departmentName' in data) || isOptStr(data.departmentName, 100))
         && (!('description' in data) || isOptStr(data.description, 1500))
         && (!('primaryClientId' in data) || isValidId(data.primaryClientId))
+        && (!('conflictCheckId' in data) || isValidId(data.conflictCheckId))
+        && (!('internalMatterReason' in data) || isOptStr(data.internalMatterReason, 500))
         && (!('lastTransitionReason' in data) || isOptStr(data.lastTransitionReason, 400))
         && (!('linkedClientPortalUid' in data) || isOptStr(data.linkedClientPortalUid, 128))
         && isValidStaffAccessList(data.staffAccessUids)
@@ -2182,11 +2187,20 @@ service cloud.firestore {
         allow update: if canWriteCrm(firmId)
           && isValidClientRecord(incoming(), firmId, clientId)
           && incoming().updatedAt == request.time
+          && (!incoming().diff(existing()).affectedKeys().hasAny(['conflictCheckStatus', 'conflictCheckId', 'onboardingConflictCleared'])
+            || canReviewConflict(firmId)
+            || (incoming().conflictCheckStatus == 'PENDING_HUMAN_REVIEW'
+                && incoming().onboardingConflictCleared == false
+                && (!incoming().diff(existing()).affectedKeys().hasAny(['conflictCheckId'])
+                    || ('conflictCheckId' in incoming()
+                        && isValidId(incoming().conflictCheckId)
+                        && getAfter(/databases/$(database)/documents/firms/$(firmId)/conflictChecks/$(incoming().conflictCheckId)).data.reviewStatus == 'PENDING_HUMAN_REVIEW'
+                        && getAfter(/databases/$(database)/documents/firms/$(firmId)/conflictChecks/$(incoming().conflictCheckId)).data.linkedClientId == clientId))))
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'fullName', 'clientType', 'nationalId', 'mobile', 'email',
             'organizationName', 'address', 'category', 'lifecycleStage',
             'assignedLawyerUid', 'assignedLawyerName', 'internalNotes',
-            'followUpDateJalali', 'conflictCheckStatus',
+            'followUpDateJalali', 'conflictCheckStatus', 'conflictCheckId',
             'onboardingIdentityVerified', 'onboardingConflictCleared',
             'onboardingContactConfirmed', 'onboardingEngagementSigned',
             'staffAccessUids', 'updatedAt'
@@ -2241,6 +2255,7 @@ service cloud.firestore {
           && isValidConflictCheck(incoming(), firmId, checkId)
           && (existing().reviewStatus == 'PENDING_HUMAN_REVIEW' || isAdminRoleOnly(firmId))
           && incoming().reviewStatus in ['CLEARED', 'CONFIRMED_CONFLICT']
+          && ('reviewNotes' in incoming() && incoming().reviewNotes is string && incoming().reviewNotes.size() >= 3)
           && incoming().reviewedByUid == request.auth.uid
           && incoming().reviewedAt == request.time
           && incoming().updatedAt == request.time

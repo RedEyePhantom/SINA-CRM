@@ -282,11 +282,9 @@ describe.runIf(emulatorsEnabled)('Live Firestore Emulator Security Rules & Tenan
     expect(idemCreateClient.status).toBe(403);
     expect(idemCreateOther.status).toBe(403);
 
-    const [idemReadClient, idemUpdateOwner, idemDeleteOwner] = await Promise.all([
-      readDocAs(['firms', firmId, 'workflowIdempotency', 'idm_test_001'], tokens.client),
-      commitWriteAs(['firms', firmId, 'workflowIdempotency', 'idm_test_001'], { ...idemPayload, action: 'TAMPERED' }, ['createdAt', 'updatedAt'], tokens.owner),
-      deleteDocAs(['firms', firmId, 'workflowIdempotency', 'idm_test_001'], tokens.owner),
-    ]);
+    const idemReadClient = await readDocAs(['firms', firmId, 'workflowIdempotency', 'idm_test_001'], tokens.client);
+    const idemUpdateOwner = await commitWriteAs(['firms', firmId, 'workflowIdempotency', 'idm_test_001'], { ...idemPayload, action: 'TAMPERED' }, ['createdAt', 'updatedAt'], tokens.owner);
+    const idemDeleteOwner = await deleteDocAs(['firms', firmId, 'workflowIdempotency', 'idm_test_001'], tokens.owner);
     expect(idemReadClient.status).toBe(403);
     expect(idemUpdateOwner.status).toBe(403);
     expect(idemDeleteOwner.status).toBe(403);
@@ -383,6 +381,133 @@ describe.runIf(emulatorsEnabled)('Live Firestore Emulator Security Rules & Tenan
     expect(histReadOther.status).toBe(403);
     expect(histUpdateOwner.status).toBe(403);
     expect(histDeleteOwner.status).toBe(403);
+  });
+
+  it('enforces conflictChecks reviewNotes >= 3, blocks non-admin re-review, and blocks client tampering with conflictCheckId', async () => {
+    const firmId = E2E_FIRMS.primary.firmId;
+    const ownerUid = E2E_FIRMS.primary.ownerUid;
+
+    const commitWriteAs = (
+      segments: readonly string[],
+      data: Record<string, unknown>,
+      serverTimeFields: string[],
+      token: string,
+      fieldPaths?: string[],
+    ) =>
+      fetch(
+        `${FIRESTORE_EMULATOR_ORIGIN}/v1/projects/${encodeURIComponent(
+          firebaseConfig.projectId,
+        )}/databases/${encodeURIComponent(firebaseConfig.firestoreDatabaseId)}/documents:commit`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            writes: [
+              {
+                update: {
+                  name: `projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/${segments
+                    .map((s) => encodeURIComponent(s))
+                    .join('/')}`,
+                  fields: encodeFirestoreFields(data),
+                },
+                ...(fieldPaths ? { updateMask: { fieldPaths } } : {}),
+                updateTransforms: serverTimeFields.map((fieldPath) => ({
+                  fieldPath,
+                  setToServerValue: 'REQUEST_TIME',
+                })),
+              },
+            ],
+          }),
+        },
+      );
+
+    // 1. Seed a PENDING_HUMAN_REVIEW conflictCheck linked to cli_e2e_1
+    const baseCheck = {
+      checkId: 'cnf_rules_rem01',
+      firmId,
+      firmOwnerUid: ownerUid,
+      subjectName: E2E_USERS.client.displayName,
+      linkedClientId: 'cli_e2e_1',
+      thresholdPercent: 65,
+      highestScore: 0,
+      matches: [],
+      reviewStatus: 'PENDING_HUMAN_REVIEW',
+      staffAccessUids: [ownerUid, E2E_USERS.lawyer.uid],
+      createdByUid: E2E_USERS.lawyer.uid,
+    };
+    const createRes = await commitWriteAs(
+      ['firms', firmId, 'conflictChecks', 'cnf_rules_rem01'],
+      baseCheck,
+      ['createdAt', 'updatedAt'],
+      tokens.lawyer,
+    );
+    expect(createRes.status).toBe(200);
+
+    // 2. Short reviewNotes (< 3 chars) rejected (403)
+    const shortNoteRes = await commitWriteAs(
+      ['firms', firmId, 'conflictChecks', 'cnf_rules_rem01'],
+      {
+        reviewStatus: 'CLEARED',
+        reviewNotes: 'ok',
+        reviewedByUid: E2E_USERS.lawyer.uid,
+        reviewedByName: E2E_USERS.lawyer.displayName,
+      },
+      ['reviewedAt', 'updatedAt'],
+      tokens.lawyer,
+      ['reviewStatus', 'reviewNotes', 'reviewedByUid', 'reviewedByName', 'reviewedAt', 'updatedAt'],
+    );
+    expect(shortNoteRes.status).toBe(403);
+
+    // 3. Valid CLEARED review with notes >= 3 chars by lawyer allowed (200)
+    const clearRes = await commitWriteAs(
+      ['firms', firmId, 'conflictChecks', 'cnf_rules_rem01'],
+      {
+        reviewStatus: 'CLEARED',
+        reviewNotes: 'بررسی عدم تعارض انجام و تایید شد.',
+        reviewedByUid: E2E_USERS.lawyer.uid,
+        reviewedByName: E2E_USERS.lawyer.displayName,
+      },
+      ['reviewedAt', 'updatedAt'],
+      tokens.lawyer,
+      ['reviewStatus', 'reviewNotes', 'reviewedByUid', 'reviewedByName', 'reviewedAt', 'updatedAt'],
+    );
+    expect(clearRes.status).toBe(200);
+
+    // 4. Non-admin lawyer cannot re-review/override already decided check (403)
+    const lawyerOverrideRes = await commitWriteAs(
+      ['firms', firmId, 'conflictChecks', 'cnf_rules_rem01'],
+      {
+        reviewStatus: 'CONFIRMED_CONFLICT',
+        reviewNotes: 'تلاش برای بازنگری غیرمجاز بدون نقش مدیر',
+        reviewedByUid: E2E_USERS.lawyer.uid,
+        reviewedByName: E2E_USERS.lawyer.displayName,
+      },
+      ['reviewedAt', 'updatedAt'],
+      tokens.lawyer,
+      ['reviewStatus', 'reviewNotes', 'reviewedByUid', 'reviewedByName', 'reviewedAt', 'updatedAt'],
+    );
+    expect(lawyerOverrideRes.status).toBe(403);
+
+    // 5. Client and other-firm owner denied tampering with client conflictCheckStatus/conflictCheckId
+    const clientTamper = await commitWriteAs(
+      ['firms', firmId, 'clients', 'cli_e2e_1'],
+      { conflictCheckStatus: 'CLEARED', conflictCheckId: 'cnf_rules_rem01' },
+      ['updatedAt'],
+      tokens.client,
+      ['conflictCheckStatus', 'conflictCheckId', 'updatedAt'],
+    );
+    const otherFirmTamper = await commitWriteAs(
+      ['firms', firmId, 'clients', 'cli_e2e_1'],
+      { conflictCheckStatus: 'CLEARED', conflictCheckId: 'cnf_rules_rem01' },
+      ['updatedAt'],
+      tokens.otherFirmOwner,
+      ['conflictCheckStatus', 'conflictCheckId', 'updatedAt'],
+    );
+    expect(clientTamper.status).toBe(403);
+    expect(otherFirmTamper.status).toBe(403);
   });
 });
 

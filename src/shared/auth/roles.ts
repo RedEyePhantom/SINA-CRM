@@ -88,6 +88,7 @@ export type PermissionCode =
   | 'crm.consultations.write'
   | 'matter.read'
   | 'matter.write'
+  | 'matter.temporary.create'
   | 'matter.transition'
   | 'matter.assignments.manage'
   | 'matter.notes.read'
@@ -140,6 +141,7 @@ const ROLE_PERMISSIONS: Record<SystemRole, readonly PermissionCode[]> = {
     'crm.consultations.write',
     'matter.read',
     'matter.write',
+    'matter.temporary.create',
     'matter.transition',
     'matter.assignments.manage',
     'matter.notes.read',
@@ -188,6 +190,7 @@ const ROLE_PERMISSIONS: Record<SystemRole, readonly PermissionCode[]> = {
     'crm.consultations.write',
     'matter.read',
     'matter.write',
+    'matter.temporary.create',
     'matter.transition',
     'matter.assignments.manage',
     'matter.notes.read',
@@ -228,6 +231,7 @@ const ROLE_PERMISSIONS: Record<SystemRole, readonly PermissionCode[]> = {
     'crm.consultations.write',
     'matter.read',
     'matter.write',
+    'matter.temporary.create',
     'matter.transition',
     'matter.assignments.manage',
     'matter.notes.read',

@@ -7,16 +7,21 @@ import {
   type ConflictCandidateRecord,
 } from '../src/shared/crm/conflictMatcher.ts';
 import { computeDashboardMetrics } from '../src/shared/dashboard/dashboardMetrics.ts';
+import { hasPermission } from '../src/shared/auth/roles.ts';
 import {
   buildDeterministicNotificationId,
   buildRecurringTaskDocId,
   buildWorkflowIdempotencyDocId,
   computeConsultationSlotIds,
   formatMatterInternalRef,
+  isConflictReviewRecordComplete,
+  matchesConflictSubjectIdentity,
   parseIsoToTehranDateTime,
   resolveDeadlineVerificationStatus,
   validateClientLifecycleTransition,
   validateConsultationAvailability,
+  verifyConflictEntityBinding,
+  workflowMatterCreateSchema,
 } from '../src/shared/workflow/workflowTypes.ts';
 
 describe('Block 08 — Workflow Automation Unit Tests', () => {
@@ -379,6 +384,165 @@ describe('Block 08 — Workflow Automation Unit Tests', () => {
       expect(metrics.workQueues.upcomingDeadlinesCount).toBe(1);
       expect(metrics.workQueues.pendingApprovalsCount).toBe(3);
       expect(metrics.workQueues.onboardingInProgressCount).toBe(2);
+    });
+  });
+
+  describe('Block 08 Remediation 01 — conflict binding, identity, completeness & matter schema guards', () => {
+    it('enforces normalized subject identity matching and rejects mismatched identifiers', () => {
+      const checkDoc = {
+        subjectName: 'أحمد كَريمي‌زاده',
+        subjectNationalId: '۰۰۱-۲۳۴۵۶۷-۸',
+        subjectMobile: '+98 912 345 6789',
+        subjectEmail: 'Ahmad@Example.IR',
+      };
+      expect(
+        matchesConflictSubjectIdentity(checkDoc, {
+          fullName: 'احمد کریمی زاده',
+          nationalId: '0012345678',
+          mobile: '09123456789',
+          email: 'ahmad@example.ir',
+        }).valid,
+      ).toBe(true);
+
+      expect(
+        matchesConflictSubjectIdentity(checkDoc, {
+          fullName: 'رضا کریمی',
+        }).code,
+      ).toBe('CONFLICT_CHECK_IDENTITY_MISMATCH');
+
+      expect(
+        matchesConflictSubjectIdentity(checkDoc, {
+          fullName: 'احمد کریمی زاده',
+          nationalId: '9999999999',
+        }).code,
+      ).toBe('CONFLICT_CHECK_IDENTITY_MISMATCH');
+
+      expect(
+        matchesConflictSubjectIdentity(checkDoc, {
+          fullName: 'احمد کریمی زاده',
+          mobile: '09199999999',
+        }).code,
+      ).toBe('CONFLICT_CHECK_IDENTITY_MISMATCH');
+
+      expect(
+        matchesConflictSubjectIdentity(checkDoc, {
+          fullName: 'احمد کریمی زاده',
+          email: 'other@example.ir',
+        }).code,
+      ).toBe('CONFLICT_CHECK_IDENTITY_MISMATCH');
+    });
+
+    it('rejects unbound or cross-entity conflict check links', () => {
+      expect(
+        verifyConflictEntityBinding(
+          {},
+          { expectedClientId: 'cli_a', expectedIdentity: { fullName: 'الف' } },
+        ).code,
+      ).toBe('CONFLICT_CHECK_UNBOUND');
+
+      expect(
+        verifyConflictEntityBinding(
+          { linkedClientId: 'cli_a' },
+          { expectedClientId: 'cli_b', expectedIdentity: { fullName: 'ب' } },
+        ).code,
+      ).toBe('CONFLICT_CHECK_ENTITY_MISMATCH');
+
+      expect(
+        verifyConflictEntityBinding(
+          { linkedInquiryId: 'inq_a' },
+          { expectedInquiryId: 'inq_b', expectedIdentity: { fullName: 'ب' } },
+        ).code,
+      ).toBe('CONFLICT_CHECK_ENTITY_MISMATCH');
+
+      expect(
+        verifyConflictEntityBinding(
+          { linkedConsultationId: 'con_a' },
+          { expectedConsultationId: 'con_b', expectedIdentity: { fullName: 'ب' } },
+        ).code,
+      ).toBe('CONFLICT_CHECK_ENTITY_MISMATCH');
+
+      expect(
+        verifyConflictEntityBinding(
+          { linkedClientId: 'cli_a' },
+          { expectedClientId: 'cli_a', expectedIdentity: { fullName: 'الف' } },
+        ).valid,
+      ).toBe(true);
+    });
+
+    it('requires complete human review record metadata on CLEARED checks', () => {
+      expect(
+        isConflictReviewRecordComplete({
+          reviewStatus: 'CLEARED',
+          reviewedByUid: 'usr_lawyer',
+          reviewedAt: '2026-06-21T08:00:00.000Z',
+          reviewNotes: 'تعارض منافعی احراز نشد.',
+        }),
+      ).toBe(true);
+
+      expect(
+        isConflictReviewRecordComplete({
+          reviewStatus: 'CLEARED',
+          reviewedByUid: '',
+          reviewedAt: '2026-06-21T08:00:00.000Z',
+          reviewNotes: 'تایید شد',
+        }),
+      ).toBe(false);
+
+      expect(
+        isConflictReviewRecordComplete({
+          reviewStatus: 'CLEARED',
+          reviewedByUid: 'usr_lawyer',
+          reviewedAt: undefined,
+          reviewNotes: 'تایید شد',
+        }),
+      ).toBe(false);
+
+      expect(
+        isConflictReviewRecordComplete({
+          reviewStatus: 'CLEARED',
+          reviewedByUid: 'usr_lawyer',
+          reviewedAt: '2026-06-21T08:00:00.000Z',
+          reviewNotes: 'ok',
+        }),
+      ).toBe(false);
+    });
+
+    it('hardens workflowMatterCreateSchema and restricts matter.temporary.create to authorized senior roles', () => {
+      const base = {
+        firmId: 'firm_1',
+        title: 'پرونده مطالبه خسارت',
+        category: 'CIVIL' as const,
+        primaryClientName: 'موکل آزمایشی',
+        leadLawyerUid: 'usr_lawyer',
+        leadLawyerName: 'وکیل پرونده',
+      };
+
+      expect(workflowMatterCreateSchema.safeParse({ ...base, isTemporary: false }).success).toBe(false);
+      expect(workflowMatterCreateSchema.safeParse({ ...base, isTemporary: true }).success).toBe(false);
+      expect(
+        workflowMatterCreateSchema.safeParse({
+          ...base,
+          isTemporary: true,
+          internalMatterReason: 'بررسی اولیه اسناد داخلی موسسه',
+          clientPortalVisible: true,
+        }).success,
+      ).toBe(false);
+      expect(
+        workflowMatterCreateSchema.safeParse({
+          ...base,
+          isTemporary: true,
+          internalMatterReason: 'بررسی اولیه اسناد داخلی موسسه',
+          clientPortalVisible: false,
+        }).success,
+      ).toBe(true);
+
+      expect(hasPermission(['FIRM_OWNER'], 'matter.temporary.create')).toBe(true);
+      expect(hasPermission(['FIRM_ADMIN'], 'matter.temporary.create')).toBe(true);
+      expect(hasPermission(['SENIOR_LAWYER'], 'matter.temporary.create')).toBe(true);
+      expect(hasPermission(['LAWYER'], 'matter.temporary.create')).toBe(false);
+      expect(hasPermission(['SECRETARY'], 'matter.temporary.create')).toBe(false);
+      expect(hasPermission(['CLIENT'], 'matter.temporary.create')).toBe(false);
+      expect(hasPermission(['FINANCE_OFFICER'], 'matter.temporary.create')).toBe(false);
     });
   });
 });

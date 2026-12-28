@@ -24,11 +24,17 @@ import {
   buildRecurringTaskDocId,
   buildWorkflowIdempotencyDocId,
   computeConsultationSlotIds,
+  EARLY_CONFLICT_ADVANCE_STAGES,
   formatMatterInternalRef,
+  isConflictReviewRecordComplete,
+  matchesConflictSubjectIdentity,
   parseIsoToTehranDateTime,
+  PRE_ENGAGEMENT_CLIENT_STAGES,
   resolveDeadlineVerificationStatus,
   validateClientLifecycleTransition,
   validateConsultationAvailability,
+  verifyConflictEntityBinding,
+  type ConflictBindingExpectation,
   type workflowClientTransitionSchema,
   type workflowConflictReviewSchema,
   type workflowConflictRunSchema,
@@ -673,23 +679,40 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
     return { candidates, clients, inquiries, opposingParties, matters };
   }
 
+  function extractClientIdentity(data: Record<string, unknown>) {
+    return {
+      fullName: strField(data, 'fullName'),
+      nationalId: strField(data, 'nationalId'),
+      mobile: strField(data, 'mobile'),
+      email: strField(data, 'email'),
+    };
+  }
+
   async function verifyConflictCheckDoc(
     tx: FirestoreTransactionContext,
     authCtx: AuthorizedFirmContext,
     conflictCheckId: string | undefined,
+    binding: ConflictBindingExpectation,
   ): Promise<{
-    found: boolean;
-    checkId?: string;
-    reviewStatus: 'NOT_RUN' | 'PENDING_HUMAN_REVIEW' | 'CLEARED' | 'CONFIRMED_CONFLICT';
+    checkId: string;
+    reviewStatus: 'CLEARED';
+    reviewedByUid: string;
+    data: Record<string, unknown>;
   }> {
-    if (!conflictCheckId) {
-      return { found: false, reviewStatus: 'NOT_RUN' };
+    const cleanCheckId = conflictCheckId?.trim();
+    if (!cleanCheckId) {
+      throw new AppHttpError(
+        409,
+        'CONFLICT_CHECK_REQUIRED',
+        'پیش از انجام این عملیات، ارائه و تایید گزارش معتبر عدم تعارض منافع الزامی است.',
+      );
     }
+
     const lookup = await tx.readRawDocument([
       'firms',
       authCtx.firm.firmId,
       'conflictChecks',
-      conflictCheckId,
+      cleanCheckId,
     ]);
     if (lookup.status === 'UNAVAILABLE') {
       throw new AppHttpError(503, 'FIRESTORE_UNAVAILABLE', 'پایگاه داده موقتاً در دسترس نیست.');
@@ -698,18 +721,103 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
       throw new AppHttpError(403, 'PERMISSION_DENIED', 'دسترسی به سابقه بررسی تعارض مجاز نیست.');
     }
     if (lookup.status !== 'FOUND') {
-      return { found: false, reviewStatus: 'NOT_RUN' };
+      throw new AppHttpError(
+        409,
+        'CONFLICT_CHECK_REQUIRED',
+        'گزارش بررسی تعارض منافع معتبر یافت نشد.',
+      );
     }
     assertFirmOwnership(lookup.data, authCtx);
+
     const status = strField(lookup.data, 'reviewStatus');
-    if (
-      status === 'CLEARED' ||
-      status === 'CONFIRMED_CONFLICT' ||
-      status === 'PENDING_HUMAN_REVIEW'
-    ) {
-      return { found: true, checkId: conflictCheckId, reviewStatus: status };
+    if (status === 'CONFIRMED_CONFLICT') {
+      throw new AppHttpError(
+        409,
+        'CONFLICT_CONFIRMED',
+        'به دلیل تایید قطعی تعارض منافع، انجام این عملیات مجاز نیست.',
+      );
     }
-    return { found: true, checkId: conflictCheckId, reviewStatus: 'PENDING_HUMAN_REVIEW' };
+    if (status !== 'CLEARED') {
+      throw new AppHttpError(
+        409,
+        'CONFLICT_CHECK_REQUIRED',
+        'گزارش بررسی تعارض منافع هنوز توسط وکیل مجاز تایید (CLEARED) نشده است.',
+      );
+    }
+
+    const bindingCheck = verifyConflictEntityBinding(lookup.data, binding);
+    if (!bindingCheck.valid) {
+      throw new AppHttpError(
+        409,
+        bindingCheck.code ?? 'CONFLICT_CHECK_ENTITY_MISMATCH',
+        bindingCheck.reason ?? 'گزارش تعارض منافع با موجودیت هدف مرتبط نیست.',
+      );
+    }
+
+    const identityCheck = matchesConflictSubjectIdentity(lookup.data, binding.expectedIdentity);
+    if (!identityCheck.valid) {
+      throw new AppHttpError(
+        409,
+        identityCheck.code ?? 'CONFLICT_CHECK_IDENTITY_MISMATCH',
+        identityCheck.reason ?? 'هویت موضوع گزارش تعارض منافع با رکورد هدف مطابقت ندارد.',
+      );
+    }
+
+    if (!isConflictReviewRecordComplete(lookup.data)) {
+      throw new AppHttpError(
+        409,
+        'CONFLICT_CHECK_INCOMPLETE_REVIEW',
+        'سابقه بررسی انسانی تعارض منافع ناقص است (شناسه بررسی‌کننده، زمان ثبت یا یادداشت تصمیم ناقص است).',
+      );
+    }
+
+    const reviewedByUid = strField(lookup.data, 'reviewedByUid');
+    if (!reviewedByUid) {
+      throw new AppHttpError(
+        409,
+        'CONFLICT_CHECK_INCOMPLETE_REVIEW',
+        'شناسه وکیل بررسی‌کننده در گزارش تعارض منافع ثبت نشده است.',
+      );
+    }
+
+    const reviewerLookup = await tx.readRawDocument([
+      'firms',
+      authCtx.firm.firmId,
+      'memberships',
+      reviewedByUid,
+    ]);
+    if (reviewerLookup.status === 'UNAVAILABLE') {
+      throw new AppHttpError(503, 'FIRESTORE_UNAVAILABLE', 'پایگاه داده موقتاً در دسترس نیست.');
+    }
+    if (reviewerLookup.status === 'PERMISSION_DENIED') {
+      throw new AppHttpError(403, 'PERMISSION_DENIED', 'امکان احراز صلاحیت وکیل بررسی‌کننده وجود ندارد.');
+    }
+    if (reviewerLookup.status !== 'FOUND') {
+      throw new AppHttpError(
+        409,
+        'CONFLICT_CHECK_UNAUTHORIZED_REVIEWER',
+        'عضویت وکیل تاییدکننده گزارش تعارض منافع در این موسسه یافت نشد.',
+      );
+    }
+    assertFirmOwnership(reviewerLookup.data, authCtx);
+    const reviewerStatus = strField(reviewerLookup.data, 'status');
+    const reviewerRoles = Array.isArray(reviewerLookup.data.roles)
+      ? reviewerLookup.data.roles.filter((r): r is string => typeof r === 'string')
+      : [];
+    if (reviewerStatus !== 'ACTIVE' || !hasPermission(reviewerRoles, 'crm.conflicts.review')) {
+      throw new AppHttpError(
+        409,
+        'CONFLICT_CHECK_UNAUTHORIZED_REVIEWER',
+        'تاییدکننده ثبت‌شده روی گزارش تعارض منافع دارای مجوز معتبر و فعال بررسی تعارض نیست.',
+      );
+    }
+
+    return {
+      checkId: cleanCheckId,
+      reviewStatus: 'CLEARED',
+      reviewedByUid,
+      data: lookup.data,
+    };
   }
 
   return {
@@ -924,12 +1032,40 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
           typeof validateClientLifecycleTransition
         >[0]['currentStage'];
 
-        // Verify actual conflictCheck doc whenever a checkId is supplied; never blindly trust client flags.
-        let effectiveConflictStatus = (strField(clientLookup.data, 'conflictCheckStatus') ??
-          'NOT_RUN') as Parameters<typeof validateClientLifecycleTransition>[0]['conflictCheckStatus'];
-        if (input.conflictCheckId) {
-          const check = await verifyConflictCheckDoc(tx, authCtx, input.conflictCheckId);
-          effectiveConflictStatus = check.reviewStatus;
+        const requiresClearedConflict =
+          input.nextStage === 'ENGAGEMENT_PENDING' || input.nextStage === 'ACTIVE_CLIENT';
+        const storedCheckId = strField(clientLookup.data, 'conflictCheckId');
+        const requestedCheckId = input.conflictCheckId?.trim();
+
+        // Fail closed: Never trust client.conflictCheckStatus alone for protected transitions.
+        let effectiveConflictStatus: Parameters<typeof validateClientLifecycleTransition>[0]['conflictCheckStatus'] =
+          (strField(clientLookup.data, 'conflictCheckStatus') ?? 'NOT_RUN') as Parameters<
+            typeof validateClientLifecycleTransition
+          >[0]['conflictCheckStatus'];
+        let verifiedCheckId: string | undefined;
+
+        if (requiresClearedConflict) {
+          if (storedCheckId && requestedCheckId && storedCheckId !== requestedCheckId) {
+            throw new AppHttpError(
+              409,
+              'CONFLICT_CHECK_ENTITY_MISMATCH',
+              'شناسه گزارش تعارض منافع ارسالی با آخرین گزارش متصل به این موکل مغایرت دارد.',
+            );
+          }
+          const checkIdToVerify = requestedCheckId ?? storedCheckId;
+          const verified = await verifyConflictCheckDoc(tx, authCtx, checkIdToVerify, {
+            expectedClientId: clientId,
+            expectedIdentity: extractClientIdentity(clientLookup.data),
+          });
+          effectiveConflictStatus = verified.reviewStatus;
+          verifiedCheckId = verified.checkId;
+        } else if (requestedCheckId) {
+          const verified = await verifyConflictCheckDoc(tx, authCtx, requestedCheckId, {
+            expectedClientId: clientId,
+            expectedIdentity: extractClientIdentity(clientLookup.data),
+          });
+          effectiveConflictStatus = verified.reviewStatus;
+          verifiedCheckId = verified.checkId;
         }
 
         const transition = validateClientLifecycleTransition({
@@ -949,9 +1085,14 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
 
         const patch: Record<string, unknown> = {
           lifecycleStage: input.nextStage,
-          conflictCheckStatus: effectiveConflictStatus,
-          onboardingConflictCleared: effectiveConflictStatus === 'CLEARED',
         };
+        if (verifiedCheckId) {
+          patch.conflictCheckId = verifiedCheckId;
+          patch.conflictCheckStatus = 'CLEARED';
+          patch.onboardingConflictCleared = true;
+        } else if (effectiveConflictStatus !== 'CLEARED') {
+          patch.onboardingConflictCleared = false;
+        }
         if (input.followUpDateJalali) patch.followUpDateJalali = input.followUpDateJalali;
         if (input.notes?.trim()) patch.internalNotes = input.notes.trim();
 
@@ -959,7 +1100,8 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
           clientId,
           fromStage: currentStage,
           toStage: input.nextStage,
-          conflictCheckStatus: effectiveConflictStatus,
+          conflictCheckId: verifiedCheckId ?? storedCheckId ?? null,
+          conflictCheckStatus: verifiedCheckId ? 'CLEARED' : effectiveConflictStatus,
         };
 
         const writes: FirestoreWriteOperation[] = [
@@ -1049,6 +1191,7 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
         if (input.relatedOrgName?.trim()) checkDoc.relatedOrgName = input.relatedOrgName.trim();
         if (input.linkedInquiryId) checkDoc.linkedInquiryId = input.linkedInquiryId;
         if (input.linkedClientId) checkDoc.linkedClientId = input.linkedClientId;
+        if (input.linkedConsultationId) checkDoc.linkedConsultationId = input.linkedConsultationId;
 
         const writes: FirestoreWriteOperation[] = [
           makeCreateWrite(['firms', authCtx.firm.firmId, 'conflictChecks', checkId], checkDoc),
@@ -1077,19 +1220,27 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             'clients',
             input.linkedClientId,
           ]);
-          if (clientLookup.status === 'FOUND') {
-            assertFirmOwnership(clientLookup.data, authCtx);
-            writes.push(
-              makePatchWrite(
-                ['firms', authCtx.firm.firmId, 'clients', input.linkedClientId],
-                {
-                  conflictCheckStatus: 'PENDING_HUMAN_REVIEW',
-                  onboardingConflictCleared: false,
-                },
-                clientLookup.updateTime,
-              ),
-            );
+          if (clientLookup.status === 'NOT_FOUND') {
+            throw new AppHttpError(404, 'CLIENT_NOT_FOUND', 'موکل مرتبط با پایش تعارض یافت نشد.');
           }
+          if (clientLookup.status === 'PERMISSION_DENIED') {
+            throw new AppHttpError(403, 'PERMISSION_DENIED', 'دسترسی به رکورد موکل مجاز نیست.');
+          }
+          if (clientLookup.status !== 'FOUND') {
+            throw new AppHttpError(503, 'FIRESTORE_UNAVAILABLE', 'پایگاه داده موقتاً در دسترس نیست.');
+          }
+          assertFirmOwnership(clientLookup.data, authCtx);
+          writes.push(
+            makePatchWrite(
+              ['firms', authCtx.firm.firmId, 'clients', input.linkedClientId],
+              {
+                conflictCheckId: checkId,
+                conflictCheckStatus: 'PENDING_HUMAN_REVIEW',
+                onboardingConflictCleared: false,
+              },
+              clientLookup.updateTime,
+            ),
+          );
         }
         if (input.linkedInquiryId) {
           const inqLookup = await tx.readRawDocument([
@@ -1098,19 +1249,44 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             'inquiries',
             input.linkedInquiryId,
           ]);
-          if (inqLookup.status === 'FOUND') {
-            assertFirmOwnership(inqLookup.data, authCtx);
-            writes.push(
-              makePatchWrite(
-                ['firms', authCtx.firm.firmId, 'inquiries', input.linkedInquiryId],
-                {
-                  conflictCheckId: checkId,
-                  status: 'CONFLICT_REVIEW',
-                },
-                inqLookup.updateTime,
-              ),
-            );
+          if (inqLookup.status === 'NOT_FOUND') {
+            throw new AppHttpError(404, 'INQUIRY_NOT_FOUND', 'تقاضای مرتبط با پایش تعارض یافت نشد.');
           }
+          if (inqLookup.status === 'PERMISSION_DENIED') {
+            throw new AppHttpError(403, 'PERMISSION_DENIED', 'دسترسی به رکورد تقاضا مجاز نیست.');
+          }
+          if (inqLookup.status !== 'FOUND') {
+            throw new AppHttpError(503, 'FIRESTORE_UNAVAILABLE', 'پایگاه داده موقتاً در دسترس نیست.');
+          }
+          assertFirmOwnership(inqLookup.data, authCtx);
+          writes.push(
+            makePatchWrite(
+              ['firms', authCtx.firm.firmId, 'inquiries', input.linkedInquiryId],
+              {
+                conflictCheckId: checkId,
+                status: 'CONFLICT_REVIEW',
+              },
+              inqLookup.updateTime,
+            ),
+          );
+        }
+        if (input.linkedConsultationId) {
+          const consultLookup = await tx.readRawDocument([
+            'firms',
+            authCtx.firm.firmId,
+            'consultations',
+            input.linkedConsultationId,
+          ]);
+          if (consultLookup.status === 'NOT_FOUND') {
+            throw new AppHttpError(404, 'CONSULTATION_NOT_FOUND', 'جلسه مشاوره مرتبط یافت نشد.');
+          }
+          if (consultLookup.status === 'PERMISSION_DENIED') {
+            throw new AppHttpError(403, 'PERMISSION_DENIED', 'دسترسی به جلسه مشاوره مجاز نیست.');
+          }
+          if (consultLookup.status !== 'FOUND') {
+            throw new AppHttpError(503, 'FIRESTORE_UNAVAILABLE', 'پایگاه داده موقتاً در دسترس نیست.');
+          }
+          assertFirmOwnership(consultLookup.data, authCtx);
         }
 
         const result = {
@@ -1130,6 +1306,22 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
     },
 
     async reviewConflictCheck(authCtx, actorName, checkId, input) {
+      if (!hasPermission(authCtx.membership.roles, 'crm.conflicts.review')) {
+        throw new AppHttpError(
+          403,
+          'FORBIDDEN_CONFLICT_REVIEW',
+          'شما مجوز بررسی و تصمیم‌گیری درباره تعارض منافع را ندارید.',
+        );
+      }
+      const cleanReviewNotes = input.reviewNotes.trim();
+      if (cleanReviewNotes.length < 3) {
+        throw new AppHttpError(
+          400,
+          'VALIDATION_FAILED',
+          'ثبت دلیل/یادداشت تصمیم انسانی (حداقل ۳ کاراکتر) الزامی است.',
+        );
+      }
+
       const txRes = await restClient.runReadWriteTransaction(authCtx.rawToken, async (tx) => {
         const { keyId, replay } = await readIdempotencyReplay(
           tx,
@@ -1157,10 +1349,11 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
         assertFirmOwnership(checkLookup.data, authCtx);
 
         const prevStatus = strField(checkLookup.data, 'reviewStatus') ?? 'PENDING_HUMAN_REVIEW';
+        const isOverride = prevStatus !== 'PENDING_HUMAN_REVIEW';
         const isFirmAdmin =
           authCtx.membership.roles.includes('FIRM_OWNER') ||
           authCtx.membership.roles.includes('FIRM_ADMIN');
-        if (prevStatus !== 'PENDING_HUMAN_REVIEW' && !(input.overrideExisting && isFirmAdmin)) {
+        if (isOverride && !(input.overrideExisting === true && isFirmAdmin)) {
           throw new AppHttpError(
             409,
             'CONFLICT_ALREADY_DECIDED',
@@ -1177,7 +1370,7 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             ['firms', authCtx.firm.firmId, 'conflictChecks', checkId],
             {
               reviewStatus: input.decision,
-              reviewNotes: input.reviewNotes.trim(),
+              reviewNotes: cleanReviewNotes,
               reviewedByUid: authCtx.uid,
               reviewedByName: actorName.trim() || 'وکیل بررسی‌کننده',
             },
@@ -1189,16 +1382,28 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             actorName,
             'CONFLICT_CHECK',
             checkId,
-            input.decision === 'CLEARED' ? 'CONFLICT_CLEARED' : 'CONFLICT_CONFIRMED',
-            `تصمیم انسانی تعارض منافع برای «${subjectName}»: ${input.decision}`,
-            { fromState: prevStatus, toState: input.decision, reason: input.reviewNotes },
+            isOverride
+              ? 'CONFLICT_CHECK_OVERRIDDEN'
+              : input.decision === 'CLEARED'
+                ? 'CONFLICT_CLEARED'
+                : 'CONFLICT_CONFIRMED',
+            isOverride
+              ? `بازنگری و تغییر تصمیم تعارض منافع برای «${subjectName}» از ${prevStatus} به ${input.decision}`
+              : `تصمیم انسانی تعارض منافع برای «${subjectName}»: ${input.decision}`,
+            { fromState: prevStatus, toState: input.decision, reason: cleanReviewNotes },
           ),
           makeAuditWrite(
             authCtx,
-            input.decision === 'CLEARED' ? 'CONFLICT_CHECK_CLEARED' : 'CONFLICT_CHECK_CONFIRMED',
+            isOverride
+              ? 'CONFLICT_CHECK_OVERRIDDEN'
+              : input.decision === 'CLEARED'
+                ? 'CONFLICT_CHECK_CLEARED'
+                : 'CONFLICT_CHECK_CONFIRMED',
             'CONFLICT_CHECK',
             checkId,
-            `تصمیم انسانی تعارض منافع برای «${subjectName}»: ${input.decision}`,
+            isOverride
+              ? `تغییر تصمیم تعارض منافع برای «${subjectName}» از ${prevStatus} به ${input.decision} (دلیل: ${cleanReviewNotes})`
+              : `تصمیم انسانی تعارض منافع برای «${subjectName}»: ${input.decision}`,
           ),
         ];
 
@@ -1211,18 +1416,22 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
           ]);
           if (clientLookup.status === 'FOUND') {
             assertFirmOwnership(clientLookup.data, authCtx);
-            const currentStage = strField(clientLookup.data, 'lifecycleStage') ?? 'LEAD';
-            const earlyStages = new Set(['LEAD', 'INQUIRY_RECEIVED', 'INITIAL_REVIEW', 'CONFLICT_CHECK']);
+            const currentStage = (strField(clientLookup.data, 'lifecycleStage') ??
+              'LEAD') as Parameters<typeof validateClientLifecycleTransition>[0]['currentStage'];
+            // Preserve already engaged/active/inactive client stages on both CLEARED and CONFIRMED_CONFLICT reviews.
             const nextStage =
               input.decision === 'CLEARED'
-                ? earlyStages.has(currentStage)
+                ? EARLY_CONFLICT_ADVANCE_STAGES.has(currentStage)
                   ? 'CONSULTATION_PENDING'
                   : currentStage
-                : 'DECLINED';
+                : PRE_ENGAGEMENT_CLIENT_STAGES.has(currentStage)
+                  ? 'DECLINED'
+                  : currentStage;
             writes.push(
               makePatchWrite(
                 ['firms', authCtx.firm.firmId, 'clients', linkedClientId],
                 {
+                  conflictCheckId: checkId,
                   conflictCheckStatus: input.decision,
                   onboardingConflictCleared: input.decision === 'CLEARED',
                   lifecycleStage: nextStage,
@@ -1255,6 +1464,7 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
           checkId,
           previousStatus: prevStatus,
           reviewStatus: input.decision,
+          overridden: isOverride,
           reviewedByUid: authCtx.uid,
           linkedClientId: linkedClientId ?? null,
           linkedInquiryId: linkedInquiryId ?? null,
@@ -1802,31 +2012,84 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
         const inqLookup = inquiryId
           ? await tx.readRawDocument(['firms', authCtx.firm.firmId, 'inquiries', inquiryId])
           : null;
+        if (inqLookup && inqLookup.status === 'UNAVAILABLE') {
+          throw new AppHttpError(503, 'FIRESTORE_UNAVAILABLE', 'پایگاه داده موقتاً در دسترس نیست.');
+        }
+        if (inqLookup && inqLookup.status === 'PERMISSION_DENIED') {
+          throw new AppHttpError(403, 'PERMISSION_DENIED', 'دسترسی به تقاضای مرتبط مجاز نیست.');
+        }
+        if (inquiryId && (!inqLookup || inqLookup.status !== 'FOUND')) {
+          throw new AppHttpError(404, 'INQUIRY_NOT_FOUND', 'تقاضای مرتبط با این مشاوره یافت نشد.');
+        }
         const inqData = inqLookup && inqLookup.status === 'FOUND' ? inqLookup.data : undefined;
-
-        const effectiveCheckId = input.conflictCheckId ?? (inqData ? strField(inqData, 'conflictCheckId') : undefined);
-        const verifiedCheck = await verifyConflictCheckDoc(tx, authCtx, effectiveCheckId);
-
-        // CRITICAL FIX: Never trust mere existence of conflictCheckId!
-        // Conversion to ENGAGEMENT_PENDING / ACTIVE_CLIENT requires actual CLEARED reviewStatus.
-        if (verifiedCheck.reviewStatus === 'CONFIRMED_CONFLICT') {
-          throw new AppHttpError(
-            409,
-            'CONFLICT_CONFIRMED',
-            'به دلیل تایید قطعی تعارض منافع، امکان تبدیل این مشاوره به موکل/پرونده وجود ندارد.',
-          );
-        }
-        if (verifiedCheck.reviewStatus !== 'CLEARED') {
-          throw new AppHttpError(
-            409,
-            'CONFLICT_CHECK_REQUIRED',
-            'پیش از تبدیل مشاوره به موکل رسمی، تایید عدم تعارض منافع توسط وکیل مجاز الزامی است.',
-          );
-        }
+        if (inqData) assertFirmOwnership(inqData, authCtx);
 
         const existingClientId = strField(consultLookup.data, 'clientId');
+        const cliLookup = existingClientId
+          ? await tx.readRawDocument(['firms', authCtx.firm.firmId, 'clients', existingClientId])
+          : null;
+        if (cliLookup && cliLookup.status === 'UNAVAILABLE') {
+          throw new AppHttpError(503, 'FIRESTORE_UNAVAILABLE', 'پایگاه داده موقتاً در دسترس نیست.');
+        }
+        if (cliLookup && cliLookup.status === 'PERMISSION_DENIED') {
+          throw new AppHttpError(403, 'PERMISSION_DENIED', 'دسترسی به رکورد موکل مرتبط مجاز نیست.');
+        }
+        if (existingClientId && (!cliLookup || cliLookup.status !== 'FOUND')) {
+          throw new AppHttpError(404, 'CLIENT_NOT_FOUND', 'رکورد موکل مرتبط یافت نشد.');
+        }
+        const cliData = cliLookup && cliLookup.status === 'FOUND' ? cliLookup.data : undefined;
+        if (cliData) assertFirmOwnership(cliData, authCtx);
+
+        const linkedInqCheckId = inqData ? strField(inqData, 'conflictCheckId') : undefined;
+        const linkedClientCheckId = cliData ? strField(cliData, 'conflictCheckId') : undefined;
+        const requestedCheckId = input.conflictCheckId?.trim();
+
+        if (linkedInqCheckId && requestedCheckId && linkedInqCheckId !== requestedCheckId) {
+          throw new AppHttpError(
+            409,
+            'CONFLICT_CHECK_ENTITY_MISMATCH',
+            'شناسه گزارش تعارض منافع ارسالی با گزارش متصل به تقاضای این مشاوره مطابقت ندارد.',
+          );
+        }
+        if (linkedClientCheckId && requestedCheckId && linkedClientCheckId !== requestedCheckId) {
+          throw new AppHttpError(
+            409,
+            'CONFLICT_CHECK_ENTITY_MISMATCH',
+            'شناسه گزارش تعارض منافع ارسالی با گزارش متصل به موکل این مشاوره مطابقت ندارد.',
+          );
+        }
+        if (linkedInqCheckId && linkedClientCheckId && linkedInqCheckId !== linkedClientCheckId) {
+          throw new AppHttpError(
+            409,
+            'CONFLICT_CHECK_ENTITY_MISMATCH',
+            'گزارش‌های تعارض منافع متصل به تقاضا و موکل این مشاوره با هم ناسازگارند.',
+          );
+        }
+
+        const effectiveCheckId = requestedCheckId ?? linkedInqCheckId ?? linkedClientCheckId;
+        const clientName = strField(consultLookup.data, 'clientName') ?? '';
+        const expectedIdentity = {
+          fullName: clientName,
+          nationalId:
+            (inqData ? strField(inqData, 'applicantNationalId') : undefined) ??
+            (cliData ? strField(cliData, 'nationalId') : undefined),
+          mobile:
+            (inqData ? strField(inqData, 'applicantMobile') : undefined) ??
+            (cliData ? strField(cliData, 'mobile') : undefined),
+          email:
+            (inqData ? strField(inqData, 'applicantEmail') : undefined) ??
+            (cliData ? strField(cliData, 'email') : undefined),
+        };
+
+        // Fail closed: require actual CLEARED conflictCheck doc bound to this consultation/inquiry/client.
+        const verifiedCheck = await verifyConflictCheckDoc(tx, authCtx, effectiveCheckId, {
+          expectedClientId: existingClientId,
+          expectedInquiryId: inquiryId,
+          expectedConsultationId: consultationId,
+          expectedIdentity,
+        });
+
         const targetClientId = existingClientId ?? fallbackClientId;
-        const clientName = strField(consultLookup.data, 'clientName') ?? 'موکل';
         const targetStage =
           input.action === 'MATTER_PREP_READY' ? 'ACTIVE_CLIENT' : 'ENGAGEMENT_PENDING';
 
@@ -1836,12 +2099,13 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             clientId: targetClientId,
             firmId: authCtx.firm.firmId,
             firmOwnerUid: authCtx.firm.ownerUid,
-            fullName: clientName,
+            fullName: clientName || 'موکل',
             clientType: 'NATURAL_PERSON',
             category: 'موکل تبدیل‌شده از مشاوره',
             lifecycleStage: targetStage,
             assignedLawyerUid: strField(consultLookup.data, 'assignedLawyerUid'),
             assignedLawyerName: strField(consultLookup.data, 'assignedLawyerName'),
+            conflictCheckId: verifiedCheck.checkId,
             conflictCheckStatus: 'CLEARED',
             onboardingIdentityVerified: Boolean(inqData && strField(inqData, 'applicantNationalId')),
             onboardingConflictCleared: true,
@@ -1859,22 +2123,13 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
           writes.push(
             makeCreateWrite(['firms', authCtx.firm.firmId, 'clients', targetClientId], newClient),
           );
-        } else {
-          const cliLookup = await tx.readRawDocument([
-            'firms',
-            authCtx.firm.firmId,
-            'clients',
-            existingClientId,
-          ]);
-          if (cliLookup.status !== 'FOUND') {
-            throw new AppHttpError(404, 'CLIENT_NOT_FOUND', 'رکورد موکل مرتبط یافت نشد.');
-          }
-          assertFirmOwnership(cliLookup.data, authCtx);
+        } else if (cliLookup && cliLookup.status === 'FOUND') {
           writes.push(
             makePatchWrite(
               ['firms', authCtx.firm.firmId, 'clients', existingClientId],
               {
                 lifecycleStage: targetStage,
+                conflictCheckId: verifiedCheck.checkId,
                 conflictCheckStatus: 'CLEARED',
                 onboardingConflictCleared: true,
                 onboardingEngagementSigned: input.action === 'MATTER_PREP_READY',
@@ -1911,7 +2166,7 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             'CONSULTATION',
             consultationId,
             'CONSULTATION_CONVERTED',
-            `تبدیل مشاوره «${clientName}» به موکل ${targetClientId} (${targetStage})`,
+            `تبدیل مشاوره «${clientName || 'موکل'}» به موکل ${targetClientId} (${targetStage})`,
             { toState: targetStage, staffAccessUids },
           ),
           makeAuditWrite(
@@ -1919,7 +2174,7 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             'CONSULTATION_CONVERTED',
             'CONSULTATION',
             consultationId,
-            `تبدیل مشاوره «${clientName}» به موکل رسمی`,
+            `تبدیل مشاوره «${clientName || 'موکل'}» به موکل رسمی`,
           ),
         );
 
@@ -1927,7 +2182,7 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
           consultationId,
           clientId: targetClientId,
           lifecycleStage: targetStage,
-          conflictCheckId: verifiedCheck.checkId ?? null,
+          conflictCheckId: verifiedCheck.checkId,
           conflictCheckStatus: 'CLEARED',
         };
         if (keyId) {
@@ -1965,8 +2220,35 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
           );
           if (replay) return { action: 'ABORT' as const, value: replay };
 
-          // Enforce conflict-screening gate whenever creating a matter linked to a client or conflict check
-          if (input.primaryClientId) {
+          const isClientlessTemporary = Boolean(input.isTemporary && !input.primaryClientId);
+          let verifiedMatterCheckId: string | undefined;
+          let internalMatterReason: string | undefined;
+
+          if (isClientlessTemporary) {
+            if (!hasPermission(authCtx.membership.roles, 'matter.temporary.create')) {
+              throw new AppHttpError(
+                403,
+                'FORBIDDEN_TEMPORARY_MATTER',
+                'شما مجوز ایجاد پرونده موقت داخلی بدون موکل را ندارید.',
+              );
+            }
+            const cleanReason = input.internalMatterReason?.trim() ?? '';
+            if (cleanReason.length < 5) {
+              throw new AppHttpError(
+                400,
+                'VALIDATION_FAILED',
+                'برای ثبت پرونده موقت/داخلی بدون موکل، ذکر دلیل صریح داخلی (حداقل ۵ کاراکتر) الزامی است.',
+              );
+            }
+            internalMatterReason = cleanReason;
+          } else {
+            if (!input.primaryClientId) {
+              throw new AppHttpError(
+                400,
+                'CLIENT_REQUIRED_FOR_MATTER',
+                'برای ایجاد پرونده اصلی، مشخص کردن موکل (primaryClientId) و بررسی عدم تعارض تاییدشده الزامی است.',
+              );
+            }
             const clientLookup = await tx.readRawDocument([
               'firms',
               authCtx.firm.firmId,
@@ -1976,38 +2258,31 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             if (clientLookup.status === 'NOT_FOUND') {
               throw new AppHttpError(404, 'CLIENT_NOT_FOUND', 'موکل اصلی پرونده یافت نشد.');
             }
+            if (clientLookup.status === 'PERMISSION_DENIED') {
+              throw new AppHttpError(403, 'PERMISSION_DENIED', 'دسترسی به رکورد موکل اصلی مجاز نیست.');
+            }
             if (clientLookup.status !== 'FOUND') {
               throw new AppHttpError(503, 'FIRESTORE_UNAVAILABLE', 'پایگاه داده موقتاً در دسترس نیست.');
             }
             assertFirmOwnership(clientLookup.data, authCtx);
-            let clientConflictStatus = strField(clientLookup.data, 'conflictCheckStatus') ?? 'NOT_RUN';
-            if (input.conflictCheckId) {
-              const verified = await verifyConflictCheckDoc(tx, authCtx, input.conflictCheckId);
-              clientConflictStatus = verified.reviewStatus;
-            }
-            if (clientConflictStatus === 'CONFIRMED_CONFLICT') {
+
+            const storedCheckId = strField(clientLookup.data, 'conflictCheckId');
+            const requestedCheckId = input.conflictCheckId?.trim();
+            if (storedCheckId && requestedCheckId && storedCheckId !== requestedCheckId) {
               throw new AppHttpError(
                 409,
-                'CONFLICT_CONFIRMED',
-                'به دلیل تایید قطعی تعارض منافع، ایجاد پرونده برای این موکل مجاز نیست.',
+                'CONFLICT_CHECK_ENTITY_MISMATCH',
+                'شناسه گزارش تعارض منافع ارسالی با آخرین گزارش متصل به این موکل مغایرت دارد.',
               );
             }
-            if (clientConflictStatus !== 'CLEARED') {
-              throw new AppHttpError(
-                409,
-                'CONFLICT_CHECK_REQUIRED',
-                'پیش از ایجاد پرونده حقوقی، تکمیل و تایید عدم تعارض منافع توسط وکیل مجاز الزامی است.',
-              );
-            }
-          } else if (input.conflictCheckId) {
-            const verified = await verifyConflictCheckDoc(tx, authCtx, input.conflictCheckId);
-            if (verified.reviewStatus !== 'CLEARED') {
-              throw new AppHttpError(
-                409,
-                'CONFLICT_CHECK_REQUIRED',
-                'گزارش بررسی تعارض منافع ارسالی تایید عدم تعارض ندارد.',
-              );
-            }
+            const checkIdToVerify = requestedCheckId ?? storedCheckId;
+            // Fail closed: both normal matters AND temporary matters with a primaryClientId
+            // MUST pass full conflict-check document verification.
+            const verified = await verifyConflictCheckDoc(tx, authCtx, checkIdToVerify, {
+              expectedClientId: input.primaryClientId,
+              expectedIdentity: extractClientIdentity(clientLookup.data),
+            });
+            verifiedMatterCheckId = verified.checkId;
           }
 
           // Atomic firm-scoped sequential reference counter
@@ -2052,6 +2327,10 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
               ? input.assignedLawyerNames
               : [input.leadLawyerName];
 
+          const effectivePortalVisible = isClientlessTemporary
+            ? false
+            : Boolean(input.clientPortalVisible && input.linkedClientPortalUid);
+
           const matterDoc: Record<string, unknown> = {
             matterId,
             firmId: authCtx.firm.firmId,
@@ -2067,7 +2346,7 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             leadLawyerName: input.leadLawyerName.trim(),
             assignedLawyerUids: assignedUids,
             assignedLawyerNames: assignedNames,
-            clientPortalVisible: Boolean(input.clientPortalVisible && input.linkedClientPortalUid),
+            clientPortalVisible: effectivePortalVisible,
             staffAccessUids,
             createdByUid: authCtx.uid,
           };
@@ -2075,7 +2354,11 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
           if (input.departmentName?.trim()) matterDoc.departmentName = input.departmentName.trim();
           if (input.description?.trim()) matterDoc.description = input.description.trim();
           if (input.primaryClientId) matterDoc.primaryClientId = input.primaryClientId;
-          if (input.linkedClientPortalUid) matterDoc.linkedClientPortalUid = input.linkedClientPortalUid;
+          if (verifiedMatterCheckId) matterDoc.conflictCheckId = verifiedMatterCheckId;
+          if (internalMatterReason) matterDoc.internalMatterReason = internalMatterReason;
+          if (!isClientlessTemporary && input.linkedClientPortalUid) {
+            matterDoc.linkedClientPortalUid = input.linkedClientPortalUid;
+          }
 
           const eventDoc: Record<string, unknown> = {
             eventId,
@@ -2084,16 +2367,20 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             firmOwnerUid: authCtx.firm.ownerUid,
             eventType: 'MATTER_CREATED',
             title: input.isTemporary ? 'تشکیل پرونده موقت داخلی' : 'تشکیل پرونده حقوقی',
-            description: `پرونده با کد یکتای ${internalRef} در وضعیت ${input.initialStatus} ایجاد شد.`,
+            description: isClientlessTemporary
+              ? `پرونده موقت داخلی با کد ${internalRef} ایجاد شد. دلیل: ${internalMatterReason}`
+              : `پرونده با کد یکتای ${internalRef} در وضعیت ${input.initialStatus} ایجاد شد.`,
             toStatus: input.initialStatus,
             occurredDateJalali: getTodayJalali(),
-            clientVisible: Boolean(input.clientPortalVisible && input.linkedClientPortalUid),
+            clientVisible: effectivePortalVisible,
             actorUid: authCtx.uid,
             actorName: actorName.trim() || 'کاربر موسسه',
             staffAccessUids,
             createdByUid: authCtx.uid,
           };
-          if (input.linkedClientPortalUid) eventDoc.linkedClientPortalUid = input.linkedClientPortalUid;
+          if (!isClientlessTemporary && input.linkedClientPortalUid) {
+            eventDoc.linkedClientPortalUid = input.linkedClientPortalUid;
+          }
 
           const writes: FirestoreWriteOperation[] = [
             counterWrite,
@@ -2123,16 +2410,20 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
               actorName,
               'MATTER',
               matterId,
-              'MATTER_CREATED',
-              `ایجاد پرونده «${input.title.trim()}» با شماره ${internalRef}`,
-              { toState: input.initialStatus, staffAccessUids },
+              isClientlessTemporary ? 'TEMPORARY_INTERNAL_MATTER_CREATED' : 'MATTER_CREATED',
+              isClientlessTemporary
+                ? `ایجاد پرونده موقت داخلی «${input.title.trim()}» (${internalRef}) — دلیل: ${internalMatterReason}`
+                : `ایجاد پرونده «${input.title.trim()}» با شماره ${internalRef}`,
+              { toState: input.initialStatus, reason: internalMatterReason, staffAccessUids },
             ),
             makeAuditWrite(
               authCtx,
-              'MATTER_CREATED',
+              isClientlessTemporary ? 'TEMPORARY_INTERNAL_MATTER_CREATED' : 'MATTER_CREATED',
               'MATTER',
               matterId,
-              `ایجاد پرونده «${input.title.trim()}» (${internalRef})`,
+              isClientlessTemporary
+                ? `ایجاد پرونده موقت داخلی «${input.title.trim()}» (${internalRef}) — دلیل: ${internalMatterReason}`
+                : `ایجاد پرونده «${input.title.trim()}» (${internalRef})`,
             ),
           ];
 
@@ -2155,7 +2446,9 @@ export function createWorkflowEngine(options: WorkflowStoreOptions = {}): Workfl
             internalRef,
             sequence: nextSeq,
             status: input.initialStatus,
-            clientPortalVisible: matterDoc.clientPortalVisible,
+            isTemporary: input.isTemporary,
+            conflictCheckId: verifiedMatterCheckId ?? null,
+            clientPortalVisible: effectivePortalVisible,
           };
           if (keyId) {
             writes.push(makeIdempotencyWrite(authCtx, keyId, 'MATTER_CREATE', matterId, result));

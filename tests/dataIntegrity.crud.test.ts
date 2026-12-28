@@ -447,6 +447,64 @@ describe('End-to-End CRUD Integrity & Concurrency Tests (Refactored Client Servi
   it('schedule, matters & messaging: idempotent recurring task completion, status race, note pin race, and exact messageCount', async () => {
     const { adapter, repo, firm, memberships } = buildFixture();
 
+    adapter.seedDoc(['firms', 'firm_a', 'clients', 'cli_matter_ok'], {
+      clientId: 'cli_matter_ok',
+      firmId: 'firm_a',
+      firmOwnerUid: 'uid_owner_a',
+      fullName: 'شرکت پارس',
+      clientType: 'LEGAL_ENTITY',
+      category: 'تجاری',
+      lifecycleStage: 'ACTIVE_CLIENT',
+      conflictCheckId: 'cnf_matter_ok',
+      conflictCheckStatus: 'CLEARED',
+      onboardingIdentityVerified: true,
+      onboardingConflictCleared: true,
+      onboardingContactConfirmed: true,
+      onboardingEngagementSigned: true,
+      staffAccessUids: ['uid_owner_a'],
+      createdByUid: 'uid_owner_a',
+    });
+    adapter.seedDoc(['firms', 'firm_a', 'conflictChecks', 'cnf_matter_ok'], {
+      checkId: 'cnf_matter_ok',
+      firmId: 'firm_a',
+      firmOwnerUid: 'uid_owner_a',
+      linkedClientId: 'cli_matter_ok',
+      subjectName: 'شرکت پارس',
+      thresholdPercent: 65,
+      highestScore: 0,
+      matches: [],
+      reviewStatus: 'CLEARED',
+      reviewedByUid: 'uid_owner_a',
+      reviewedAt: '2026-06-10T08:00:00.000Z',
+      reviewNotes: 'بررسی عدم تعارض شرکت پارس تکمیل و تایید شد.',
+      staffAccessUids: ['uid_owner_a'],
+      createdByUid: 'uid_owner_a',
+    });
+
+    await expect(
+      createMatterWorkspace(
+        firm,
+        memberships,
+        'uid_owner_a',
+        'وکیل مالک',
+        {
+          internalRef: 'CASE-BLOCKED-01',
+          isTemporary: false,
+          title: 'پرونده بدون موکل و بررسی تعارض',
+          category: 'CIVIL',
+          initialStatus: 'INTAKE',
+          priority: 'NORMAL',
+          primaryClientName: 'شرکت نامشخص',
+          leadLawyerUid: 'uid_owner_a',
+          leadLawyerName: 'وکیل مالک',
+          assignedLawyerUids: ['uid_owner_a'],
+          assignedLawyerNames: ['وکیل مالک'],
+          clientPortalVisible: false,
+        },
+        repo,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
     const matterId = await createMatterWorkspace(
       firm,
       memberships,
@@ -459,6 +517,8 @@ describe('End-to-End CRUD Integrity & Concurrency Tests (Refactored Client Servi
         category: 'CIVIL',
         initialStatus: 'INTAKE',
         priority: 'HIGH',
+        primaryClientId: 'cli_matter_ok',
+        conflictCheckId: 'cnf_matter_ok',
         primaryClientName: 'شرکت پارس',
         leadLawyerUid: 'uid_owner_a',
         leadLawyerName: 'وکیل مالک',
@@ -630,11 +690,27 @@ describe('End-to-End CRUD Integrity & Concurrency Tests (Refactored Client Servi
     expect(adapter.readRaw<InvitationDoc>(['invitations', invitationId])?.status).toBe('ACCEPTED');
 
     // CRM consultation conflict-check gate + double conversion guard
+    const linkedInquiry = {
+      inquiryId: 'inq_cleared_race',
+      firmId: 'firm_a',
+      firmOwnerUid: 'uid_owner_a',
+      applicantName: 'سرکار خانم کریمی',
+      applicantMobile: '09121112233',
+      subject: 'مشاوره قرارداد',
+      summary: 'بررسی پیش‌نویس قرارداد مشارکت',
+      status: 'CONSULTATION_SCHEDULED' as const,
+      conflictCheckId: 'cnf_cleared_race',
+      staffAccessUids: ['uid_owner_a'],
+      createdByUid: 'uid_owner_a',
+    };
+    adapter.seedDoc(['firms', 'firm_a', 'inquiries', 'inq_cleared_race'], linkedInquiry);
+
     const consultationId = await scheduleConsultation(
       firm,
       memberships,
       'uid_owner_a',
       {
+        inquiryId: 'inq_cleared_race',
         clientName: 'سرکار خانم کریمی',
         consultationType: 'IN_PERSON',
         consultationStage: 'INITIAL',
@@ -659,32 +735,24 @@ describe('End-to-End CRUD Integrity & Concurrency Tests (Refactored Client Servi
       convertConsultationToClient(firm, memberships, 'uid_owner_a', consultDoc, undefined, 'CONVERTED_TO_CLIENT', repo),
     ).rejects.toMatchObject({ code: 'INVALID_STATE_TRANSITION' });
 
-    // Seed a legitimately cleared conflictCheck doc and linked inquiry
+    // Seed a legitimately bound, complete, authorized CLEARED conflictCheck doc
     adapter.seedDoc(['firms', 'firm_a', 'conflictChecks', 'cnf_cleared_race'], {
       checkId: 'cnf_cleared_race',
       firmId: 'firm_a',
       firmOwnerUid: 'uid_owner_a',
+      linkedInquiryId: 'inq_cleared_race',
       subjectName: 'سرکار خانم کریمی',
+      subjectMobile: '09121112233',
       thresholdPercent: 65,
       highestScore: 0,
       matches: [],
       reviewStatus: 'CLEARED',
+      reviewedByUid: 'uid_owner_a',
+      reviewedAt: '2026-06-20T07:00:00.000Z',
+      reviewNotes: 'بررسی عدم تعارض خانم کریمی توسط مالک موسسه تایید شد.',
       staffAccessUids: ['uid_owner_a'],
       createdByUid: 'uid_owner_a',
     });
-    const linkedInquiry = {
-      inquiryId: 'inq_cleared_race',
-      firmId: 'firm_a',
-      firmOwnerUid: 'uid_owner_a',
-      applicantName: 'سرکار خانم کریمی',
-      applicantMobile: '09121112233',
-      subject: 'مشاوره قرارداد',
-      summary: 'بررسی پیش‌نویس قرارداد مشارکت',
-      status: 'CONSULTATION_SCHEDULED' as const,
-      conflictCheckId: 'cnf_cleared_race',
-      staffAccessUids: ['uid_owner_a'],
-      createdByUid: 'uid_owner_a',
-    };
     const convRace = await Promise.allSettled([
       convertConsultationToClient(firm, memberships, 'uid_owner_a', consultDoc, linkedInquiry, 'CONVERTED_TO_CLIENT', repo),
       convertConsultationToClient(firm, memberships, 'uid_owner_a', consultDoc, linkedInquiry, 'CONVERTED_TO_CLIENT', repo),
