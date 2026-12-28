@@ -802,7 +802,7 @@ export function MattersSection({
             <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.title}</p>
             <TestDataBadge id={row.matterId} />
           </div>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
             {t('matters.clientLabel', {
               name: row.primaryClientName,
               category: getMatterCategoryLabel(row.category, locale),
@@ -835,7 +835,7 @@ export function MattersSection({
       render: (row) => (
         <div className="text-xs">
           <p className="text-[#0F172A] dark:text-[#F4EFE6]">{row.leadLawyerName}</p>
-          <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-[#526071] dark:text-[#9AA8BA] mt-0.5">
             {row.clientPortalVisible ? t('matters.portalVisibleYes') : t('matters.portalVisibleNo')}
           </p>
         </div>
@@ -914,7 +914,7 @@ export function MattersSection({
                 </h2>
                 <TestDataBadge id={activeMatter.matterId} />
               </div>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                 {t('matters.detailMeta', {
                   client: activeMatter.primaryClientName,
                   category: getMatterCategoryLabel(activeMatter.category, locale),
@@ -1000,7 +1000,7 @@ export function MattersSection({
                 className={`inline-flex items-center gap-1.5 pb-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap ${
                   detailTab === tabKey
                     ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                    : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                    : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
                 }`}
               >
                 {icon}
@@ -1016,7 +1016,7 @@ export function MattersSection({
             <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-1">
               {t('matters.overviewTitle')}
             </h3>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mb-5">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mb-5">
               {t('matters.overviewDesc')}
             </p>
 
@@ -1027,7 +1027,7 @@ export function MattersSection({
             )}
 
             {activeMatter.lastTransitionReason && (
-              <div className="mb-5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] px-4 py-3 text-xs text-[#475569] dark:text-[#CBD5E1]">
+              <div className="mb-5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] px-4 py-3 text-xs text-[#414E61] dark:text-[#CBD5E1]">
                 <strong>{t('matters.lastReasonPrefix')}</strong> {activeMatter.lastTransitionReason}
               </div>
             )}
@@ -1124,7 +1124,7 @@ export function MattersSection({
                     })),
                   ]}
                 />
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                   {t('matters.portalIsolationNote')}
                 </p>
               </div>
@@ -1148,7 +1148,7 @@ export function MattersSection({
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('matters.procTitle')}
                 </h3>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                   {t('matters.procDesc')}
                 </p>
               </div>
@@ -1198,7 +1198,7 @@ export function MattersSection({
                           )}
                         </div>
                       </div>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                         {t('matters.procMeta', {
                           stage: getProceedingStageLabel(proc.stage, locale),
                           court: proc.courtName,
@@ -1290,7 +1290,7 @@ export function MattersSection({
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('matters.refTitle')}
                 </h3>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                   {t('matters.refDesc', { internalRef: activeMatter.internalRef })}
                 </p>
               </div>
@@ -1338,7 +1338,7 @@ export function MattersSection({
                           )}
                         </div>
                       </div>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                         {refItem.courtName}
                         {refItem.branchName ? ` — ${refItem.branchName}` : ''}
                         {refItem.courtArchiveNumber
@@ -1459,7 +1459,7 @@ export function MattersSection({
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {t('matters.partiesTitle')}
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                 {t('matters.partiesDesc')}
               </p>
             </div>
@@ -1477,7 +1477,7 @@ export function MattersSection({
                         </p>
                         <TestDataBadge id={p.partyId} />
                       </div>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                      <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                         {p.nationalId
                           ? t('matters.partyNationalId', { nid: formatDigits(p.nationalId) })
                           : t('matters.partyNoNationalId')}
@@ -1567,13 +1567,13 @@ export function MattersSection({
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {t('matters.timelineTitle')}
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                 {t('matters.timelineDesc')}
               </p>
             </div>
 
             {loadingDetails && events.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('matters.timelineLoading')}</p>
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('matters.timelineLoading')}</p>
             ) : events.length === 0 ? (
               <EmptyState title={t('matters.timelineEmptyTitle')} description={t('matters.timelineEmptyDesc')} />
             ) : (
@@ -1590,14 +1590,14 @@ export function MattersSection({
                           label={evt.clientVisible ? t('matters.eventVisibleClient') : t('matters.eventInternalOnly')}
                         />
                       </div>
-                      <span className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      <span className="font-mono text-xs text-[#526071] dark:text-[#9AA8BA]">
                         {formatDigits(evt.occurredDateJalali)}
                       </span>
                     </div>
-                    <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+                    <p className="text-xs text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
                       {evt.description}
                     </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                       {t('matters.eventMeta', {
                         type: getMatterEventTypeLabel(evt.eventType, locale),
                         actor: evt.actorName,
@@ -1747,7 +1747,7 @@ export function MattersSection({
                         <p className="text-sm text-[#334155] dark:text-[#CBD5E1] leading-relaxed whitespace-pre-line">
                           {note.content}
                         </p>
-                        <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                        <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                           {t('matters.noteAuthor', { author: note.authorName })}
                           {note.createdAt ? ` · ${formatDateTime(note.createdAt.toDate())}` : ''}
                         </p>
@@ -1860,7 +1860,7 @@ export function MattersSection({
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('matters.titleCount', { count: matters.length })}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('matters.subtitle')}
             </p>
           </div>
@@ -1878,7 +1878,7 @@ export function MattersSection({
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-5 mb-5">
           <div className="relative">
             <Search
-              className="h-4 w-4 text-[#64748B] dark:text-[#94A3B8] absolute top-3 start-3 pointer-events-none"
+              className="h-4 w-4 text-[#526071] dark:text-[#9AA8BA] absolute top-3 start-3 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -1887,7 +1887,7 @@ export function MattersSection({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('matters.searchPlaceholder')}
-              className="w-full min-h-[42px] ps-9 pe-3 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-sm text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#64748B]/70 focus:outline-none focus:border-[#8C6623] focus:ring-2 focus:ring-[#8C6623]/20"
+              className="w-full min-h-[42px] ps-9 pe-3 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-sm text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#526071]/70 focus:outline-none focus:border-[#8C6623] focus:ring-2 focus:ring-[#8C6623]/20"
             />
           </div>
           <Select

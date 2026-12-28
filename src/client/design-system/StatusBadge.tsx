@@ -10,19 +10,19 @@ interface StatusBadgeProps {
 
 const TONE_CLASSES: Record<StatusTone, string> = {
   neutral:
-    'border-[#DFD9CB] bg-[#F7F4EC] text-[#475569] dark:border-[#253247] dark:bg-[#141D2C] dark:text-[#CBD5E1]',
+    'border-[#DFD9CB] bg-[#F5F1E8] text-[#414E61] dark:border-[#253247] dark:bg-[#141D2C] dark:text-[#CBD5E1]',
   info:
-    'border-[#C7D7EE] bg-[#F2F6FC] text-[#1E3A8A] dark:border-[#243B61] dark:bg-[#121F36] dark:text-[#93C5FD]',
+    'border-[#CBD9ED] bg-[#F2F6FC] text-[#1E3A8A] dark:border-[#243B61] dark:bg-[#121F36] dark:text-[#93C5FD]',
   success:
-    'border-[#B8DEC9] bg-[#EFF8F3] text-[#14533C] dark:border-[#1E4B3B] dark:bg-[#0D231C] dark:text-[#6EE7B7]',
+    'border-[#C2DFCE] bg-[#EFF8F3] text-[#14533C] dark:border-[#1E4B3B] dark:bg-[#0D231C] dark:text-[#6EE7B7]',
   warning:
-    'border-[#DFD0AF] bg-[#FAF4E6] text-[#735118] dark:border-[#493A1D] dark:bg-[#1E180D] dark:text-[#E5C17B]',
+    'border-[#E2D4B6] bg-[#FAF4E6] text-[#735118] dark:border-[#493A1D] dark:bg-[#1E180D] dark:text-[#E5C17B]',
   danger:
-    'border-[#ECC5C2] bg-[#FCF2F2] text-[#991B1B] dark:border-[#592323] dark:bg-[#271111] dark:text-[#FCA5A5]',
+    'border-[#EAC8C5] bg-[#FCF2F2] text-[#991B1B] dark:border-[#592323] dark:bg-[#271111] dark:text-[#FCA5A5]',
 };
 
 const MARK_CLASSES: Record<StatusTone, string> = {
-  neutral: 'bg-[#64748B] dark:bg-[#94A3B8]',
+  neutral: 'bg-[#526071] dark:bg-[#9AA8BA]',
   info: 'bg-[#1D4ED8] dark:bg-[#60A5FA]',
   success: 'bg-[#14533C] dark:bg-[#34D399]',
   warning: 'bg-[#8C6623] dark:bg-[#D1AA63]',
@@ -36,7 +36,7 @@ export function StatusBadge({
 }: StatusBadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${TONE_CLASSES[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-[3px] border px-2 py-0.5 text-[11px] font-medium leading-tight whitespace-nowrap shrink-0 ${TONE_CLASSES[tone]}`}
     >
       {showIcon && (
         <span

@@ -131,7 +131,7 @@ export function TeamSection() {
       render: (m) => (
         <div>
           <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{m.memberDisplayName}</p>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] font-mono">{m.memberEmail}</p>
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA] font-mono">{m.memberEmail}</p>
         </div>
       ),
     },
@@ -182,7 +182,7 @@ export function TeamSection() {
             {t('team.editRoleBtn')}
           </Button>
         ) : (
-          <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">—</span>
+          <span className="text-xs text-[#526071] dark:text-[#9AA8BA]">—</span>
         ),
     },
   ];
@@ -283,7 +283,7 @@ export function TeamSection() {
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('team.headerTitle', { firm: activeFirm.name })}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
               {t('team.currentRoleLabel')}{' '}
               {activeMembership.roles.map((r) => getRoleLabel(r, locale)).join(separator)}
             </p>
@@ -313,7 +313,7 @@ export function TeamSection() {
                 <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {getRoleLabel(role, locale)}
                 </p>
-                <p className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                <p className="font-mono text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                   {role}
                 </p>
                 <p className="mt-2 text-[#334155] dark:text-[#CBD5E1]">

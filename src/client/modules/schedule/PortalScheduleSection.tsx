@@ -33,7 +33,7 @@ export function PortalScheduleSection() {
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('schedule.portal.eventsTitleCount', { count: calendarEvents.length })}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('schedule.portal.eventsSubtitle')}
             </p>
           </div>
@@ -60,7 +60,7 @@ export function PortalScheduleSection() {
                       label={getCalendarEventStatusLabel(ev.status, locale)}
                     />
                   </div>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('schedule.portal.eventMeta', {
                       kind: getCalendarEventKindLabel(ev.eventKind, locale),
                       lawyer: ev.assignedLawyerName,
@@ -92,7 +92,7 @@ export function PortalScheduleSection() {
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('schedule.portal.deadlinesTitleCount', { count: deadlines.length })}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('schedule.portal.deadlinesSubtitle')}
             </p>
           </div>
@@ -113,7 +113,7 @@ export function PortalScheduleSection() {
                     <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">{d.title}</p>
                     <TestDataBadge id={d.deadlineId} />
                   </div>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                     {t('schedule.portal.matterRefLine', {
                       ref: d.matterInternalRef,
                       title: d.matterTitle,

@@ -23,7 +23,7 @@ export function FormField({
     <div className="flex flex-col gap-1.5 min-w-0">
       <label
         htmlFor={htmlFor}
-        className="text-xs font-medium text-[#334155] dark:text-[#E2E8F0]"
+        className="text-xs font-medium text-[#2A3648] dark:text-[#E2E8F0] tracking-[0.005em]"
       >
         {label}
         {required && (
@@ -34,11 +34,11 @@ export function FormField({
       </label>
       {children}
       {error ? (
-        <p id={messageId} role="alert" className="text-xs text-[#991B1B] dark:text-[#FCA5A5]">
+        <p id={messageId} role="alert" className="text-xs leading-relaxed text-[#991B1B] dark:text-[#FCA5A5]">
           {error}
         </p>
       ) : hint ? (
-        <p id={messageId} className="text-[11px] leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
+        <p id={messageId} className="text-[11px] leading-relaxed text-[#526071] dark:text-[#9AA8BA]">
           {hint}
         </p>
       ) : null}
@@ -53,7 +53,7 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 const CONTROL_BASE =
-  'w-full min-w-0 min-h-[42px] rounded-md border bg-[#FDFCF9] dark:bg-[#0D1420] px-3.5 py-2 text-sm text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#94A3B8] dark:placeholder:text-[#64748B] hover:border-[#C8BFA9] dark:hover:border-[#32415C] transition-colors focus:outline-none focus:ring-2 focus:ring-[#8C6623]/25 dark:focus:ring-[#D1AA63]/25 focus:border-[#8C6623] dark:focus:border-[#D1AA63] disabled:opacity-60';
+  'w-full min-w-0 min-h-[42px] rounded-md border bg-[#FDFCF9] dark:bg-[#0D1420] px-3.5 py-2 text-sm text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#647080] dark:placeholder:text-[#7A889B] hover:border-[#C2B79E] dark:hover:border-[#364763] transition-[border-color,box-shadow,background-color] duration-150 focus:outline-none focus:ring-2 focus:ring-[#8C6623]/20 dark:focus:ring-[#D1AA63]/20 focus:border-[#8C6623] dark:focus:border-[#D1AA63] disabled:opacity-60 disabled:cursor-not-allowed';
 
 export function Input({
   label,
@@ -85,7 +85,7 @@ export function Input({
         className={`${CONTROL_BASE} ${
           error
             ? 'border-[#991B1B] dark:border-[#F87171]'
-            : 'border-[#DFD9CB] dark:border-[#222E42]'
+            : 'border-[#DFD9CB] dark:border-[#243146]'
         } ${className}`}
         {...props}
       />
@@ -128,10 +128,10 @@ export function Textarea({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error || hint ? messageId : undefined}
-        className={`${CONTROL_BASE} min-h-[96px] ${
+        className={`${CONTROL_BASE} min-h-[96px] leading-relaxed ${
           error
             ? 'border-[#991B1B] dark:border-[#F87171]'
-            : 'border-[#DFD9CB] dark:border-[#222E42]'
+            : 'border-[#DFD9CB] dark:border-[#243146]'
         } ${className}`}
         {...props}
       />
@@ -179,10 +179,10 @@ export function Select({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error || hint ? messageId : undefined}
-        className={`${CONTROL_BASE} ${
+        className={`${CONTROL_BASE} sina-select-chevron ps-3.5 pe-9 ${
           error
             ? 'border-[#991B1B] dark:border-[#F87171]'
-            : 'border-[#DFD9CB] dark:border-[#222E42]'
+            : 'border-[#DFD9CB] dark:border-[#243146]'
         } ${className}`}
         {...props}
       >

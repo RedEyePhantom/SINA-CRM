@@ -485,7 +485,7 @@ export function FirmDataLifecyclePanel() {
           <span className="font-medium text-xs text-[#0F172A] dark:text-[#F4EFE6]">
             {b.label}
           </span>
-          <span className="font-mono text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+          <span className="font-mono text-[10px] text-[#526071] dark:text-[#9AA8BA]">
             SHA-256: {b.checksumSha256.slice(0, 14)}...
           </span>
         </div>
@@ -592,7 +592,7 @@ export function FirmDataLifecyclePanel() {
             <TestDataBadge id={entry.originalId} isTestData={entry.isTestData} />
           </div>
           {entry.subtitle && (
-            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">{entry.subtitle}</span>
+            <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">{entry.subtitle}</span>
           )}
         </div>
       ),
@@ -614,7 +614,7 @@ export function FirmDataLifecyclePanel() {
       render: (entry) => (
         <div className="flex flex-col text-[11px] text-[#334155] dark:text-[#CBD5E1]">
           <span>{entry.deletedByName}</span>
-          <span className="tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+          <span className="tabular-nums text-[#526071] dark:text-[#9AA8BA]">
             {entry.deletedAt ? formatDateTime(entry.deletedAt.toDate()) : t('lifecycle.trash.momentAgo')}
           </span>
         </div>
@@ -712,7 +712,7 @@ export function FirmDataLifecyclePanel() {
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('lifecycle.section.backupTitle')}
                 </h3>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                   {t('lifecycle.section.backupDesc')}
                 </p>
               </div>
@@ -799,7 +799,7 @@ export function FirmDataLifecyclePanel() {
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('lifecycle.section.testTitle')}
                 </h3>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                   {t('lifecycle.section.testDesc')}
                 </p>
               </div>
@@ -864,7 +864,7 @@ export function FirmDataLifecyclePanel() {
                     </span>
                   ))}
                 {testSummary.totalTestRecords === 0 && (
-                  <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <span className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('lifecycle.test.noneFound')}
                   </span>
                 )}
@@ -882,7 +882,7 @@ export function FirmDataLifecyclePanel() {
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {t('lifecycle.section.trashTitle')}
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                 {t('lifecycle.section.trashDesc')}
               </p>
             </div>
@@ -1044,7 +1044,7 @@ export function FirmDataLifecyclePanel() {
         }}
       />
 
-      <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8] px-1">
+      <div className="flex items-center gap-2 text-[11px] text-[#526071] dark:text-[#9AA8BA] px-1">
         <ShieldCheck className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7] shrink-0" aria-hidden="true" />
         <span>{t('lifecycle.securityFooter')}</span>
       </div>

@@ -417,7 +417,7 @@ export function CommunicationsSection({
             className={`pb-3 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
               mainTab === 'threads'
                 ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             {t('msg.tabThreads', { count: threads.length })}
@@ -430,7 +430,7 @@ export function CommunicationsSection({
             className={`pb-3 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               mainTab === 'notifications'
                 ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             <span>{t('msg.tabNotifications')}</span>
@@ -528,10 +528,10 @@ export function CommunicationsSection({
                       <p className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6] line-clamp-1">
                         {item.subject}
                       </p>
-                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1 line-clamp-2">
+                      <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1 line-clamp-2">
                         {item.lastSenderName}: {item.lastMessagePreview}
                       </p>
-                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1.5">
+                      <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-1.5">
                         {item.matterInternalRef
                           ? `${item.matterInternalRef} — ${item.matterTitle}`
                           : t('msg.firmInternalTopic')}{' '}
@@ -570,7 +570,7 @@ export function CommunicationsSection({
                     <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {activeThread.subject}
                     </h3>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                    <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                       {activeThread.matterInternalRef
                         ? t('msg.matterHeaderRef', {
                             ref: activeThread.matterInternalRef,
@@ -623,7 +623,7 @@ export function CommunicationsSection({
 
                 <div className="flex flex-col gap-3 max-h-[420px] overflow-y-auto pe-1">
                   {loadingMessages && messages.length === 0 ? (
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                       {t('msg.loadingMessages')}
                     </p>
                   ) : (
@@ -660,7 +660,7 @@ export function CommunicationsSection({
                                 }
                               />
                             </div>
-                            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                            <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                               {msg.createdAt
                                 ? formatDateTime(msg.createdAt.toDate())
                                 : t('msg.pendingSave')}
@@ -686,7 +686,7 @@ export function CommunicationsSection({
                             </div>
                           )}
 
-                          <div className="flex items-center justify-end gap-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                          <div className="flex items-center justify-end gap-1 text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                             {activeThread.channelType === 'CLIENT_PORTAL' && msg.senderRoleType === 'STAFF' ? (
                               <>
                                 <CheckCheck
@@ -826,8 +826,8 @@ export function CommunicationsSection({
                           }
                         />
                       </div>
-                      <p className="text-xs text-[#475569] dark:text-[#CBD5E1]">{n.body}</p>
-                      <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                      <p className="text-xs text-[#414E61] dark:text-[#CBD5E1]">{n.body}</p>
+                      <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                         {n.createdAt ? formatDateTime(n.createdAt.toDate()) : ''}
                       </span>
                     </button>
@@ -907,7 +907,7 @@ export function CommunicationsSection({
                   {t('msg.externalTitle')}
                 </h3>
               </div>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mb-4">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mb-4">
                 {t('msg.externalDesc')}
               </p>
 

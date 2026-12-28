@@ -584,7 +584,7 @@ export function FinanceSection() {
               />
               <StatusBadge tone="warning" label={t('finance.sandboxActiveBadge')} />
             </div>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1.5 leading-relaxed">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1.5 leading-relaxed">
               {t('finance.headerDesc', { currencyLabel })}
             </p>
           </div>
@@ -617,25 +617,25 @@ export function FinanceSection() {
         {/* Hairline Summary KPI Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
           <div className="p-3.5">
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('finance.kpiInvoiced')}</p>
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('finance.kpiInvoiced')}</p>
             <p className="mt-1 text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] tabular-nums">
               {formatMoney(summary.totalInvoiced, currencyUnit)}
             </p>
           </div>
           <div className="p-3.5">
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('finance.kpiCollected')}</p>
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('finance.kpiCollected')}</p>
             <p className="mt-1 text-base font-semibold text-[#14533C] dark:text-[#6EE7B7] tabular-nums">
               {formatMoney(summary.totalCollected, currencyUnit)}
             </p>
           </div>
           <div className="p-3.5">
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('finance.kpiOutstanding')}</p>
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('finance.kpiOutstanding')}</p>
             <p className="mt-1 text-base font-semibold text-[#8C6623] dark:text-[#D1AA63] tabular-nums">
               {formatMoney(summary.totalOutstanding, currencyUnit)}
             </p>
           </div>
           <div className="p-3.5">
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('finance.kpiExpenses')}</p>
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('finance.kpiExpenses')}</p>
             <p className="mt-1 text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6] tabular-nums">
               {formatMoney(summary.totalExpenses, currencyUnit)}
             </p>
@@ -666,7 +666,7 @@ export function FinanceSection() {
             className={`pb-3 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === id
                 ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             {label}
@@ -736,7 +736,7 @@ export function FinanceSection() {
                       <p className="mt-1.5 text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                         {inv.title}
                       </p>
-                      <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#526071] dark:text-[#9AA8BA]">
                         <span className="truncate">{inv.clientName}</span>
                         <span className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] tabular-nums shrink-0">
                           {formatMoney(inv.totalAmount, inv.currencyUnit)}
@@ -789,7 +789,7 @@ export function FinanceSection() {
                     <h3 className="mt-2 text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {selectedInvoice.title}
                     </h3>
-                    <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="mt-1 text-xs text-[#526071] dark:text-[#9AA8BA]">
                       {t('finance.invoiceMetaLine', {
                         client: selectedInvoice.clientName,
                         type: getInvoiceTypeLabel(selectedInvoice.invoiceType, locale),
@@ -1011,19 +1011,19 @@ export function FinanceSection() {
                 {/* Hairline Amounts Strip */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs">
                   <div className="p-3">
-                    <p className="text-[#64748B] dark:text-[#94A3B8]">{t('finance.amountTotal')}</p>
+                    <p className="text-[#526071] dark:text-[#9AA8BA]">{t('finance.amountTotal')}</p>
                     <p className="mt-1 font-semibold text-sm text-[#0F172A] dark:text-[#F4EFE6] tabular-nums">
                       {formatMoney(selectedInvoice.totalAmount, selectedInvoice.currencyUnit)}
                     </p>
                   </div>
                   <div className="p-3">
-                    <p className="text-[#64748B] dark:text-[#94A3B8]">{t('finance.amountPaid')}</p>
+                    <p className="text-[#526071] dark:text-[#9AA8BA]">{t('finance.amountPaid')}</p>
                     <p className="mt-1 font-semibold text-sm text-[#14533C] dark:text-[#6EE7B7] tabular-nums">
                       {formatMoney(selectedInvoice.paidAmount, selectedInvoice.currencyUnit)}
                     </p>
                   </div>
                   <div className="p-3">
-                    <p className="text-[#64748B] dark:text-[#94A3B8]">{t('finance.amountRemaining')}</p>
+                    <p className="text-[#526071] dark:text-[#9AA8BA]">{t('finance.amountRemaining')}</p>
                     <p className="mt-1 font-semibold text-sm text-[#8C6623] dark:text-[#D1AA63] tabular-nums">
                       {formatMoney(
                         Math.max(0, selectedInvoice.totalAmount - selectedInvoice.paidAmount),
@@ -1032,7 +1032,7 @@ export function FinanceSection() {
                     </p>
                   </div>
                   <div className="p-3">
-                    <p className="text-[#64748B] dark:text-[#94A3B8]">{t('finance.amountRefunded')}</p>
+                    <p className="text-[#526071] dark:text-[#9AA8BA]">{t('finance.amountRefunded')}</p>
                     <p className="mt-1 font-semibold text-sm text-[#991B1B] dark:text-[#FCA5A5] tabular-nums">
                       {formatMoney(selectedInvoice.refundedAmount, selectedInvoice.currencyUnit)}
                     </p>
@@ -1046,7 +1046,7 @@ export function FinanceSection() {
                   </h4>
                   <div className="overflow-x-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
                     <table className="w-full text-xs">
-                      <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#64748B] dark:text-[#94A3B8]">
+                      <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#526071] dark:text-[#9AA8BA]">
                         <tr>
                           <th className="px-3 py-2 text-start font-medium">{t('finance.colItemDesc')}</th>
                           <th className="px-3 py-2 text-center font-medium">{t('finance.colItemQty')}</th>
@@ -1074,7 +1074,7 @@ export function FinanceSection() {
                       </tbody>
                     </table>
                   </div>
-                  <div className="mt-2 flex flex-wrap justify-end gap-4 text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                  <div className="mt-2 flex flex-wrap justify-end gap-4 text-xs text-[#526071] dark:text-[#9AA8BA] tabular-nums">
                     <span>
                       {t('finance.summarySubtotal', {
                         amount: formatMoney(selectedInvoice.subtotalAmount, selectedInvoice.currencyUnit),
@@ -1113,7 +1113,7 @@ export function FinanceSection() {
                             <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                               {formatInstallmentLabel(inst, selectedInvoiceInstallments.length)}
                             </span>
-                            <span className="text-[#64748B] dark:text-[#94A3B8]">
+                            <span className="text-[#526071] dark:text-[#9AA8BA]">
                               {t('finance.dueLabel', {
                                 date: formatRecordDate(inst.dueDateGregorian, inst.dueDateJalali),
                               })}
@@ -1184,7 +1184,7 @@ export function FinanceSection() {
                             </span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="text-[#64748B] dark:text-[#94A3B8]">
+                            <span className="text-[#526071] dark:text-[#9AA8BA]">
                               {formatRecordDate(
                                 undefined,
                                 pay.paidDateJalali,
@@ -1214,7 +1214,7 @@ export function FinanceSection() {
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {t('finance.expensesHeading')}
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                 {t('finance.expensesSubheading')}
               </p>
             </div>
@@ -1238,7 +1238,7 @@ export function FinanceSection() {
           ) : (
             <div className="overflow-x-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
               <table className="w-full text-xs">
-                <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#64748B] dark:text-[#94A3B8]">
+                <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#526071] dark:text-[#9AA8BA]">
                   <tr>
                     <th className="px-3 py-2.5 text-start font-medium">{t('finance.colExpTitle')}</th>
                     <th className="px-3 py-2.5 text-start font-medium">
@@ -1260,7 +1260,7 @@ export function FinanceSection() {
                           <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{exp.title}</p>
                           <TestDataBadge id={exp.expenseId} />
                         </div>
-                        <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                        <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                           {exp.isBillableToClient
                             ? t('finance.expBillableLabel')
                             : t('finance.expInternalLabel')}
@@ -1376,7 +1376,7 @@ export function FinanceSection() {
             <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('finance.paymentsHeading')}
             </h3>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('finance.paymentsSubheading')}
             </p>
           </div>
@@ -1389,7 +1389,7 @@ export function FinanceSection() {
           ) : (
             <div className="overflow-x-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
               <table className="w-full text-xs">
-                <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#64748B] dark:text-[#94A3B8]">
+                <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#526071] dark:text-[#9AA8BA]">
                   <tr>
                     <th className="px-3 py-2.5 text-start font-medium">
                       {t('finance.colPayInvoiceClient')}
@@ -1414,7 +1414,7 @@ export function FinanceSection() {
                         <p className="font-mono font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                           {pay.invoiceNumber}
                         </p>
-                        <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                        <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                           {pay.clientName}
                         </p>
                       </td>
@@ -1463,7 +1463,7 @@ export function FinanceSection() {
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {t('finance.ledgerHeading')}
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                 {t('finance.ledgerSubheading')}
               </p>
             </div>
@@ -1479,7 +1479,7 @@ export function FinanceSection() {
           ) : (
             <div className="overflow-x-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
               <table className="w-full text-xs">
-                <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#64748B] dark:text-[#94A3B8]">
+                <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#526071] dark:text-[#9AA8BA]">
                   <tr>
                     <th className="px-3 py-2.5 text-start font-medium">{t('finance.colLedType')}</th>
                     <th className="px-3 py-2.5 text-start font-medium">

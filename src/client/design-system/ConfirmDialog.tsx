@@ -106,7 +106,7 @@ export function ConfirmDialog({
     >
       <div className="flex flex-col gap-4">
         <div
-          className={`flex items-start gap-3 rounded-lg border p-4 ${
+          className={`flex items-start gap-3 rounded-[5px] border p-4 ${
             hasBlockers || tone === 'danger'
               ? 'border-[#ECC5C2] dark:border-[#592323] bg-[#FCF2F2] dark:bg-[#271111]'
               : 'border-[#DFD0AF] dark:border-[#493A1D] bg-[#FAF4E6] dark:bg-[#1E180D]'
@@ -127,7 +127,7 @@ export function ConfirmDialog({
               aria-hidden="true"
             />
           )}
-          <div className="flex flex-col gap-1.5 text-xs leading-6 text-[#334155] dark:text-[#CBD5E1]">
+          <div className="flex flex-col gap-1.5 text-xs leading-6 text-[#414E61] dark:text-[#CBD5E1]">
             <p className="font-medium text-sm text-[#0F172A] dark:text-[#F4EFE6]">
               {hasBlockers ? t('common.blockedByDeps') : description}
             </p>
@@ -142,7 +142,7 @@ export function ConfirmDialog({
         </div>
 
         {!hasBlockers && warningNotes.length > 0 && (
-          <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3 text-xs text-[#475569] dark:text-[#CBD5E1] space-y-1">
+          <div className="rounded-[5px] border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-3.5 text-xs text-[#414E61] dark:text-[#CBD5E1] space-y-1.5">
             {warningNotes.map((note) => (
               <p key={note}>• {note}</p>
             ))}

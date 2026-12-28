@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -300,19 +300,54 @@ export function WorkspaceShellPage({
     task: 0,
   });
 
+  const drawerRef = useRef<HTMLElement>(null);
+  const drawerTriggerRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!drawerOpen) return;
+    const container = drawerRef.current;
+    const getFocusable = () =>
+      container
+        ? Array.from(
+            container.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), a[href], select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.offsetParent !== null)
+        : [];
+
+    const initialFocusables = getFocusable();
+    initialFocusables[0]?.focus();
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         setDrawerOpen(false);
+        return;
+      }
+      if (event.key === 'Tab' && container) {
+        const focusables = getFocusable();
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey) {
+          if (document.activeElement === first || !container.contains(document.activeElement)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !container.contains(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     const prevOverflow = document.body.style.overflow;
+    const triggerEl = drawerTriggerRef.current;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
+      triggerEl?.focus();
     };
   }, [drawerOpen]);
 
@@ -472,7 +507,7 @@ export function WorkspaceShellPage({
                     /api/v1/health
                   </code>
                 </h2>
-                <p className="text-xs text-[#526071] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                   {t('designLab.healthDesc')}
                 </p>
               </div>
@@ -492,7 +527,7 @@ export function WorkspaceShellPage({
             ) : healthInfo ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] text-sm">
                 <div className="py-1">
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('designLab.healthStatusLabel')}
                   </p>
                   <div className="mt-1.5">
@@ -504,13 +539,13 @@ export function WorkspaceShellPage({
                   </div>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('designLab.healthTimezone')}
                   </p>
                   <p className="mt-1.5 font-mono text-xs tabular-nums">{healthInfo.timezone}</p>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('designLab.healthCapabilitiesLabel')}
                   </p>
                   <p className="mt-1.5 text-xs text-[#0F172A] dark:text-[#F4EFE6]">
@@ -528,7 +563,7 @@ export function WorkspaceShellPage({
                   </p>
                 </div>
                 <div className="py-1">
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('designLab.healthTraceId')}
                   </p>
                   <p className="mt-1.5 font-mono text-xs tabular-nums truncate">
@@ -673,7 +708,7 @@ export function WorkspaceShellPage({
                     className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
                       tableState === key
                         ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
-                        : 'text-[#526071] dark:text-[#94A3B8]'
+                        : 'text-[#526071] dark:text-[#9AA8BA]'
                     }`}
                   >
                     {label}
@@ -899,7 +934,7 @@ export function WorkspaceShellPage({
             <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {currentTitle}
             </h2>
-            <p className="mt-1 text-xs text-[#526071] dark:text-[#94A3B8]">
+            <p className="mt-1 text-xs text-[#526071] dark:text-[#9AA8BA]">
               {t('shell.activeFirmLabel', { firm: activeFirm.name })}
             </p>
           </div>
@@ -939,7 +974,7 @@ export function WorkspaceShellPage({
           type="button"
           onClick={() => setDrawerOpen(false)}
           aria-label={t('shell.closeDrawerAria')}
-          className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-[#526071] hover:bg-[#EFEAE0] dark:text-[#94A3B8] dark:hover:bg-[#162032] cursor-pointer"
+          className="lg:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-[#526071] hover:bg-[#EFEAE0] dark:text-[#9AA8BA] dark:hover:bg-[#162032] cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
@@ -950,7 +985,7 @@ export function WorkspaceShellPage({
         <div className="px-4 py-3 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <label
             htmlFor="firm-switcher"
-            className="block text-[11px] font-medium text-[#526071] dark:text-[#94A3B8] mb-1.5"
+            className="block text-[11px] font-medium text-[#526071] dark:text-[#9AA8BA] mb-1.5"
           >
             {t('shell.activeFirm')}
           </label>
@@ -958,7 +993,7 @@ export function WorkspaceShellPage({
             id="firm-switcher"
             value={activeFirmId ?? ''}
             onChange={(e) => setActiveFirmId(e.target.value)}
-            className="w-full min-h-[38px] rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#F7F4EC] dark:bg-[#101723] ps-2.5 pe-8 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate focus:outline-none focus:ring-2 focus:ring-[#8C6623]/25 dark:focus:ring-[#D1AA63]/25 focus:border-[#8C6623] dark:focus:border-[#D1AA63]"
+            className="sina-select-chevron w-full min-h-[38px] rounded-[5px] border border-[#DFD9CB] dark:border-[#26354C] bg-[#F7F4EC] dark:bg-[#101723] ps-2.5 pe-8 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6623]/25 dark:focus-visible:ring-[#D1AA63]/25 focus:border-[#8C6623] dark:focus:border-[#D1AA63]"
           >
             {userFirmLinks.map((link) => (
               <option key={link.firmId} value={link.firmId}>
@@ -982,7 +1017,7 @@ export function WorkspaceShellPage({
               className={`min-h-[36px] py-1.5 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
                 mode === 'workspace'
                   ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
-                  : 'text-[#526071] dark:text-[#94A3B8] border border-transparent'
+                  : 'text-[#526071] dark:text-[#9AA8BA] border border-transparent'
               }`}
             >
               {t('shell.workspaceTab')}
@@ -998,7 +1033,7 @@ export function WorkspaceShellPage({
             className={`min-h-[36px] py-1.5 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'portal'
                 ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
-                : 'text-[#526071] dark:text-[#94A3B8] border border-transparent'
+                : 'text-[#526071] dark:text-[#9AA8BA] border border-transparent'
             }`}
           >
             {t('shell.portalTab')}
@@ -1021,12 +1056,18 @@ export function WorkspaceShellPage({
                 setDrawerOpen(false);
               }}
               aria-current={active ? 'page' : undefined}
-              className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-[13px] transition-colors cursor-pointer border ${
+              className={`relative w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[5px] text-[13px] transition-colors cursor-pointer border ${
                 active
                   ? 'bg-[#EFEAE0] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] font-semibold border-[#D4C7AE] dark:border-[#2C3A52]'
-                  : 'border-transparent text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#141D2C]'
+                  : 'border-transparent text-[#414E61] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#141D2C]'
               }`}
             >
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-1.5 start-0 w-[2.5px] rounded-full bg-[#8C6623] dark:bg-[#D1AA63]"
+                />
+              )}
               <span className="inline-flex items-center gap-2.5 truncate">
                 <span className={active ? 'text-[#8C6623] dark:text-[#D1AA63]' : 'opacity-70'}>
                   {item.icon}
@@ -1035,7 +1076,7 @@ export function WorkspaceShellPage({
               </span>
               {showUnread && (
                 <span
-                  className="px-1.5 py-0.5 rounded-sm text-[10px] font-mono tabular-nums shrink-0 bg-[#0F172A] text-[#FDFCF9] dark:bg-[#D1AA63] dark:text-[#090E17]"
+                  className="px-1.5 py-0.5 rounded-[3px] text-[10px] font-mono tabular-nums shrink-0 bg-[#0F172A] text-[#FDFCF9] dark:bg-[#D1AA63] dark:text-[#090E17]"
                 >
                   {formatDigits(unreadNotificationCount)}
                 </span>
@@ -1053,12 +1094,18 @@ export function WorkspaceShellPage({
             setDrawerOpen(false);
           }}
           aria-current={activeSection === 'design-kit' ? 'page' : undefined}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-[13px] transition-colors cursor-pointer border ${
+          className={`relative w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[5px] text-[13px] transition-colors cursor-pointer border ${
             activeSection === 'design-kit'
               ? 'bg-[#EFEAE0] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] font-semibold border-[#D4C7AE] dark:border-[#2C3A52]'
-              : 'border-transparent text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#141D2C]'
+              : 'border-transparent text-[#414E61] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#141D2C]'
           }`}
         >
+          {activeSection === 'design-kit' && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-1.5 start-0 w-[2.5px] rounded-full bg-[#8C6623] dark:bg-[#D1AA63]"
+            />
+          )}
           <span className="inline-flex items-center gap-2.5 truncate">
             <Palette className={`h-4 w-4 shrink-0 ${activeSection === 'design-kit' ? 'text-[#8C6623] dark:text-[#D1AA63]' : 'opacity-75'}`} />
             <span className="truncate">{t('shell.designKit')}</span>
@@ -1103,6 +1150,13 @@ export function WorkspaceShellPage({
 
   return (
     <div className="min-h-screen flex bg-[#F7F4EC] dark:bg-[#090E17]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[60] focus:px-4 focus:py-2 focus:rounded-[5px] focus:bg-[#0F172A] focus:text-[#FDFCF9] dark:focus:bg-[#D1AA63] dark:focus:text-[#090E17] focus:text-xs focus:font-semibold focus:outline-2 focus:outline-offset-2 focus:outline-[#8C6623]"
+      >
+        {t('shell.skipToContent')}
+      </a>
+
       <aside className="hidden lg:block w-[264px] shrink-0 sticky top-0 h-screen">
         {sidebarContent}
       </aside>
@@ -1119,7 +1173,7 @@ export function WorkspaceShellPage({
             }
           }}
         >
-          <aside className="w-[272px] max-w-[85vw] h-full">{sidebarContent}</aside>
+          <aside ref={drawerRef} className="w-[272px] max-w-[85vw] h-full">{sidebarContent}</aside>
         </div>
       )}
 
@@ -1127,23 +1181,24 @@ export function WorkspaceShellPage({
         <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC]/94 dark:bg-[#090E17]/94 backdrop-blur-md flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
+              ref={drawerTriggerRef}
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={t('shell.openDrawerAria')}
               aria-expanded={drawerOpen}
-              className="lg:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-md text-[#475569] hover:bg-[#EFEAE0] dark:text-[#CBD5E1] dark:hover:bg-[#162032] cursor-pointer"
+              className="lg:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-[5px] text-[#414E61] hover:bg-[#EFEAE0] dark:text-[#CBD5E1] dark:hover:bg-[#162032] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63]"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-[#526071] dark:text-[#94A3B8] hidden sm:inline whitespace-nowrap">
+              <span className="text-[#526071] dark:text-[#9AA8BA] hidden sm:inline whitespace-nowrap">
                 {activeFirm
                   ? activeFirm.name
                   : mode === 'workspace'
                     ? t('shell.firmWorkspace')
                     : t('shell.clientPortal')}
               </span>
-              <span className="text-[#526071] dark:text-[#94A3B8] hidden sm:inline" aria-hidden="true">
+              <span className="text-[#526071] dark:text-[#9AA8BA] hidden sm:inline" aria-hidden="true">
                 /
               </span>
               <h1 className="font-semibold text-[#0F172A] dark:text-[#F4EFE6] truncate">
@@ -1153,7 +1208,7 @@ export function WorkspaceShellPage({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden md:inline text-xs text-[#526071] dark:text-[#94A3B8] whitespace-nowrap">
+            <span className="hidden md:inline text-xs text-[#526071] dark:text-[#9AA8BA] tabular-nums whitespace-nowrap">
               {formatDate(new Date())}
             </span>
             {user && activeFirm && activeMembership && (
@@ -1210,7 +1265,7 @@ export function WorkspaceShellPage({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto focus:outline-none">
           <Suspense fallback={<LoadingState label={t('shell.loadingSection')} />}>
             {renderMainBody()}
           </Suspense>
@@ -1247,7 +1302,7 @@ export function WorkspaceShellPage({
           </>
         }
       >
-        <p className="text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+        <p className="text-sm text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
           {t('designLab.dialogBody')}
         </p>
       </Dialog>

@@ -450,7 +450,7 @@ export function ClientsCrmSection({
             <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{c.fullName}</p>
             <TestDataBadge id={c.clientId} />
           </div>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
             {c.clientType === 'LEGAL_ENTITY' ? t('crm.clients.typeLegal') : t('crm.clients.typeNatural')}
             {c.organizationName ? ` · ${c.organizationName}` : ''}
           </p>
@@ -461,9 +461,9 @@ export function ClientsCrmSection({
       key: 'contact',
       header: t('crm.clients.colContact'),
       render: (c) => (
-        <div className="text-xs font-mono tabular-nums text-[#475569] dark:text-[#CBD5E1]">
+        <div className="text-xs font-mono tabular-nums text-[#414E61] dark:text-[#CBD5E1]">
           <p>{c.mobile ? formatDigits(c.mobile) : '—'}</p>
-          <p className="text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-[#526071] dark:text-[#9AA8BA]">
             {c.nationalId ? t('crm.clients.idPrefix', { id: formatDigits(c.nationalId) }) : t('crm.clients.noId')}
           </p>
         </div>
@@ -522,7 +522,7 @@ export function ClientsCrmSection({
       key: 'lawyer',
       header: t('crm.clients.colLawyer'),
       render: (c) => (
-        <span className="text-xs text-[#475569] dark:text-[#CBD5E1]">
+        <span className="text-xs text-[#414E61] dark:text-[#CBD5E1]">
           {c.assignedLawyerName || t('crm.clients.unassignedLawyer')}
         </span>
       ),
@@ -569,7 +569,7 @@ export function ClientsCrmSection({
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('crm.clients.title')}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
               {t('crm.clients.countSummary', { count: clients.length })}
               {testClientsCount > 0 && t('crm.clients.countTestSuffix', { count: testClientsCount })}
             </p>
@@ -860,7 +860,7 @@ export function ClientsCrmSection({
                 className={`pb-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
                   detailTab === 'profile'
                     ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                    : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                    : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
                 }`}
               >
                 {t('crm.clients.tabProfile')}
@@ -873,7 +873,7 @@ export function ClientsCrmSection({
                 className={`pb-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
                   detailTab === 'relations'
                     ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                    : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                    : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
                 }`}
               >
                 {t('crm.clients.tabRelations', {
@@ -1039,7 +1039,7 @@ export function ClientsCrmSection({
                   onChange={(e) => setEditNotes(e.target.value)}
                 />
 
-                <div className="flex items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <div className="flex items-center gap-2 text-xs text-[#526071] dark:text-[#9AA8BA]">
                   <UserCheck className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
                   <span>
                     {t('crm.clients.currentConflictStatus', {
@@ -1059,7 +1059,7 @@ export function ClientsCrmSection({
                     <span>{t('crm.clients.relMattersTitle', { count: selectedClientMatters.length })}</span>
                   </h3>
                   {selectedClientMatters.length === 0 ? (
-                    <p className="text-[#64748B] dark:text-[#94A3B8] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
+                    <p className="text-[#526071] dark:text-[#9AA8BA] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
                       {t('crm.clients.relMattersEmpty')}
                     </p>
                   ) : (
@@ -1068,7 +1068,7 @@ export function ClientsCrmSection({
                         <div key={m.matterId} className="p-3 flex items-center justify-between gap-3">
                           <div>
                             <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{m.title}</p>
-                            <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5 font-mono">
+                            <p className="text-[#526071] dark:text-[#9AA8BA] mt-0.5 font-mono">
                               {t('crm.clients.relLawyerPrefix', {
                                 ref: m.internalRef,
                                 lawyer: m.leadLawyerName,
@@ -1088,7 +1088,7 @@ export function ClientsCrmSection({
                     <span>{t('crm.clients.relConsultsTitle', { count: selectedClientConsultations.length })}</span>
                   </h3>
                   {selectedClientConsultations.length === 0 ? (
-                    <p className="text-[#64748B] dark:text-[#94A3B8] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
+                    <p className="text-[#526071] dark:text-[#9AA8BA] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
                       {t('crm.clients.relConsultsEmpty')}
                     </p>
                   ) : (
@@ -1099,7 +1099,7 @@ export function ClientsCrmSection({
                             <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                               {con.assignedLawyerName}
                             </p>
-                            <p className="text-[#64748B] dark:text-[#94A3B8] font-mono mt-0.5">
+                            <p className="text-[#526071] dark:text-[#9AA8BA] font-mono mt-0.5">
                               {formatDigits(con.scheduledAtIso.replace('T', ' ').slice(0, 16))}
                             </p>
                           </div>
@@ -1119,7 +1119,7 @@ export function ClientsCrmSection({
                     <span>{t('crm.clients.relInvoicesTitle', { count: selectedClientInvoices.length })}</span>
                   </h3>
                   {selectedClientInvoices.length === 0 ? (
-                    <p className="text-[#64748B] dark:text-[#94A3B8] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
+                    <p className="text-[#526071] dark:text-[#9AA8BA] rounded-md border border-dashed border-[#DFD9CB] dark:border-[#222E42] p-3">
                       {t('crm.clients.relInvoicesEmpty')}
                     </p>
                   ) : (
@@ -1128,7 +1128,7 @@ export function ClientsCrmSection({
                         <div key={inv.invoiceId} className="p-3 flex items-center justify-between gap-3">
                           <div>
                             <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{inv.title}</p>
-                            <p className="text-[#64748B] dark:text-[#94A3B8] font-mono tabular-nums mt-0.5">
+                            <p className="text-[#526071] dark:text-[#9AA8BA] font-mono tabular-nums mt-0.5">
                               {t('crm.clients.relInvoiceAmount', {
                                 number: inv.invoiceNumber,
                                 amount: formatMoney(inv.totalAmount, inv.currencyUnit),

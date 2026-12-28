@@ -95,9 +95,9 @@ export function DataTable<T>({
       <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] overflow-hidden">
         <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
           {Array.from({ length: 4 }).map((_, idx) => (
-            <div key={idx} className="flex items-center gap-4 px-5 py-3.5">
+            <div key={idx} className="flex items-center gap-4 px-5 py-4">
               <div className="h-3.5 w-1/4 rounded-sm bg-[#EFEAE0] dark:bg-[#1A2538] animate-pulse" />
-              <div className="h-3.5 w-1/3 rounded-sm bg-[#F7F4EC] dark:bg-[#162032] animate-pulse" />
+              <div className="h-3.5 w-1/3 rounded-sm bg-[#F5F1E8] dark:bg-[#162032] animate-pulse" />
               <div className="h-3.5 w-1/6 rounded-sm bg-[#EFEAE0] dark:bg-[#1A2538] animate-pulse ms-auto" />
             </div>
           ))}
@@ -108,7 +108,7 @@ export function DataTable<T>({
 
   if (sortedRows.length === 0) {
     return (
-      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8">
+      <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-8 sm:p-10">
         <EmptyState
           title={resolvedEmptyTitle}
           description={resolvedEmptyDescription}
@@ -130,7 +130,7 @@ export function DataTable<T>({
         <table className="w-full border-collapse text-sm">
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead>
-            <tr className="border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs font-medium text-[#526071] dark:text-[#94A3B8]">
+            <tr className="border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs font-medium text-[#526071] dark:text-[#9AA8BA]">
               {columns.map((col) => {
                 const alignClass = col.align === 'end' ? 'text-end' : 'text-start';
                 const isSorted = sortKey === col.key;
@@ -152,7 +152,7 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => handleSort(col.key)}
-                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center gap-1.5 py-2 -my-2 px-1.5 -mx-1.5 hover:text-[#0F172A] dark:hover:text-[#F4EFE6] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] rounded-sm"
+                        className="min-h-[36px] inline-flex items-center justify-center gap-1.5 py-1.5 -my-1.5 px-1.5 -mx-1.5 hover:text-[#0F172A] dark:hover:text-[#F4EFE6] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63] rounded-sm transition-colors"
                       >
                         <span>{col.header}</span>
                         {isSorted ? (
@@ -162,7 +162,7 @@ export function DataTable<T>({
                             <ArrowDown className="h-3.5 w-3.5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                           )
                         ) : (
-                          <ArrowUpDown className="h-3.5 w-3.5 opacity-45" aria-hidden="true" />
+                          <ArrowUpDown className="h-3.5 w-3.5 opacity-50" aria-hidden="true" />
                         )}
                       </button>
                     ) : (
@@ -173,16 +173,16 @@ export function DataTable<T>({
               })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#DFD9CB] dark:divide-[#222E42]">
+          <tbody className="divide-y divide-[#E7E1D4] dark:divide-[#1D283A]">
             {visibleRows.map((row) => (
               <tr
                 key={rowKey(row)}
-                className="hover:bg-[#F7F4EC]/75 dark:hover:bg-[#151F30] transition-colors"
+                className="hover:bg-[#F7F4EC]/70 dark:hover:bg-[#141D2D] transition-colors duration-100"
               >
                 {columns.map((col) => (
                   <td
                     key={col.key}
-                    className={`px-4 py-3.5 text-[#0F172A] dark:text-[#E2E8F0] ${
+                    className={`px-4 py-3.5 align-middle text-[#0F172A] dark:text-[#E2E8F0] ${
                       col.align === 'end' ? 'text-end' : 'text-start'
                     } ${col.numeric ? 'tabular-nums font-mono text-xs' : ''}`}
                   >
@@ -196,7 +196,7 @@ export function DataTable<T>({
       </div>
 
       {pageSize && pageSize > 0 && sortedRows.length > pageSize && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs text-[#526071] dark:text-[#94A3B8]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-xs text-[#526071] dark:text-[#9AA8BA]">
           <span className="tabular-nums">
             {t('table.showingRange', {
               start: startIndex,
@@ -209,7 +209,7 @@ export function DataTable<T>({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-[#EFEAE0] dark:hover:bg-[#162032] cursor-pointer"
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-[#EFEAE0] dark:hover:bg-[#162032] transition-colors cursor-pointer"
             >
               {isEn ? (
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -218,14 +218,14 @@ export function DataTable<T>({
               )}
               <span>{t('table.prevPage')}</span>
             </button>
-            <span className="tabular-nums font-medium text-[#0F172A] dark:text-[#F4EFE6]">
+            <span className="tabular-nums font-medium text-[#0F172A] dark:text-[#F4EFE6] px-1">
               {t('table.pageOf', { page: safePage, totalPages })}
             </span>
             <button
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-[#EFEAE0] dark:hover:bg-[#162032] cursor-pointer"
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] disabled:opacity-45 disabled:cursor-not-allowed hover:bg-[#EFEAE0] dark:hover:bg-[#162032] transition-colors cursor-pointer"
             >
               <span>{t('table.nextPage')}</span>
               {isEn ? (

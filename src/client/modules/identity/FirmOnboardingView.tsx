@@ -133,7 +133,7 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
                   <p className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     {invite.firmName}
                   </p>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                     {t('onboarding.proposedRole')}{' '}
                     {invite.roles.map((r) => getRoleLabel(r, locale)).join(separator)}
                   </p>
@@ -161,7 +161,7 @@ export function FirmOnboardingView({ onCompleted }: FirmOnboardingViewProps) {
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('onboarding.createFirmTitle')}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
               {t('onboarding.createFirmDesc')}
             </p>
           </div>

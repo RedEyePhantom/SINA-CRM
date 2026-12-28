@@ -92,9 +92,9 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
         {/* Hero Section: Old Money Editorial Chambers */}
         <section className="border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#0D1420]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-22">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-              <div className="lg:col-span-6 flex flex-col gap-6">
-                <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#526071] dark:text-[#94A3B8]">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center lg:items-stretch">
+              <div className="lg:col-span-6 flex flex-col justify-center gap-6">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#526071] dark:text-[#9AA8BA]">
                   <span className="font-editorial uppercase tracking-[0.14em] text-[#8C6623] dark:text-[#D1AA63] font-semibold">
                     {t('public.heroEyebrow')}
                   </span>
@@ -111,14 +111,14 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                 </div>
 
                 <h1
-                  className={`text-3xl sm:text-4xl lg:text-[2.75rem] font-bold leading-[1.32] tracking-tight text-[#0F172A] dark:text-[#F4EFE6] [text-wrap:balance] ${
+                  className={`text-3xl sm:text-4xl lg:text-[2.75rem] font-bold leading-[1.3] tracking-tight text-[#0F172A] dark:text-[#F4EFE6] [text-wrap:balance] ${
                     isEn ? 'font-editorial' : ''
                   }`}
                 >
                   {t('public.heroTitle')}
                 </h1>
 
-                <p className="text-[15px] sm:text-base text-[#475569] dark:text-[#CBD5E1] leading-[1.9] max-w-xl">
+                <p className="text-[15px] sm:text-base text-[#414E61] dark:text-[#CBD5E1] leading-[1.85] max-w-xl">
                   {t('public.heroDesc')}
                 </p>
 
@@ -152,7 +152,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                     <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {t('public.pillarTenantTitle')}
                     </p>
-                    <p className="text-[#526071] dark:text-[#94A3B8] mt-1">
+                    <p className="text-[#526071] dark:text-[#9AA8BA] mt-1">
                       {t('public.pillarTenantDesc')}
                     </p>
                   </div>
@@ -160,7 +160,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                     <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {t('public.pillarCalendarTitle')}
                     </p>
-                    <p className="text-[#526071] dark:text-[#94A3B8] mt-1">
+                    <p className="text-[#526071] dark:text-[#9AA8BA] mt-1">
                       {t('public.pillarCalendarDesc')}
                     </p>
                   </div>
@@ -168,22 +168,23 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                     <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {t('public.pillarRbacTitle')}
                     </p>
-                    <p className="text-[#526071] dark:text-[#94A3B8] mt-1">
+                    <p className="text-[#526071] dark:text-[#9AA8BA] mt-1">
                       {t('public.pillarRbacDesc')}
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="lg:col-span-6">
-                <figure className="rounded-lg overflow-hidden border border-[#DFD9CB] dark:border-[#222E42] bg-[#101723]">
-                  <div className="relative h-64 sm:h-92 lg:h-[430px]">
+              <div className="lg:col-span-6 flex flex-col">
+                <figure className="flex-1 flex flex-col rounded-[6px] overflow-hidden border border-[#DFD9CB] dark:border-[#222E42] bg-[#101723]">
+                  <div className="relative flex-1 min-h-64 sm:min-h-[360px] lg:min-h-[420px]">
                     {!imageError ? (
                       <img
                         src={heroChambersImg}
                         alt={t('public.heroImgAlt')}
+                        referrerPolicy="no-referrer"
                         onError={() => setImageError(true)}
-                        className="w-full h-full object-cover"
+                        className="absolute inset-0 w-full h-full object-cover"
                       />
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-[#101723] text-[#F4EFE6]">
@@ -192,7 +193,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                       </div>
                     )}
                   </div>
-                  <figcaption className="px-4 py-2.5 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#101723] flex items-center justify-between text-[11px] text-[#526071] dark:text-[#94A3B8]">
+                  <figcaption className="px-4 py-2.5 border-t border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#101723] flex items-center justify-between text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                     <span className="font-editorial uppercase tracking-[0.14em] text-[#8C6623] dark:text-[#D1AA63]">
                       {t('brand.wordmarkSub')}
                     </span>
@@ -231,14 +232,14 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                   <span className="font-editorial text-sm font-semibold tracking-[0.14em] text-[#8C6623] dark:text-[#D1AA63]">
                     {item.index}
                   </span>
-                  <span className="font-mono tabular-nums text-[#526071] dark:text-[#94A3B8]">
+                  <span className="font-mono tabular-nums text-[#526071] dark:text-[#9AA8BA]">
                     {item.order}
                   </span>
                 </div>
                 <h3 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {item.title}
                 </h3>
-                <p className="text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+                <p className="text-sm text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
                   {item.detail}
                 </p>
               </article>
@@ -271,7 +272,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                   <h3 className="text-xl font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     {t('public.staffTitle')}
                   </h3>
-                  <p className="text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+                  <p className="text-sm text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
                     {t('public.staffDesc')}
                   </p>
                 </div>
@@ -297,7 +298,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                   <h3 className="text-xl font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     {t('public.portalTitle')}
                   </h3>
-                  <p className="text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+                  <p className="text-sm text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
                     {t('public.portalDesc')}
                   </p>
                 </div>
@@ -322,7 +323,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                 {t('public.secTitle')}
               </h2>
             </div>
-            <div className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#94A3B8]">
+            <div className="flex items-center gap-2 text-xs text-[#414E61] dark:text-[#9AA8BA]">
               <ShieldCheck className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
               <span>{t('public.secSummary')}</span>
             </div>
@@ -338,7 +339,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {pillar.title}
                 </h3>
-                <p className="mt-2 text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+                <p className="mt-2 text-sm text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
                   {pillar.detail}
                 </p>
               </div>
@@ -351,7 +352,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <BrandMark />
-            <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
               {t('public.footerTagline')}
             </p>
           </div>
@@ -426,7 +427,7 @@ export function PublicEntryPage({ onNavigate }: PublicEntryPageProps) {
           </>
         }
       >
-        <p className="text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+        <p className="text-sm text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
           {t('public.consultBody')}
         </p>
       </Dialog>

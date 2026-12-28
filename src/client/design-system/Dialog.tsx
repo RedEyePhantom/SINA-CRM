@@ -11,6 +11,15 @@ const SIZE_TO_MAX_WIDTH: Record<DialogSize, string> = {
   xl: 'max-w-3xl',
 };
 
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 interface DialogProps {
   open: boolean;
   onClose: () => void;
@@ -46,7 +55,31 @@ export function Dialog({
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         onClose();
+        return;
+      }
+      if (event.key === 'Tab' && panelRef.current) {
+        const focusable = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (focusable.length === 0) {
+          event.preventDefault();
+          panelRef.current.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey) {
+          if (active === first || active === panelRef.current) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     const previousOverflow = document.body.style.overflow;
@@ -66,7 +99,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#090E17]/60 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#090E17]/55 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -80,15 +113,15 @@ export function Dialog({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`w-full ${resolvedWidth} max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] flex flex-col rounded-lg border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] text-[#0F172A] dark:text-[#F4EFE6] shadow-2xl overflow-hidden focus:outline-none`}
+        className={`sina-dialog-panel w-full ${resolvedWidth} max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] flex flex-col rounded-lg border border-[#DFD9CB] dark:border-[#283750] bg-[#FDFCF9] dark:bg-[#101723] text-[#0F172A] dark:text-[#F4EFE6] overflow-hidden focus:outline-none`}
       >
         <div className="shrink-0 flex items-start justify-between gap-4 px-5 sm:px-6 py-4 border-b border-[#DFD9CB] dark:border-[#222E42]">
           <div className="flex flex-col gap-1 min-w-0">
-            <h2 id={titleId} className="text-base font-semibold leading-snug">
+            <h2 id={titleId} className="text-base font-semibold leading-snug tracking-tight">
               {title}
             </h2>
             {description && (
-              <p id={descId} className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+              <p id={descId} className="text-xs text-[#526071] dark:text-[#9AA8BA] leading-relaxed">
                 {description}
               </p>
             )}
@@ -97,7 +130,7 @@ export function Dialog({
             type="button"
             onClick={onClose}
             aria-label={t('common.closeDialogAria')}
-            className="shrink-0 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-[#64748B] hover:text-[#0F172A] hover:bg-[#EFEAE0] dark:text-[#94A3B8] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63]"
+            className="shrink-0 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-[#526071] hover:text-[#0F172A] hover:bg-[#EFEAE0] dark:text-[#9AA8BA] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

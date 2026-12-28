@@ -160,7 +160,7 @@ export function AuthModal({
         <div
           role="tablist"
           aria-label={t('auth.methodAria')}
-          className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-[5px] border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]"
         >
           {(
             [
@@ -179,10 +179,10 @@ export function AuthModal({
                 setTab(id);
                 setErrorMsg(null);
               }}
-              className={`min-h-[40px] py-2 px-2 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[38px] py-2 px-2 text-xs font-medium rounded-[4px] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63] ${
                 tab === id
-                  ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#2C3A52]'
-                  : 'text-[#526071] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                  ? 'bg-[#FDFCF9] dark:bg-[#162032] text-[#0F172A] dark:text-[#F4EFE6] border border-[#D5CCB6] dark:border-[#2C3A52]'
+                  : 'text-[#526071] dark:text-[#9AA8BA] border border-transparent hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               {label}
@@ -208,14 +208,14 @@ export function AuthModal({
 
         {tab === 'google' ? (
           <div className="flex flex-col gap-4">
-            <div className="rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 flex flex-col gap-2">
+            <div className="rounded-[5px] border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('auth.googleTitle')}
                 </span>
                 <StatusBadge tone="success" label={t('auth.googleBadge')} />
               </div>
-              <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+              <p className="text-xs text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
                 {t('auth.googleDesc')}
               </p>
             </div>

@@ -16,7 +16,7 @@ export function TestDataBadge({
   }
 
   return (
-    <span className="inline-flex items-center gap-1 rounded-sm border border-[#DFD0AF] dark:border-[#493A1D] bg-[#FAF4E6] dark:bg-[#1E180D] px-1.5 py-0.5 text-[10px] font-medium text-[#735118] dark:text-[#D1AA63] whitespace-nowrap shrink-0">
+    <span className="inline-flex items-center gap-1 rounded-[3px] border border-[#E2D4B6] dark:border-[#493A1D] bg-[#FAF4E6] dark:bg-[#1E180D] px-1.5 py-0.5 text-[10px] font-medium leading-tight text-[#735118] dark:text-[#D1AA63] whitespace-nowrap shrink-0">
       <FlaskConical className="h-3 w-3 shrink-0" aria-hidden="true" />
       <span>{t('common.testBadge')}</span>
     </span>

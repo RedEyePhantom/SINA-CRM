@@ -490,7 +490,7 @@ export function TasksSection({
               <span
                 className={`font-medium ${
                   row.status === 'DONE'
-                    ? 'line-through text-[#64748B] dark:text-[#94A3B8]'
+                    ? 'line-through text-[#526071] dark:text-[#9AA8BA]'
                     : 'text-[#0F172A] dark:text-[#F4EFE6]'
                 }`}
               >
@@ -498,14 +498,14 @@ export function TasksSection({
               </span>
               <TestDataBadge id={row.taskId} />
               {row.recurrence !== 'NONE' && (
-                <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-sm border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-[#475569] dark:text-[#CBD5E1]">
+                <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-sm border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-[#414E61] dark:text-[#CBD5E1]">
                   <Repeat className="h-3 w-3" aria-hidden="true" />
                   {getTaskRecurrenceLabel(row.recurrence, locale)}
                 </span>
               )}
               {overdue && <StatusBadge tone="danger" label={t('schedule.tasks.overdueTag')} />}
             </div>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
               {row.matterInternalRef
                 ? `${row.matterInternalRef} — ${row.matterTitle}`
                 : t('schedule.tasks.generalTaskLabel')}
@@ -619,7 +619,7 @@ export function TasksSection({
               label={getDeadlineSourceLabel(row.sourceType, locale)}
             />
           </div>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
             {row.matterInternalRef} — {row.matterTitle}
           </p>
           {row.holidayAdjusted && row.adjustedHolidaysNote && (
@@ -640,7 +640,7 @@ export function TasksSection({
           <span className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
             {formatDigits(row.dueDateJalali)}
           </span>
-          <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+          <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
             {t('schedule.dl.baseDaysMeta', {
               date: formatDigits(row.baseDateJalali),
               days: row.statutoryDays,
@@ -657,7 +657,7 @@ export function TasksSection({
           <div className="flex flex-col gap-0.5">
             <StatusBadge tone="success" label={t('schedule.dl.verifiedByCounsel')} />
             {row.verifiedByName && (
-              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+              <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                 {row.verifiedByName}
               </span>
             )}
@@ -791,7 +791,7 @@ export function TasksSection({
               className={`pb-2 text-xs font-medium border-b-2 -mb-[13px] transition-colors cursor-pointer ${
                 activeTab === 'tasks'
                   ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                  : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                  : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               {t('schedule.tasks.tabTasks', { count: tasks.length })}
@@ -804,7 +804,7 @@ export function TasksSection({
               className={`pb-2 text-xs font-medium border-b-2 -mb-[13px] transition-colors cursor-pointer ${
                 activeTab === 'deadlines'
                   ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                  : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                  : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               {t('schedule.tasks.tabDeadlines', { count: deadlines.length })}

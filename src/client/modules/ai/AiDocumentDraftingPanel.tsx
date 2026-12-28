@@ -485,7 +485,7 @@ export function AiDocumentDraftingPanel({
               <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {t('ai.analysisTitle')}
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                 {t('ai.analysisDesc')}
               </p>
             </div>
@@ -592,7 +592,7 @@ export function AiDocumentDraftingPanel({
                   <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     {t('ai.analysisReportTitle', { title: analysisResult.documentTitle })}
                   </h3>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                     {getAiAnalysisFocusLabel(analysisResult.focusMode, locale)} ·{' '}
                     {t('ai.sessionModelMeta', { model: analysisResult.modelName })}
                   </p>
@@ -655,7 +655,7 @@ export function AiDocumentDraftingPanel({
                     {t('ai.keyFactsTitle')}
                   </span>
                   {analysisResult.extractedFactsFa.length === 0 ? (
-                    <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="mt-2 text-xs text-[#526071] dark:text-[#9AA8BA]">
                       {t('ai.keyFactsEmpty')}
                     </p>
                   ) : (
@@ -672,7 +672,7 @@ export function AiDocumentDraftingPanel({
                     {t('ai.timelineTitle')}
                   </span>
                   {analysisResult.timelineItems.length === 0 ? (
-                    <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="mt-2 text-xs text-[#526071] dark:text-[#9AA8BA]">
                       {t('ai.timelineEmpty')}
                     </p>
                   ) : (
@@ -752,7 +752,7 @@ export function AiDocumentDraftingPanel({
         {loadingDrafts ? (
           <LoadingState label={t('ai.loadingDrafts')} />
         ) : drafts.length === 0 ? (
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-4">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA] py-4">
             {t('ai.draftsEmpty')}
           </p>
         ) : (
@@ -780,12 +780,12 @@ export function AiDocumentDraftingPanel({
                       </span>
                       <TestDataBadge id={d.draftId} />
                     </div>
-                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8] shrink-0">
+                    <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA] shrink-0">
                       {t('ai.versionShort', { version: d.currentVersionNumber })}
                     </span>
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                       {getAiDraftTypeLabel(d.documentType, locale)}
                     </span>
                     <StatusBadge
@@ -828,7 +828,7 @@ export function AiDocumentDraftingPanel({
                   </h3>
                   <TestDataBadge id={selectedDraft.draftId} />
                 </div>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                   {t('ai.draftHeaderMeta', {
                     docType: getAiDraftTypeLabel(selectedDraft.documentType, locale),
                     version: selectedDraft.currentVersionNumber,
@@ -904,7 +904,7 @@ export function AiDocumentDraftingPanel({
                   placeholder={t('ai.manualChangeSummaryPlaceholder')}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                     {t('ai.manualChangeHint')}
                   </span>
                   <Button
@@ -976,7 +976,7 @@ export function AiDocumentDraftingPanel({
                     )}
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                     <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>{t('ai.draftApprovalLockNotice')}</span>
                   </div>
@@ -996,7 +996,7 @@ export function AiDocumentDraftingPanel({
               {loadingVersions ? (
                 <LoadingState label={t('ai.loadingVersions')} />
               ) : versions.length === 0 ? (
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('ai.versionsEmpty')}</p>
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('ai.versionsEmpty')}</p>
               ) : (
                 <div className="divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
                   {versions.map((ver) => (
@@ -1016,7 +1016,7 @@ export function AiDocumentDraftingPanel({
                             <StatusBadge tone="info" label={t('ai.activeVersionBadge')} showIcon={false} />
                           )}
                         </div>
-                        <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                        <div className="flex items-center gap-2 text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                           <Clock className="h-3 w-3" aria-hidden="true" />
                           <span>
                             {ver.authorName} ·{' '}

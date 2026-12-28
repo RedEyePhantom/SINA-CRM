@@ -72,7 +72,7 @@ export function PortalMattersSection() {
             <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.title}</p>
             <TestDataBadge id={row.matterId} />
           </div>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
             {t('matters.portal.lawyerMeta', {
               category: getMatterCategoryLabel(row.category, locale),
               lawyer: row.leadLawyerName,
@@ -134,14 +134,14 @@ export function PortalMattersSection() {
               </h2>
               <TestDataBadge id={activeMatter.matterId} />
             </div>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('matters.portal.detailMeta', {
                 category: getMatterCategoryLabel(activeMatter.category, locale),
                 lawyer: activeMatter.leadLawyerName,
               })}
             </p>
             {activeMatter.description && (
-              <p className="mt-3 text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+              <p className="mt-3 text-sm text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
                 {activeMatter.description}
               </p>
             )}
@@ -172,7 +172,7 @@ export function PortalMattersSection() {
                       </span>
                       <StatusBadge tone="info" label={getProceedingStatusLabel(p.status, locale)} />
                     </div>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+                    <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                       {getProceedingStageLabel(p.stage, locale)} · {p.courtName}
                       {p.branchName ? t('matters.procBranchSuffix', { branch: p.branchName }) : ''}
                     </p>
@@ -180,7 +180,7 @@ export function PortalMattersSection() {
                 ))}
 
                 {caseReferences.map((refItem) => (
-                  <div key={refItem.referenceId} className="pt-3 text-xs text-[#475569] dark:text-[#CBD5E1]">
+                  <div key={refItem.referenceId} className="pt-3 text-xs text-[#414E61] dark:text-[#CBD5E1]">
                     {t('matters.portal.officialCaseNoPrefix')}{' '}
                     <span className="font-mono font-semibold">{refItem.officialCaseNumber}</span> ({refItem.courtName})
                   </div>
@@ -197,7 +197,7 @@ export function PortalMattersSection() {
               </h3>
             </div>
             {loadingDetails && events.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('common.loading')}</p>
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('common.loading')}</p>
             ) : events.length === 0 ? (
               <EmptyState
                 title={t('matters.portal.timelineEmptyTitle')}
@@ -211,14 +211,14 @@ export function PortalMattersSection() {
                       <span className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] min-w-0 truncate">
                         {evt.title}
                       </span>
-                      <span className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8] shrink-0">
+                      <span className="font-mono text-xs text-[#526071] dark:text-[#9AA8BA] shrink-0">
                         {formatDigits(evt.occurredDateJalali)}
                       </span>
                     </div>
-                    <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
+                    <p className="text-xs text-[#414E61] dark:text-[#CBD5E1] leading-relaxed">
                       {evt.description}
                     </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                       {getMatterEventTypeLabel(evt.eventType, locale)}
                       {evt.createdAt ? ` · ${formatDateTime(evt.createdAt.toDate())}` : ''}
                     </p>
@@ -239,7 +239,7 @@ export function PortalMattersSection() {
           <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
             {t('matters.portal.titleCount', { count: matters.length })}
           </h2>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
             {t('matters.portal.subtitle')}
           </p>
         </div>

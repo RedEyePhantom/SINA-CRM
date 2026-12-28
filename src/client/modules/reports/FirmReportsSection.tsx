@@ -58,12 +58,12 @@ function MetricTile({
 }) {
   return (
     <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-5 min-w-0">
-      <p className="text-xs text-[#526071] dark:text-[#94A3B8]">{label}</p>
+      <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{label}</p>
       <p className="mt-2 text-2xl font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
         {value}
       </p>
       {sublabel && (
-        <p className="mt-1.5 text-xs text-[#475569] dark:text-[#CBD5E1] tabular-nums">{sublabel}</p>
+        <p className="mt-1.5 text-xs text-[#414E61] dark:text-[#CBD5E1] tabular-nums">{sublabel}</p>
       )}
     </div>
   );
@@ -445,7 +445,7 @@ export function FirmReportsSection() {
       render: (r) => (
         <div>
           <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{r.displayName}</p>
-          <p className="text-xs text-[#526071] dark:text-[#94A3B8]">{r.roleSummary}</p>
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{r.roleSummary}</p>
         </div>
       ),
     },
@@ -581,7 +581,7 @@ export function FirmReportsSection() {
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('reports.headerTitle', { firm: activeFirm.name })}
             </h2>
-            <p className="mt-1 text-xs text-[#526071] dark:text-[#94A3B8]">
+            <p className="mt-1 text-xs text-[#526071] dark:text-[#9AA8BA]">
               {t('reports.headerDesc')}
             </p>
           </div>
@@ -590,7 +590,7 @@ export function FirmReportsSection() {
               aria-label={t('reports.timeframeAria')}
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value as ReportTimeframe)}
-              className="min-h-[38px] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] px-3 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#8C6623]/35 dark:focus:ring-[#D1AA63]/35"
+              className="sina-select-chevron min-h-[36px] rounded-[5px] border border-[#DFD9CB] dark:border-[#26354C] bg-[#F7F4EC] dark:bg-[#0D1420] ps-3 pe-8 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6623]/25 dark:focus-visible:ring-[#D1AA63]/25 focus:border-[#8C6623] dark:focus:border-[#D1AA63]"
             >
               {REPORT_TIMEFRAMES.map((tf) => (
                 <option key={tf} value={tf}>
@@ -632,7 +632,7 @@ export function FirmReportsSection() {
               className={`inline-flex items-center gap-1.5 pb-3 border-b-2 -mb-px text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === tab
                   ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                  : 'border-transparent text-[#526071] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                  : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               {tabIcons[tab]}
@@ -702,7 +702,7 @@ export function FirmReportsSection() {
                         <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                           {item.label}
                         </span>
-                        <span className="font-mono tabular-nums text-[#475569] dark:text-[#CBD5E1]">
+                        <span className="font-mono tabular-nums text-[#414E61] dark:text-[#CBD5E1]">
                           {formatDigits(item.count)} ({formatDigits(item.percent)}
                           {pctSuffix})
                         </span>
@@ -725,7 +725,7 @@ export function FirmReportsSection() {
               </h3>
               <div className="grid grid-cols-2 divide-x rtl:divide-x-reverse divide-y divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] text-sm">
                 <div className="p-3.5">
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('reports.funnelTotalInquiries')}
                   </p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
@@ -733,7 +733,7 @@ export function FirmReportsSection() {
                   </p>
                 </div>
                 <div className="p-3.5">
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('reports.funnelPendingConflicts')}
                   </p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-[#991B1B] dark:text-[#FCA5A5]">
@@ -743,7 +743,7 @@ export function FirmReportsSection() {
                   </p>
                 </div>
                 <div className="p-3.5">
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('reports.funnelConfirmedConflicts')}
                   </p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
@@ -753,7 +753,7 @@ export function FirmReportsSection() {
                   </p>
                 </div>
                 <div className="p-3.5">
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('reports.funnelScheduledConsultations')}
                   </p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
@@ -857,7 +857,7 @@ export function FirmReportsSection() {
       {/* Lawyer Workload */}
       {activeTab === 'workload' && (
         <section className="flex flex-col gap-4">
-          <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 text-xs text-[#475569] dark:text-[#CBD5E1]">
+          <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] p-4 text-xs text-[#414E61] dark:text-[#CBD5E1]">
             {t('reports.workloadAdvisoryBanner')}
           </div>
           <DataTable

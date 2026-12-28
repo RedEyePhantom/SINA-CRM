@@ -179,7 +179,7 @@ export function PortalInvoicesSection() {
               </h2>
               <StatusBadge tone="warning" label={t('finance.portalSandboxBadge')} />
             </div>
-            <p className="mt-1 text-xs text-[#526071] dark:text-[#94A3B8] leading-relaxed">
+            <p className="mt-1 text-xs text-[#526071] dark:text-[#9AA8BA] leading-relaxed">
               {t('finance.portalDesc')}
             </p>
           </div>
@@ -191,19 +191,19 @@ export function PortalInvoicesSection() {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420]">
           <div className="p-4">
-            <p className="text-xs text-[#526071] dark:text-[#94A3B8]">{t('finance.portalKpiInvoiced')}</p>
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('finance.portalKpiInvoiced')}</p>
             <p className="mt-1 text-base font-bold text-[#0F172A] dark:text-[#F4EFE6] tabular-nums">
               {formatMoney(summary.totalInvoiced, currencyUnit)}
             </p>
           </div>
           <div className="p-4">
-            <p className="text-xs text-[#526071] dark:text-[#94A3B8]">{t('finance.portalKpiPaid')}</p>
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('finance.portalKpiPaid')}</p>
             <p className="mt-1 text-base font-bold text-[#14533C] dark:text-[#6EE7B7] tabular-nums">
               {formatMoney(summary.totalCollected, currencyUnit)}
             </p>
           </div>
           <div className="p-4">
-            <p className="text-xs text-[#526071] dark:text-[#94A3B8]">{t('finance.portalKpiOutstanding')}</p>
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('finance.portalKpiOutstanding')}</p>
             <p className="mt-1 text-base font-bold text-[#8C6623] dark:text-[#D1AA63] tabular-nums">
               {formatMoney(summary.totalOutstanding, currencyUnit)}
             </p>
@@ -255,7 +255,7 @@ export function PortalInvoicesSection() {
                     <p className="mt-1.5 text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                       {inv.title}
                     </p>
-                    <div className="mt-1.5 flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8] tabular-nums">
+                    <div className="mt-1.5 flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA] tabular-nums">
                       <span>
                         {t('finance.portalDueLabel', {
                           date: formatRecordDueDate(inv.dueDateGregorian, inv.dueDateJalali),
@@ -295,7 +295,7 @@ export function PortalInvoicesSection() {
                   <h3 className="mt-2 text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     {selectedInvoice.title}
                   </h3>
-                  <p className="mt-1 text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="mt-1 text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('finance.portalDetailMeta', {
                       type: getInvoiceTypeLabel(selectedInvoice.invoiceType, locale),
                       issued:
@@ -333,7 +333,7 @@ export function PortalInvoicesSection() {
 
               <div className="overflow-x-auto rounded-md border border-[#DFD9CB] dark:border-[#222E42]">
                 <table className="w-full text-xs">
-                  <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#526071] dark:text-[#94A3B8]">
+                  <thead className="bg-[#F7F4EC] dark:bg-[#0D1420] text-[#526071] dark:text-[#9AA8BA]">
                     <tr>
                       <th className="px-3 py-2.5 text-start font-medium">{t('finance.colItemDesc')}</th>
                       <th className="px-3 py-2.5 text-center font-medium">{t('finance.colItemQty')}</th>
@@ -382,7 +382,7 @@ export function PortalInvoicesSection() {
                             <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                               {formatInstallmentLabel(inst, selectedInstallments.length)}
                             </span>
-                            <span className="ms-2 text-[#526071] dark:text-[#94A3B8]">
+                            <span className="ms-2 text-[#526071] dark:text-[#9AA8BA]">
                               {t('finance.dueLabel', {
                                 date: formatRecordDueDate(inst.dueDateGregorian, inst.dueDateJalali),
                               })}
@@ -431,7 +431,7 @@ export function PortalInvoicesSection() {
                   {t('finance.portalPaymentsHeading')}
                 </h4>
                 {selectedPayments.length === 0 ? (
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('finance.portalNoPaymentsYet')}
                   </p>
                 ) : (
@@ -446,12 +446,12 @@ export function PortalInvoicesSection() {
                           <span>{getPaymentEntryKindLabel(pay.entryKind, locale)}</span>
                           <span>· {getPaymentMethodLabel(pay.paymentMethod, locale)}</span>
                           <TestDataBadge id={pay.paymentId} />
-                          <span className="font-mono text-[#526071] dark:text-[#94A3B8]">
+                          <span className="font-mono text-[#526071] dark:text-[#9AA8BA]">
                             ({pay.trackingRef})
                           </span>
                         </div>
                         <div className="flex items-center gap-3 tabular-nums">
-                          <span className="text-[#526071] dark:text-[#94A3B8]">
+                          <span className="text-[#526071] dark:text-[#9AA8BA]">
                             {isEn && pay.createdAt
                               ? formatDate(pay.createdAt.toDate())
                               : formatDigits(pay.paidDateJalali)}
@@ -502,14 +502,14 @@ export function PortalInvoicesSection() {
           <div className="flex flex-col gap-3 text-xs">
             <div className="rounded-md bg-[#F7F4EC] dark:bg-[#0D1420] border border-[#DFD9CB] dark:border-[#222E42] p-3.5 flex flex-col gap-2">
               <div className="flex justify-between">
-                <span className="text-[#526071] dark:text-[#94A3B8]">
+                <span className="text-[#526071] dark:text-[#9AA8BA]">
                   {t('finance.portalCheckoutInvNum')}
                 </span>
                 <span className="font-mono font-bold">{checkoutTarget.invoice.invoiceNumber}</span>
               </div>
               {checkoutTarget.installment && (
                 <div className="flex justify-between">
-                  <span className="text-[#526071] dark:text-[#94A3B8]">
+                  <span className="text-[#526071] dark:text-[#9AA8BA]">
                     {t('finance.portalCheckoutFor')}
                   </span>
                   <span className="font-medium">
@@ -521,7 +521,7 @@ export function PortalInvoicesSection() {
                 </div>
               )}
               <div className="flex justify-between pt-2 border-t border-[#DFD9CB] dark:border-[#222E42]">
-                <span className="text-[#526071] dark:text-[#94A3B8]">
+                <span className="text-[#526071] dark:text-[#9AA8BA]">
                   {t('finance.portalCheckoutAmount')}
                 </span>
                 <span className="font-bold text-sm text-[#14533C] dark:text-[#6EE7B7] tabular-nums">

@@ -437,7 +437,7 @@ export function CalendarSection({
                     className={`py-2 text-center text-xs font-semibold rounded-sm ${
                       idx === 6
                         ? 'text-[#991B1B] dark:text-[#FCA5A5] bg-[#FDF2F2] dark:bg-[#281214]'
-                        : 'text-[#475569] dark:text-[#CBD5E1] bg-[#F7F4EC] dark:bg-[#0D1420]'
+                        : 'text-[#414E61] dark:text-[#CBD5E1] bg-[#F7F4EC] dark:bg-[#0D1420]'
                     }`}
                   >
                     {dayName}
@@ -497,7 +497,7 @@ export function CalendarSection({
                           {formatDigits(cell.jalaliDay)}
                         </span>
                         {totalItems > 0 && (
-                          <span className="text-[10px] font-mono text-[#64748B] dark:text-[#94A3B8]">
+                          <span className="text-[10px] font-mono text-[#526071] dark:text-[#9AA8BA]">
                             {t('schedule.cal.cellItemsCount', { count: totalItems })}
                           </span>
                         )}
@@ -543,7 +543,7 @@ export function CalendarSection({
                 <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('schedule.cal.dayTitle', { date: formatDigits(selectedDayParts.jalaliYmd) })}
                 </h3>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                   {locale === 'en' ? selectedDayParts.monthNameEn : selectedDayParts.monthNameFa}{' '}
                   {formatDigits(selectedDayParts.year)}
                 </p>
@@ -581,7 +581,7 @@ export function CalendarSection({
                         label={d.isVerified ? t('overview.verifiedBadge') : t('overview.needsVerificationBadge')}
                       />
                     </div>
-                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                       {t('schedule.cal.matterPrefix', { ref: d.matterInternalRef })}
                     </span>
                   </div>
@@ -601,7 +601,7 @@ export function CalendarSection({
                         label={getCalendarEventStatusLabel(ev.status, locale)}
                       />
                     </div>
-                    <p className="text-[11px] text-[#475569] dark:text-[#CBD5E1] inline-flex items-center gap-1.5">
+                    <p className="text-[11px] text-[#414E61] dark:text-[#CBD5E1] inline-flex items-center gap-1.5">
                       <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
                       {t('schedule.cal.timeRange', {
                         start: formatDigits(ev.startTime),
@@ -609,7 +609,7 @@ export function CalendarSection({
                       })}{' '}
                       · {getCalendarEventKindLabel(ev.eventKind, locale)}
                     </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] inline-flex flex-wrap items-center gap-1.5">
+                    <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] inline-flex flex-wrap items-center gap-1.5">
                       <UserCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
                       {t('schedule.cal.lawyerPrefix', { name: ev.assignedLawyerName })}
                       {ev.location ? (
@@ -667,7 +667,7 @@ export function CalendarSection({
                     <span className="text-xs font-semibold text-[#14533C] dark:text-[#6EE7B7]">
                       {c.title}
                     </span>
-                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                       {t('schedule.cal.consultTimeMeta', {
                         start: formatDigits(c.startTime),
                         end: formatDigits(c.endTime),
@@ -681,7 +681,7 @@ export function CalendarSection({
                     <span className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                       {t('schedule.cal.taskPrefix', { title: task.title })}
                     </span>
-                    <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                       {t('schedule.cal.assigneePrefix', { name: task.assigneeName })}
                     </span>
                   </div>

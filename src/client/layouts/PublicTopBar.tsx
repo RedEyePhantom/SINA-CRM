@@ -43,7 +43,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
         {/* Zone 2: Minimal single-line navigation links */}
         <nav
           aria-label={t('public.navAria')}
-          className="hidden lg:flex items-center gap-8 text-[13px] font-medium text-[#475569] dark:text-[#CBD5E1]"
+          className="hidden lg:flex items-center gap-8 text-[13px] font-medium text-[#414E61] dark:text-[#CBD5E1]"
         >
           <a
             href="#capabilities"
@@ -51,7 +51,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
               e.preventDefault();
               handleAnchor('capabilities');
             }}
-            className="hover:text-[#0F172A] dark:hover:text-[#F4EFE6] transition-colors whitespace-nowrap shrink-0"
+            className="hover:text-[#0F172A] dark:hover:text-[#F4EFE6] hover:underline underline-offset-8 decoration-[#8C6623]/60 dark:decoration-[#D1AA63]/60 transition-colors whitespace-nowrap shrink-0"
           >
             {t('public.navArchitecture')}
           </a>
@@ -61,7 +61,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
               e.preventDefault();
               handleAnchor('experiences');
             }}
-            className="hover:text-[#0F172A] dark:hover:text-[#F4EFE6] transition-colors whitespace-nowrap shrink-0"
+            className="hover:text-[#0F172A] dark:hover:text-[#F4EFE6] hover:underline underline-offset-8 decoration-[#8C6623]/60 dark:decoration-[#D1AA63]/60 transition-colors whitespace-nowrap shrink-0"
           >
             {t('public.navWorkspacePortal')}
           </a>
@@ -71,14 +71,14 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
               e.preventDefault();
               handleAnchor('security');
             }}
-            className="hover:text-[#0F172A] dark:hover:text-[#F4EFE6] transition-colors whitespace-nowrap shrink-0"
+            className="hover:text-[#0F172A] dark:hover:text-[#F4EFE6] hover:underline underline-offset-8 decoration-[#8C6623]/60 dark:decoration-[#D1AA63]/60 transition-colors whitespace-nowrap shrink-0"
           >
             {t('public.navSecurity')}
           </a>
           <button
             type="button"
             onClick={() => onNavigate('workspace', 'design-kit')}
-            className="hover:text-[#0F172A] dark:hover:text-[#F4EFE6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hover:text-[#0F172A] dark:hover:text-[#F4EFE6] hover:underline underline-offset-8 decoration-[#8C6623]/60 dark:decoration-[#D1AA63]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {t('public.navDesignSystem')}
           </button>
@@ -90,7 +90,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
             type="button"
             onClick={toggleLocale}
             title={t('shell.switchLangAria')}
-            className="hidden sm:inline-flex min-h-[36px] px-2.5 items-center justify-center rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] text-xs font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#EFEAE0] dark:text-[#CBD5E1] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="hidden sm:inline-flex min-h-[34px] px-2.5 items-center justify-center rounded-[5px] border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] text-xs font-medium text-[#414E61] hover:text-[#0F172A] hover:bg-[#EFEAE0] hover:border-[#CFC5AF] dark:text-[#CBD5E1] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63]"
           >
             <span>{t('shell.switchLangLabel')}</span>
             <span className="sr-only"> ({t('shell.switchLangAria')})</span>
@@ -100,7 +100,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? t('shell.themeSwitchLightAria') : t('shell.themeSwitchDarkAria')}
-            className="hidden sm:inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] text-[#475569] hover:text-[#0F172A] hover:bg-[#EFEAE0] dark:text-[#CBD5E1] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] transition-colors cursor-pointer"
+            className="hidden sm:inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-[5px] border border-[#DFD9CB] dark:border-[#26354C] bg-[#FDFCF9] dark:bg-[#101723] text-[#414E61] hover:text-[#0F172A] hover:bg-[#EFEAE0] hover:border-[#CFC5AF] dark:text-[#CBD5E1] dark:hover:text-[#F4EFE6] dark:hover:bg-[#162032] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63]"
           >
             {theme === 'dark' ? (
               <Sun className="h-4 w-4 text-[#D1AA63]" aria-hidden="true" />
@@ -118,7 +118,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? t('public.closeMenuAria') : t('public.openMenuAria')}
             aria-expanded={mobileOpen}
-            className="lg:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md text-[#475569] hover:bg-[#EFEAE0] dark:text-[#CBD5E1] dark:hover:bg-[#162032] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63]"
+            className="lg:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md text-[#414E61] hover:bg-[#EFEAE0] dark:text-[#CBD5E1] dark:hover:bg-[#162032] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#8C6623] dark:focus-visible:outline-[#D1AA63]"
           >
             {mobileOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
           </button>
@@ -128,7 +128,7 @@ export function PublicTopBar({ onNavigate, onOpenAuthNotice }: PublicTopBarProps
       {mobileOpen && (
         <nav
           aria-label={t('public.mobileNavAria')}
-          className="lg:hidden absolute inset-x-0 top-full border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] shadow-lg px-4 py-4 flex flex-col gap-1.5 text-sm font-medium text-[#334155] dark:text-[#E2E8F0]"
+          className="lg:hidden absolute inset-x-0 top-full border-b border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] sina-popover-surface px-4 py-4 flex flex-col gap-1.5 text-sm font-medium text-[#334155] dark:text-[#E2E8F0]"
         >
           <button
             type="button"

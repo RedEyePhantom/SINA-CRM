@@ -483,7 +483,7 @@ export function DocumentsSection() {
               />
             )}
           </div>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
             {row.matterInternalRef ? `${row.matterInternalRef} — ${row.matterTitle}` : t('docs.internalFirmDoc')}
             {row.latestFileName ? ` · ${row.latestFileName}` : ''}
           </p>
@@ -515,13 +515,13 @@ export function DocumentsSection() {
           <div className="flex flex-col text-xs font-mono">
             <span>{t('docs.versionNumberLabel', { num: row.currentVersionNumber })}</span>
             {typeof row.latestSizeBytes === 'number' && (
-              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+              <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                 {formatDigits(formatFileSizeFa(row.latestSizeBytes, locale))}
               </span>
             )}
           </div>
         ) : (
-          <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('docs.awaitingClientFile')}</span>
+          <span className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('docs.awaitingClientFile')}</span>
         ),
     },
     {
@@ -707,7 +707,7 @@ export function DocumentsSection() {
               </h2>
               <TestDataBadge id={selectedDoc.docId} />
             </div>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
               {t('docs.metaLine', {
                 category: getDocumentCategoryLabel(selectedDoc.category, locale),
                 matterText: selectedDoc.matterInternalRef
@@ -743,13 +743,13 @@ export function DocumentsSection() {
                   {t('docs.versionsTitleCount', { count: versions.length })}
                 </h3>
               </div>
-              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+              <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                 {t('docs.versionsImmutableBadge')}
               </span>
             </div>
 
             {loadingDetails && versions.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('docs.versionsLoading')}</p>
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('docs.versionsLoading')}</p>
             ) : versions.length === 0 ? (
               <EmptyState
                 title={t('docs.versionsEmptyTitle')}
@@ -780,13 +780,13 @@ export function DocumentsSection() {
                         {t('docs.getFileBtn')}
                       </Button>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#526071] dark:text-[#9AA8BA]">
                       <span>
                         {t('docs.fileSizeLabel', { size: formatDigits(formatFileSizeFa(ver.sizeBytes, locale)) })}
                       </span>
                       <span className="font-mono text-[11px]">SHA-256: {ver.sha256.slice(0, 12)}…</span>
                     </div>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                       {t('docs.uploadedByMeta', { author: ver.uploadedByName })}
                       {ver.uploadedAt ? ` · ${formatDateTime(ver.uploadedAt.toDate())}` : ''}
                     </p>
@@ -805,7 +805,7 @@ export function DocumentsSection() {
                   <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                     {t('docs.ocrPanelTitle')}
                   </h3>
-                  <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                     {t('docs.ocrPanelSubtitle')}
                   </p>
                 </div>
@@ -856,7 +856,7 @@ export function DocumentsSection() {
                       label={confidenceLabel(latestOcr.confidenceLevel)}
                     />
                   </div>
-                  <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  <span className="font-mono text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                     {latestOcr.modelName}
                   </span>
                 </div>
@@ -879,9 +879,9 @@ export function DocumentsSection() {
                         {t('docs.ocrDatesTitle')}
                       </p>
                       {latestOcr.detectedDates.length === 0 ? (
-                        <span className="text-[#64748B] dark:text-[#94A3B8]">{t('docs.ocrNoneFound')}</span>
+                        <span className="text-[#526071] dark:text-[#9AA8BA]">{t('docs.ocrNoneFound')}</span>
                       ) : (
-                        <ul className="list-disc list-inside space-y-0.5 text-[#475569] dark:text-[#CBD5E1]">
+                        <ul className="list-disc list-inside space-y-0.5 text-[#414E61] dark:text-[#CBD5E1]">
                           {latestOcr.detectedDates.map((dt, idx) => (
                             <li key={`${dt}_${idx}`}>{dt}</li>
                           ))}
@@ -893,9 +893,9 @@ export function DocumentsSection() {
                         {t('docs.ocrPartiesTitle')}
                       </p>
                       {latestOcr.detectedParties.length === 0 ? (
-                        <span className="text-[#64748B] dark:text-[#94A3B8]">{t('docs.ocrNoneFound')}</span>
+                        <span className="text-[#526071] dark:text-[#9AA8BA]">{t('docs.ocrNoneFound')}</span>
                       ) : (
-                        <ul className="list-disc list-inside space-y-0.5 text-[#475569] dark:text-[#CBD5E1]">
+                        <ul className="list-disc list-inside space-y-0.5 text-[#414E61] dark:text-[#CBD5E1]">
                           {latestOcr.detectedParties.map((party, idx) => (
                             <li key={`${party}_${idx}`}>{party}</li>
                           ))}
@@ -930,7 +930,7 @@ export function DocumentsSection() {
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('docs.titleCount', { count: documents.length })}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('docs.subtitle')}
             </p>
           </div>
@@ -961,7 +961,7 @@ export function DocumentsSection() {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 mb-5">
           <div className="md:col-span-5 relative">
             <Search
-              className="h-4 w-4 text-[#64748B] dark:text-[#94A3B8] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+              className="h-4 w-4 text-[#526071] dark:text-[#9AA8BA] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -970,7 +970,7 @@ export function DocumentsSection() {
               placeholder={t('docs.searchPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full min-h-[40px] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] ps-9 pe-3 py-2 text-xs text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#64748B]/70 focus:outline-none focus:border-[#8C6623] focus:ring-2 focus:ring-[#8C6623]/20"
+              className="w-full min-h-[40px] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] ps-9 pe-3 py-2 text-xs text-[#0F172A] dark:text-[#F4EFE6] placeholder:text-[#526071]/70 focus:outline-none focus:border-[#8C6623] focus:ring-2 focus:ring-[#8C6623]/20"
             />
           </div>
 

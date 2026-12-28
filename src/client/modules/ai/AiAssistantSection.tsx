@@ -605,7 +605,7 @@ export function AiAssistantSection() {
       key: 'modelName',
       header: t('ai.auditColModelMatter'),
       render: (row) => (
-        <div className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+        <div className="text-xs text-[#526071] dark:text-[#9AA8BA]">
           <span className="font-mono text-[#0F172A] dark:text-[#F4EFE6]">{row.modelName}</span>
           {row.matterInternalRef ? ` · ${row.matterInternalRef}` : ''}
         </div>
@@ -615,7 +615,7 @@ export function AiAssistantSection() {
       key: 'createdAt',
       header: t('ai.auditColCreatedAt'),
       render: (row) => (
-        <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+        <span className="text-xs text-[#526071] dark:text-[#9AA8BA]">
           {row.createdAt ? formatDateTime(row.createdAt.toDate()) : t('ai.auditRecording')}
         </span>
       ),
@@ -656,7 +656,7 @@ export function AiAssistantSection() {
               <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {t('ai.headerTitle')}
               </h2>
-              <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="mt-1 text-xs text-[#526071] dark:text-[#9AA8BA]">
                 {t('ai.headerDesc')}
               </p>
             </div>
@@ -695,7 +695,7 @@ export function AiAssistantSection() {
               className={`inline-flex items-center gap-1.5 pb-3 border-b-2 -mb-px text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === id
                   ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                  : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                  : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
               }`}
             >
               {icon}
@@ -731,7 +731,7 @@ export function AiAssistantSection() {
             </div>
 
             {sessions.length === 0 ? (
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] py-4">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] py-4">
                 {t('ai.sessionsEmpty')}
               </p>
             ) : (
@@ -756,11 +756,11 @@ export function AiAssistantSection() {
                           </span>
                           <TestDataBadge id={s.sessionId} />
                         </div>
-                        <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8] shrink-0">
+                        <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA] shrink-0">
                           {t('ai.turnsCount', { count: s.messageCount })}
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                      <p className="mt-1 text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                         {getAiTaskModeLabel(s.taskMode, locale)}
                         {s.matterInternalRef ? ` · ${s.matterInternalRef}` : ''}
                       </p>
@@ -784,7 +784,7 @@ export function AiAssistantSection() {
                       </h3>
                       <TestDataBadge id={activeSession.sessionId} />
                     </div>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                    <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                       {t('ai.sessionCreatorMeta', { name: activeSession.createdByName })}
                       {activeSession.lastModelName
                         ? ` · ${t('ai.sessionModelMeta', { model: activeSession.lastModelName })}`
@@ -823,7 +823,7 @@ export function AiAssistantSection() {
                 {loadingMessages ? (
                   <LoadingState label={t('ai.loadingMessages')} />
                 ) : messages.length === 0 ? (
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('ai.messagesEmpty')}</p>
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">{t('ai.messagesEmpty')}</p>
                 ) : (
                   <div className="flex flex-col gap-4">
                     {messages.map((msg) => (
@@ -851,7 +851,7 @@ export function AiAssistantSection() {
                               {t('ai.assistantAnswerTitle')}
                             </span>
                             {msg.modelName && (
-                              <span className="text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8]">
+                              <span className="text-[11px] font-mono text-[#526071] dark:text-[#9AA8BA]">
                                 {msg.modelName}
                               </span>
                             )}
@@ -882,7 +882,7 @@ export function AiAssistantSection() {
                                       showIcon={false}
                                     />
                                   </div>
-                                  <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                                  <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                                     {cit.referenceNote}
                                   </p>
                                 </div>
@@ -919,7 +919,7 @@ export function AiAssistantSection() {
                         )}
 
                         {msg.reviewedByName && (
-                          <div className="text-xs text-[#64748B] dark:text-[#94A3B8] border-t border-[#DFD9CB] dark:border-[#222E42] pt-2">
+                          <div className="text-xs text-[#526071] dark:text-[#9AA8BA] border-t border-[#DFD9CB] dark:border-[#222E42] pt-2">
                             {t('ai.reviewedByMeta', {
                               name: msg.reviewedByName,
                               status: getAiReviewStatusLabel(msg.reviewStatus, locale),
@@ -963,7 +963,7 @@ export function AiAssistantSection() {
                             </Button>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8] pt-1">
+                          <div className="flex items-center gap-1.5 text-[11px] text-[#526071] dark:text-[#9AA8BA] pt-1">
                             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>{t('ai.approvalLockNotice')}</span>
                           </div>
@@ -1111,7 +1111,7 @@ export function AiAssistantSection() {
                       <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                         {t('ai.ragToggleTitle')}
                       </span>
-                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                      <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                         {eligibleRagChunks.length > 0
                           ? t('ai.ragChunksReadyDesc', { count: eligibleRagChunks.length })
                           : t('ai.ragChunksEmptyDesc')}
@@ -1189,7 +1189,7 @@ export function AiAssistantSection() {
                     </h4>
                   </div>
                   {lastRagRetrieval.modelName && (
-                    <span className="text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8]">
+                    <span className="text-[11px] font-mono text-[#526071] dark:text-[#9AA8BA]">
                       {lastRagRetrieval.modelName}
                     </span>
                   )}
@@ -1207,7 +1207,7 @@ export function AiAssistantSection() {
                             {hit.chunk.sourceTitle}
                           </span>
                           {hit.chunk.citationRef && (
-                            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                            <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                               ({hit.chunk.citationRef})
                             </span>
                           )}
@@ -1250,7 +1250,7 @@ export function AiAssistantSection() {
                 <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('ai.kbIngestTitle')}
                 </h3>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                   {t('ai.kbIngestDesc')}
                 </p>
               </div>
@@ -1376,7 +1376,7 @@ export function AiAssistantSection() {
                 <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('ai.kbListTitle', { count: filteredKnowledgeSources.length })}
                 </h3>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                   {t('ai.kbListDesc')}
                 </p>
               </div>
@@ -1444,12 +1444,12 @@ export function AiAssistantSection() {
                             </h4>
                             <TestDataBadge id={src.sourceId} />
                             {src.citationRef && (
-                              <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                              <span className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                                 ({src.citationRef})
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
+                          <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-1">
                             {getKnowledgeSourceTypeLabel(src.sourceType, locale)} ·{' '}
                             {getAiSourceCategoryLabel(src.sourceCategory, locale)}
                             {src.matterInternalRef
@@ -1477,7 +1477,7 @@ export function AiAssistantSection() {
                         </p>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                         <span>
                           {t('ai.kbChunksMeta', { chunks: src.chunkCount })} · {t('ai.kbModelMeta')}{' '}
                           <span className="font-mono">{src.embeddingModel}</span> (
@@ -1554,7 +1554,7 @@ export function AiAssistantSection() {
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                          <div className="flex items-center gap-1.5 text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>{t('ai.kbVerifyLockNotice')}</span>
                           </div>
@@ -1599,7 +1599,7 @@ export function AiAssistantSection() {
               <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {t('ai.govTitle')}
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                 {t('ai.govDesc', { firm: activeFirm.name })}
               </p>
             </div>
@@ -1621,7 +1621,7 @@ export function AiAssistantSection() {
                 <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('ai.govEnableTitle')}
                 </p>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                   {t('ai.govEnableDesc')}
                 </p>
               </div>
@@ -1639,7 +1639,7 @@ export function AiAssistantSection() {
                 <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6]">
                   {t('ai.govConsentTitle')}
                 </p>
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+                <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
                   {t('ai.govConsentDesc')}
                 </p>
               </div>
@@ -1738,7 +1738,7 @@ export function AiAssistantSection() {
             <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('ai.auditTitle')}
             </h3>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('ai.auditDesc')}
             </p>
           </div>

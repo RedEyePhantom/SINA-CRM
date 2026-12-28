@@ -128,7 +128,7 @@ export function PortalDocumentsSection() {
             <span className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{row.title}</span>
             <TestDataBadge id={row.docId} />
           </div>
-          <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <span className="text-xs text-[#526071] dark:text-[#9AA8BA]">
             {row.matterInternalRef
               ? `${row.matterInternalRef} — ${row.matterTitle}`
               : t('docs.portal.firmMatterFallback')}
@@ -154,7 +154,7 @@ export function PortalDocumentsSection() {
         <div className="flex flex-col text-xs font-mono">
           <span>{t('docs.versionNumberLabel', { num: row.currentVersionNumber })}</span>
           {typeof row.latestSizeBytes === 'number' && (
-            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+            <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
               {formatDigits(formatFileSizeFa(row.latestSizeBytes, locale))}
             </span>
           )}
@@ -217,7 +217,7 @@ export function PortalDocumentsSection() {
         <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#F4EFE6] mb-1">
           {activeDoc.title}
         </h2>
-        <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mb-5">
+        <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mb-5">
           {activeDoc.matterInternalRef
             ? t('schedule.portal.matterRefLine', {
                 ref: activeDoc.matterInternalRef,
@@ -227,7 +227,7 @@ export function PortalDocumentsSection() {
         </p>
 
         {loadingDetails && versions.length === 0 ? (
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
             {t('docs.portal.loadingVersions')}
           </p>
         ) : versions.length === 0 ? (
@@ -246,7 +246,7 @@ export function PortalDocumentsSection() {
                       fileName: ver.fileName,
                     })}
                   </span>
-                  <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <span className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {t('docs.fileSizeLabel', { size: formatDigits(formatFileSizeFa(ver.sizeBytes, locale)) })}
                     {ver.uploadedAt ? ` · ${formatDateTime(ver.uploadedAt.toDate())}` : ''}
                   </span>
@@ -305,12 +305,12 @@ export function PortalDocumentsSection() {
                     <TestDataBadge id={reqItem.docId} />
                     <StatusBadge tone="warning" label={t('docs.portal.pendingBadge')} />
                   </div>
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                     {reqItem.matterInternalRef} — {reqItem.matterTitle} ·{' '}
                     {getDocumentCategoryLabel(reqItem.category, locale)}
                   </p>
                   {reqItem.description && (
-                    <p className="text-xs text-[#475569] dark:text-[#CBD5E1] mt-0.5">
+                    <p className="text-xs text-[#414E61] dark:text-[#CBD5E1] mt-0.5">
                       {reqItem.description}
                     </p>
                   )}
@@ -336,7 +336,7 @@ export function PortalDocumentsSection() {
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('docs.portal.sharedTitleCount', { count: availableDocuments.length })}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('docs.portal.sharedSubtitle')}
             </p>
           </div>

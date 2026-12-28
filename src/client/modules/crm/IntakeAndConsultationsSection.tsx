@@ -514,7 +514,7 @@ export function IntakeAndConsultationsSection({
             <p className="font-medium">{inq.applicantName}</p>
             <TestDataBadge id={inq.inquiryId} />
           </div>
-          <p className="text-xs font-mono text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+          <p className="text-xs font-mono text-[#526071] dark:text-[#9AA8BA] tabular-nums">
             {formatDigits(inq.applicantMobile)}
           </p>
         </div>
@@ -527,7 +527,7 @@ export function IntakeAndConsultationsSection({
         <div className="text-xs">
           <p className="font-medium text-[#0F172A] dark:text-[#F4EFE6]">{inq.subject}</p>
           {inq.opposingPartyName && (
-            <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+            <p className="text-[#526071] dark:text-[#9AA8BA] mt-0.5">
               {t('crm.inq.opposingPrefix', { name: inq.opposingPartyName })}
             </p>
           )}
@@ -598,7 +598,7 @@ export function IntakeAndConsultationsSection({
             <p className="font-medium">{chk.subjectName}</p>
             <TestDataBadge id={chk.checkId} />
           </div>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
             {chk.opposingPartyName
               ? t('crm.inq.opposingPrefix', { name: chk.opposingPartyName })
               : t('crm.conflict.generalProbe')}
@@ -618,7 +618,7 @@ export function IntakeAndConsultationsSection({
             })}
           </p>
           {chk.matches[0] && (
-            <p className="text-[#64748B] dark:text-[#94A3B8] mt-0.5 truncate max-w-[260px]">
+            <p className="text-[#526071] dark:text-[#9AA8BA] mt-0.5 truncate max-w-[260px]">
               {chk.matches[0].targetName} — {getConflictMatchReason(chk.matches[0], locale)}
             </p>
           )}
@@ -652,7 +652,7 @@ export function IntakeAndConsultationsSection({
               {t('crm.conflict.reviewBtn')}
             </Button>
           ) : (
-            <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <span className="text-xs text-[#526071] dark:text-[#9AA8BA]">
               {chk.reviewedByName
                 ? t('crm.conflict.reviewedBy', { name: chk.reviewedByName })
                 : t('crm.conflict.awaitingLawyer')}
@@ -740,7 +740,7 @@ export function IntakeAndConsultationsSection({
             {t('common.delete')}
           </Button>
         ) : (
-          <span className="text-xs text-[#64748B]">—</span>
+          <span className="text-xs text-[#526071]">—</span>
         ),
     },
   ];
@@ -755,7 +755,7 @@ export function IntakeAndConsultationsSection({
             <p className="font-medium">{con.clientName}</p>
             <TestDataBadge id={con.consultationId} />
           </div>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
             {getConsultationTypeLabel(con.consultationType, locale)} · {getConsultationStageLabel(con.consultationStage, locale)}
           </p>
         </div>
@@ -767,7 +767,7 @@ export function IntakeAndConsultationsSection({
       render: (con) => (
         <div className="text-xs">
           <p className="tabular-nums font-medium">{formatDateTime(con.scheduledAtIso)}</p>
-          <p className="text-[#64748B] dark:text-[#94A3B8]">{con.assignedLawyerName}</p>
+          <p className="text-[#526071] dark:text-[#9AA8BA]">{con.assignedLawyerName}</p>
         </div>
       ),
     },
@@ -778,7 +778,7 @@ export function IntakeAndConsultationsSection({
       render: (con) => (
         <div className="text-xs">
           <p className="tabular-nums font-medium">{formatMoney(con.feeAmount, con.currencyUnit)}</p>
-          <p className="text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-[#526071] dark:text-[#9AA8BA]">
             {con.paymentStatus === 'PAID'
               ? t('crm.consult.payPaid')
               : con.paymentStatus === 'WAIVED'
@@ -872,7 +872,7 @@ export function IntakeAndConsultationsSection({
             <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('crm.intake.title')}
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
               {t('crm.intake.subtitle', {
                 threshold: thresholdPercent,
                 pending: pendingConflictsCount,
@@ -918,7 +918,7 @@ export function IntakeAndConsultationsSection({
             className={`pb-3 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
               tab === key
                 ? 'border-[#8C6623] text-[#0F172A] dark:border-[#D1AA63] dark:text-[#F4EFE6]'
-                : 'border-transparent text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                : 'border-transparent text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             {label}
@@ -1145,7 +1145,7 @@ export function IntakeAndConsultationsSection({
                       <p className="font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                         {m.targetName}
                       </p>
-                      <p className="text-[#475569] dark:text-[#CBD5E1] mt-0.5">
+                      <p className="text-[#414E61] dark:text-[#CBD5E1] mt-0.5">
                         {getConflictMatchReason(m, locale)}
                       </p>
                     </div>

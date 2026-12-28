@@ -384,7 +384,7 @@ export function PracticeSetupSection() {
             <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
               {t('crm.practice.bannerTitle', { done: completedSteps })}
             </h3>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('crm.practice.bannerDesc')}
             </p>
           </div>
@@ -393,7 +393,7 @@ export function PracticeSetupSection() {
             label={completedSteps === 4 ? t('crm.practice.statusReady') : t('crm.practice.statusInProgress')}
           />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42] rounded-md border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] overflow-hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42] rounded-[5px] border border-[#DFD9CB] dark:border-[#222E42] bg-[#F7F4EC] dark:bg-[#0D1420] overflow-hidden">
           {checklistItems.map((item) => (
             <div
               key={item.label}
@@ -401,7 +401,7 @@ export function PracticeSetupSection() {
             >
               <CheckCircle2
                 className={`h-4 w-4 shrink-0 ${
-                  item.done ? 'text-[#14533C] dark:text-[#6EE7B7]' : 'text-[#94A3B8] dark:text-[#64748B]'
+                  item.done ? 'text-[#14533C] dark:text-[#6EE7B7]' : 'text-[#526071] dark:text-[#9AA8BA]'
                 }`}
                 aria-hidden="true"
               />
@@ -490,7 +490,7 @@ export function PracticeSetupSection() {
                     className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#0F172A] text-[#FDFCF9] border-[#0F172A] dark:bg-[#D1AA63] dark:text-[#090E17] dark:border-[#D1AA63]'
-                        : 'bg-[#F7F4EC] dark:bg-[#0D1420] text-[#475569] dark:text-[#CBD5E1] border-[#DFD9CB] dark:border-[#222E42] hover:border-[#8C6623]'
+                        : 'bg-[#F7F4EC] dark:bg-[#0D1420] text-[#414E61] dark:text-[#CBD5E1] border-[#DFD9CB] dark:border-[#222E42] hover:border-[#8C6623]'
                     }`}
                   >
                     {getWeekdayLabel(code, locale)}
@@ -516,7 +516,7 @@ export function PracticeSetupSection() {
                       type="button"
                       aria-label={t('crm.practice.removeSpecAria', { spec })}
                       onClick={() => setSpecialties((prev) => prev.filter((s) => s !== spec))}
-                      className="text-[#64748B] hover:text-[#991B1B] dark:hover:text-[#FCA5A5] cursor-pointer"
+                      className="text-[#526071] hover:text-[#991B1B] dark:hover:text-[#FCA5A5] cursor-pointer"
                     >
                       ×
                     </button>

@@ -144,7 +144,7 @@ export function FirmSettingsSection() {
               <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                 {t('settings.baseTitle')}
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                 {t('settings.uniqueSlugLabel')} <span className="font-mono">{activeFirm.slug}</span>
               </p>
             </div>

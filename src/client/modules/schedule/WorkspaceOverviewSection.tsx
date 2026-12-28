@@ -258,7 +258,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
       <section className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#526071] dark:text-[#94A3B8]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#526071] dark:text-[#9AA8BA]">
               <span>{todayJalaliDisplay}</span>
               <span aria-hidden="true">·</span>
               <span className="text-[#8C6623] dark:text-[#D1AA63] font-medium">
@@ -279,7 +279,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                   t('overview.colleagueFallback'),
               })}
             </h2>
-            <p className="text-xs text-[#526071] dark:text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-1">
               {t('overview.subtitle')}
             </p>
           </div>
@@ -331,7 +331,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
         {/* Critical Alerts Strip */}
         {hasAnyCriticalAlert && (
           <div className="mt-5 pt-4 border-t border-[#DFD9CB] dark:border-[#222E42] flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-medium text-[#526071] dark:text-[#94A3B8] inline-flex items-center gap-1.5">
+            <span className="text-[11px] font-medium text-[#526071] dark:text-[#9AA8BA] inline-flex items-center gap-1.5">
               <BellRing className="h-3.5 w-3.5 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               {t('overview.attentionLabel')}
             </span>
@@ -412,18 +412,18 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
       {/* Serene Horizontal Hairline KPI Strip */}
       <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42]">
         <div className="p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
             <span>{t('overview.kpiActiveMatters')}</span>
             <Briefcase className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           </div>
           <div>
             <p className="text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
               {formatDigits(metrics.matters.active)}
-              <span className="text-xs font-normal text-[#526071] dark:text-[#94A3B8] ms-1.5">
+              <span className="text-xs font-normal text-[#526071] dark:text-[#9AA8BA] ms-1.5">
                 {t('overview.kpiOfTotal', { total: metrics.matters.total })}
               </span>
             </p>
-            <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+            <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-1 tabular-nums">
               {t('overview.kpiMattersFoot', {
                 urgent: metrics.matters.urgentOrHigh,
                 closed: metrics.matters.closedOrArchived,
@@ -441,7 +441,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
         </div>
 
         <div className="p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
             <span>{t('overview.kpiClientsTitle')}</span>
             <Users className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
           </div>
@@ -452,7 +452,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 {t('overview.kpiClientsFormal', { count: metrics.clients.active })}
               </span>
             </p>
-            <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+            <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-1 tabular-nums">
               {t('overview.kpiClientsFoot', {
                 onboarding: metrics.clients.onboardingOrPending,
                 followUps: metrics.clients.followUps.length,
@@ -470,7 +470,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
         </div>
 
         <div className="p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
             <span>{t('overview.kpiTasksTitle')}</span>
             <Scale className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           </div>
@@ -483,7 +483,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 </span>
               )}
             </p>
-            <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+            <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-1 tabular-nums">
               {t('overview.kpiTasksFoot', {
                 today: metrics.tasks.todayCount,
                 deadlines: metrics.deadlines.openCount,
@@ -502,7 +502,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
 
         {canReadFinance ? (
           <div className="p-5 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+            <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
               <span>{t('overview.kpiFinanceTitle')}</span>
               <CreditCard className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
             </div>
@@ -510,7 +510,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               <p className="text-lg font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] truncate">
                 {formatMoney(metrics.finance.totalCollected, currencyUnit)}
               </p>
-              <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+              <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-1 tabular-nums">
                 {t('overview.kpiOpenReceivables', {
                   amount: formatMoney(metrics.finance.openReceivables, currencyUnit),
                 })}
@@ -527,7 +527,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
           </div>
         ) : (
           <div className="p-5 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+            <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
               <span>{t('overview.kpiScheduleTitle')}</span>
               <Calendar className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
             </div>
@@ -535,7 +535,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               <p className="text-2xl font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6]">
                 {formatDigits(metrics.calendar.upcomingCount)}
               </p>
-              <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-1 tabular-nums">
+              <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-1 tabular-nums">
                 {t('overview.kpiScheduleFoot', {
                   today: metrics.calendar.todayEventsCount,
                   consults: scheduledConsultationsCount,
@@ -567,7 +567,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 type="button"
                 aria-label={t('overview.prevMonthAria')}
                 onClick={() => setMonthAnchorGregorian((prev) => stepJalaliMonthAnchor(prev, -1))}
-                className="p-1.5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#162032] cursor-pointer"
+                className="p-1.5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] text-[#414E61] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#162032] cursor-pointer"
               >
                 <ChevronRight className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />
               </button>
@@ -578,7 +578,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 type="button"
                 aria-label={t('overview.nextMonthAria')}
                 onClick={() => setMonthAnchorGregorian((prev) => stepJalaliMonthAnchor(prev, 1))}
-                className="p-1.5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#162032] cursor-pointer"
+                className="p-1.5 rounded-md border border-[#DFD9CB] dark:border-[#222E42] text-[#414E61] dark:text-[#CBD5E1] hover:bg-[#F7F4EC] dark:hover:bg-[#162032] cursor-pointer"
               >
                 <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-0 ltr:rotate-180" aria-hidden="true" />
               </button>
@@ -589,7 +589,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
             {weekdayHeaders.map((dayName) => (
               <div
                 key={dayName}
-                className="text-[10px] font-medium text-[#526071] dark:text-[#94A3B8] py-1 truncate"
+                className="text-[10px] font-medium text-[#526071] dark:text-[#9AA8BA] py-1 truncate"
               >
                 {locale === 'en' ? dayName : dayName.slice(0, 2)}
               </div>
@@ -666,7 +666,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
             {selectedDayEvents.length === 0 &&
             selectedDayDeadlines.length === 0 &&
             selectedDayTasks.length === 0 ? (
-              <p className="text-xs text-[#526071] dark:text-[#94A3B8] py-1">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] py-1">
                 {t('overview.dayAgendaEmpty')}
               </p>
             ) : (
@@ -726,7 +726,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               </Button>
             </div>
             {upcomingEvents.length === 0 ? (
-              <p className="text-xs text-[#526071] dark:text-[#94A3B8] py-2">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] py-2">
                 {t('overview.upcomingEventsEmpty')}
               </p>
             ) : (
@@ -737,7 +737,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                       <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                         {ev.title}
                       </p>
-                      <p className="text-xs text-[#526071] dark:text-[#94A3B8] mt-0.5 truncate">
+                      <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5 truncate">
                         {getCalendarEventKindLabel(ev.eventKind, locale)} · {ev.assignedLawyerName}
                         {ev.matterInternalRef ? ` · ${ev.matterInternalRef}` : ''}
                       </p>
@@ -762,7 +762,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               </Button>
             </div>
             {upcomingDeadlines.length === 0 ? (
-              <p className="text-xs text-[#526071] dark:text-[#94A3B8] py-2">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA] py-2">
                 {t('overview.openDeadlinesEmpty')}
               </p>
             ) : (
@@ -773,7 +773,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                       <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                         {d.title}
                       </p>
-                      <p className="text-xs text-[#526071] dark:text-[#94A3B8] truncate">
+                      <p className="text-xs text-[#526071] dark:text-[#9AA8BA] truncate">
                         {d.matterInternalRef} · {getDeadlineSourceLabel(d.sourceType, locale)}
                       </p>
                     </div>
@@ -827,7 +827,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                     <p className="text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5] truncate">
                       {item.title}
                     </p>
-                    <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 truncate">
+                    <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-0.5 truncate">
                       {t('overview.taskOverdueMeta', {
                         name: item.assigneeName,
                         date: formatDigits(item.dueDateJalali),
@@ -846,7 +846,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                     <p className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                       {item.title}
                     </p>
-                    <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 truncate">
+                    <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-0.5 truncate">
                       {t('overview.taskTodayMeta', { name: item.assigneeName })}
                     </p>
                   </div>
@@ -881,7 +881,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                     <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">
                       {item.fullName}
                     </p>
-                    <p className="text-xs text-[#526071] dark:text-[#94A3B8] truncate">
+                    <p className="text-xs text-[#526071] dark:text-[#9AA8BA] truncate">
                       {item.category}
                     </p>
                   </div>
@@ -919,7 +919,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                     <p className="text-xs font-medium text-[#0F172A] dark:text-[#F4EFE6] leading-relaxed">
                       {log.summary}
                     </p>
-                    <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 font-mono">
+                    <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-0.5 font-mono">
                       {log.createdAt ? formatDateTime(log.createdAt.toDate()) : t('overview.justNow')}
                     </p>
                   </div>
@@ -971,7 +971,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               onClick={() => onOpenSection('intake')}
               className="text-start p-4 hover:bg-[#FDFCF9] dark:hover:bg-[#162032] transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+              <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
                 <span>{t('overview.pendingConflictsCard')}</span>
                 <ShieldAlert className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
               </div>
@@ -985,7 +985,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               onClick={() => onOpenSection('tasks')}
               className="text-start p-4 hover:bg-[#FDFCF9] dark:hover:bg-[#162032] transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+              <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
                 <span>{t('overview.unverifiedDeadlinesCard')}</span>
                 <Scale className="h-4 w-4 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
               </div>
@@ -999,7 +999,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
               onClick={() => onOpenSection('ai-assistant')}
               className="text-start p-4 hover:bg-[#FDFCF9] dark:hover:bg-[#162032] transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+              <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
                 <span>{t('overview.openAiDraftsCard')}</span>
                 <CheckSquare className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
               </div>
@@ -1014,14 +1014,14 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                 onClick={() => onOpenSection('finance')}
                 className="text-start p-4 hover:bg-[#FDFCF9] dark:hover:bg-[#162032] transition-colors cursor-pointer"
               >
-                <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+                <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
                   <span>{t('overview.openReceivablesCard')}</span>
                   <CreditCard className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
                 </div>
                 <p className="mt-1.5 text-sm font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] truncate">
                   {formatMoney(metrics.finance.openReceivables, currencyUnit)}
                 </p>
-                <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 tabular-nums">
+                <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-0.5 tabular-nums">
                   {t('overview.totalExpensesInline', {
                     amount: formatMoney(metrics.finance.totalExpenses, currencyUnit),
                   })}
@@ -1032,11 +1032,11 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
 
           {/* Staff Caseload Distribution */}
           <div>
-            <h4 className="text-xs font-medium text-[#526071] dark:text-[#94A3B8] mb-3">
+            <h4 className="text-xs font-medium text-[#526071] dark:text-[#9AA8BA] mb-3">
               {t('overview.workloadHeading')}
             </h4>
             {metrics.adminOversight.lawyerWorkload.length === 0 ? (
-              <p className="text-xs text-[#526071] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                 {t('overview.workloadEmpty')}
               </p>
             ) : (
@@ -1050,7 +1050,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
                       <p className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6] truncate">
                         {member.displayName}
                       </p>
-                      <p className="text-[11px] text-[#526071] dark:text-[#94A3B8] mt-0.5 tabular-nums">
+                      <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-0.5 tabular-nums">
                         {t('overview.workloadMeta', {
                           matters: member.activeMattersCount,
                           tasks: member.openTasksCount,
@@ -1110,7 +1110,7 @@ function PortalWorkspaceOverview({ onOpenSection }: OverviewNavigationProps) {
     <div className="flex flex-col gap-6">
       <div className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42]">
         <div className="p-5">
-          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
             <span>{t('overview.portal.kpiMatters')}</span>
             <FolderKanban className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           </div>
@@ -1128,7 +1128,7 @@ function PortalWorkspaceOverview({ onOpenSection }: OverviewNavigationProps) {
         </div>
 
         <div className="p-5">
-          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
             <span>{t('overview.portal.kpiUpcoming')}</span>
             <Calendar className="h-4 w-4 text-[#1E3A5F] dark:text-[#93B4E8]" aria-hidden="true" />
           </div>
@@ -1146,7 +1146,7 @@ function PortalWorkspaceOverview({ onOpenSection }: OverviewNavigationProps) {
         </div>
 
         <div className="p-5">
-          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
             <span>{t('overview.portal.kpiDeadlines')}</span>
             <Clock className="h-4 w-4 text-[#8C6623] dark:text-[#D1AA63]" aria-hidden="true" />
           </div>
@@ -1164,7 +1164,7 @@ function PortalWorkspaceOverview({ onOpenSection }: OverviewNavigationProps) {
         </div>
 
         <div className="p-5">
-          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#94A3B8]">
+          <div className="flex items-center justify-between text-xs text-[#526071] dark:text-[#9AA8BA]">
             <span>{t('overview.portal.kpiInvoices')}</span>
             <CreditCard className="h-4 w-4 text-[#14533C] dark:text-[#6EE7B7]" aria-hidden="true" />
           </div>
@@ -1200,7 +1200,7 @@ function PortalWorkspaceOverview({ onOpenSection }: OverviewNavigationProps) {
                     <p className="text-sm font-medium text-[#0F172A] dark:text-[#F4EFE6] truncate">{m.title}</p>
                     <TestDataBadge id={m.matterId} />
                   </div>
-                  <p className="text-xs text-[#526071] dark:text-[#94A3B8] mt-0.5">
+                  <p className="text-xs text-[#526071] dark:text-[#9AA8BA] mt-0.5">
                     {t('overview.portal.matterMeta', {
                       ref: m.internalRef,
                       lawyer: m.leadLawyerName,

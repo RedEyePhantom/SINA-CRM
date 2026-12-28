@@ -275,7 +275,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
             className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
               tab === 'messages'
                 ? 'bg-[#FDFCF9] dark:bg-[#101723] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#222E42]'
-                : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                : 'text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             {t('msg.portalTabMessages', { count: threads.length })}
@@ -288,7 +288,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
             className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               tab === 'notifications'
                 ? 'bg-[#FDFCF9] dark:bg-[#101723] text-[#0F172A] dark:text-[#F4EFE6] border border-[#DFD9CB] dark:border-[#222E42]'
-                : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
+                : 'text-[#526071] dark:text-[#9AA8BA] hover:text-[#0F172A] dark:hover:text-[#F4EFE6]'
             }`}
           >
             <span>{t('msg.portalTabNotifications')}</span>
@@ -350,10 +350,10 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                         label={getThreadStatusLabel(item.status, locale)}
                       />
                     </div>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] line-clamp-2">
+                    <p className="text-xs text-[#526071] dark:text-[#9AA8BA] line-clamp-2">
                       {item.lastSenderName}: {item.lastMessagePreview}
                     </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
+                    <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] mt-1">
                       {item.matterInternalRef} — {item.matterTitle}
                     </p>
                   </button>
@@ -376,7 +376,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                     <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
                       {activeThread.subject}
                     </h3>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                       {t('msg.portalMatterLine', {
                         ref: activeThread.matterInternalRef ?? '',
                         title: activeThread.matterTitle ?? '',
@@ -391,7 +391,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
 
                 <div className="flex flex-col gap-3 max-h-[400px] overflow-y-auto pe-1">
                   {loadingMessages && messages.length === 0 ? (
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <p className="text-xs text-[#526071] dark:text-[#9AA8BA]">
                       {t('msg.loadingMessages')}
                     </p>
                   ) : (
@@ -414,7 +414,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                                 : t('msg.portalSenderTeam')}
                               )
                             </span>
-                            <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                            <span className="text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                               {msg.createdAt ? formatDateTime(msg.createdAt.toDate()) : ''}
                             </span>
                           </div>
@@ -436,7 +436,7 @@ export function PortalMessagesSection({ initialTab = 'messages' }: PortalMessage
                             </div>
                           )}
                           {msg.senderRoleType === 'CLIENT' && (
-                            <div className="flex items-center justify-end gap-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                            <div className="flex items-center justify-end gap-1 text-[11px] text-[#526071] dark:text-[#9AA8BA]">
                               <CheckCheck
                                 className={`h-3.5 w-3.5 ${
                                   staffReadCount > 0 ? 'text-[#14533C] dark:text-[#6EE7B7]' : ''
