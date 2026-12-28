@@ -38,6 +38,8 @@ import { createNotificationsRouter } from './routes/notifications.ts';
 import { createOcrRouter } from './routes/ocr.ts';
 import { createPaymentsRouter } from './routes/payments.ts';
 import { createRagRouter } from './routes/rag.ts';
+import { createWorkflowsRouter } from './routes/workflows.ts';
+import type { WorkflowEngine } from './lib/workflowStore.ts';
 
 export interface ApiAppOptions {
   verifyToken?: TokenVerifier;
@@ -53,6 +55,7 @@ export interface ApiAppOptions {
   notificationDispatcher?: NotificationDispatcher;
   paymentSessionStore?: PaymentSessionStore;
   paymentGateway?: PaymentGatewayAdapter;
+  workflowEngine?: WorkflowEngine;
   healthOptions?: HealthRouterOptions;
 }
 
@@ -217,6 +220,15 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
         livePspAdapterImplemented: options.healthOptions?.livePspAdapterImplemented,
         livePspOperational: options.healthOptions?.livePspOperational,
       },
+    ),
+  );
+  app.use(
+    '/api/v1',
+    createWorkflowsRouter(
+      options.verifyToken,
+      revocationStore,
+      authorizationStore,
+      options.workflowEngine,
     ),
   );
   app.use('/api', notFoundApiHandler);

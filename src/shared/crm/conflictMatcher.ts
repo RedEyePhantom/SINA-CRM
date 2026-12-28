@@ -1,7 +1,12 @@
 import { toLatinDigits } from '../localization/jalali.ts';
 import type { LocaleMode } from '../localization/locale.ts';
 
-export type ConflictTargetType = 'CLIENT' | 'OPPOSING_PARTY' | 'INQUIRY' | 'ORGANIZATION';
+export type ConflictTargetType =
+  | 'CLIENT'
+  | 'OPPOSING_PARTY'
+  | 'INQUIRY'
+  | 'ORGANIZATION'
+  | 'MATTER';
 
 export type ConflictSignalType =
   | 'EXACT_IDENTIFIER'
@@ -61,11 +66,34 @@ const TITLE_STOPWORDS = new Set([
   'عام',
 ]);
 
+export function normalizeIdentifier(input?: string): string {
+  if (!input) return '';
+  return toLatinDigits(input).replace(/[\s\-_./\\()]+/g, '').trim();
+}
+
+export function normalizePhoneNumber(input?: string): string {
+  if (!input) return '';
+  let digits = toLatinDigits(input).replace(/\D/g, '');
+  if (digits.startsWith('0098')) {
+    digits = `0${digits.slice(4)}`;
+  } else if (digits.startsWith('98') && digits.length === 12) {
+    digits = `0${digits.slice(2)}`;
+  } else if (digits.length === 10 && digits.startsWith('9')) {
+    digits = `0${digits}`;
+  }
+  return digits;
+}
+
 export function normalizePersianText(input: string): string {
   const withLatinDigits = toLatinDigits(input ?? '');
   return withLatinDigits
     .replace(/\u064A/g, '\u06CC') // Arabic Yeh -> Persian Yeh
+    .replace(/\u0649/g, '\u06CC') // Alef Maksura -> Persian Yeh
+    .replace(/\u0626/g, '\u06CC') // Yeh with Hamza -> Persian Yeh
     .replace(/\u0643/g, '\u06A9') // Arabic Kaf -> Persian Kaf
+    .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627') // Alef variants / Hamzas -> Alef
+    .replace(/\u0624/g, '\u0648') // Waw with Hamza -> Waw
+    .replace(/\u0629/g, '\u0647') // Teh Marbuta -> Heh
     .replace(/[\u200C\u200B\u0640]/g, ' ') // ZWNJ & Tatweel -> space
     .replace(/[\u064B-\u065F\u0670]/g, '') // Arabic diacritics
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
@@ -136,8 +164,8 @@ export function evaluateConflictCandidates(
   const threshold = Math.min(95, Math.max(50, query.thresholdPercent ?? 65));
   const matches: ConflictMatchResult[] = [];
 
-  const qNid = toLatinDigits((query.subjectNationalId ?? '').trim());
-  const qMobile = toLatinDigits((query.subjectMobile ?? '').trim());
+  const qNid = normalizeIdentifier(query.subjectNationalId);
+  const qMobile = normalizePhoneNumber(query.subjectMobile);
   const qEmail = (query.subjectEmail ?? '').trim().toLowerCase();
 
   const probeNames = [
@@ -151,8 +179,8 @@ export function evaluateConflictCandidates(
     let bestScore = 0;
     let bestReason = '';
 
-    const cNid = toLatinDigits((candidate.nationalId ?? '').trim());
-    const cMobile = toLatinDigits((candidate.mobile ?? '').trim());
+    const cNid = normalizeIdentifier(candidate.nationalId);
+    const cMobile = normalizePhoneNumber(candidate.mobile);
     const cEmail = (candidate.email ?? '').trim().toLowerCase();
 
     if (qNid && cNid && qNid === cNid) {

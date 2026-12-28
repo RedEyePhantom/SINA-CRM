@@ -111,6 +111,22 @@
         { "fieldPath": "linkedClientPortalUid", "order": "ASCENDING" },
         { "fieldPath": "clientVisible", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "lifecycleHistory",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "entityType", "order": "ASCENDING" },
+        { "fieldPath": "entityId", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "consultationSlots",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "assignedLawyerUid", "order": "ASCENDING" },
+        { "fieldPath": "dateGregorian", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

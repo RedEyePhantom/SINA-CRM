@@ -580,6 +580,15 @@ export async function createClientRecord(
     firmCtx,
     async (tx) => {
       const nowServer = repo.adapter.serverTimestamp();
+      const isConflictClearedStage =
+        input.lifecycleStage === 'ENGAGEMENT_PENDING' || input.lifecycleStage === 'ACTIVE_CLIENT';
+      if (isConflictClearedStage) {
+        throw new ClientRepositoryError(
+          'VALIDATION_FAILED',
+          'پیش از تنظیم قرارداد وکالت یا فعال‌سازی موکل، ابتدا بررسی و تایید عدم تعارض منافع توسط وکیل مجاز الزامی است.',
+        );
+      }
+
       const payload: Record<string, unknown> = {
         clientId,
         firmId: firm.firmId,
@@ -592,7 +601,7 @@ export async function createClientRecord(
         onboardingIdentityVerified: Boolean(input.nationalId?.trim()),
         onboardingConflictCleared: false,
         onboardingContactConfirmed: Boolean(input.mobile?.trim() || input.email?.trim()),
-        onboardingEngagementSigned: input.lifecycleStage === 'ACTIVE_CLIENT',
+        onboardingEngagementSigned: false,
         staffAccessUids: buildStaffAccessUids(firm, memberships, actorUid),
         createdByUid: actorUid,
         createdAt: nowServer,
@@ -674,13 +683,25 @@ export async function updateClientFullRecord(
     firmCtx,
     async (tx) => {
       const liveClient = await tx.getScoped<ClientRecordDoc>(['clients', client.clientId]);
+      const conflictIsActuallyCleared = liveClient.conflictCheckStatus === 'CLEARED';
+      const requiresClearedConflict =
+        patch.lifecycleStage === 'ENGAGEMENT_PENDING' || patch.lifecycleStage === 'ACTIVE_CLIENT';
+      if (requiresClearedConflict && !conflictIsActuallyCleared) {
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          'پیش از تنظیم قرارداد وکالت یا فعال‌سازی موکل، تایید عدم تعارض منافع توسط وکیل مجاز الزامی است.',
+        );
+      }
+
       const updatePayload: Record<string, unknown> = {
         fullName: cleanName,
         clientType: patch.clientType,
         category: patch.category.trim(),
         lifecycleStage: patch.lifecycleStage,
         onboardingIdentityVerified: patch.onboardingIdentityVerified,
-        onboardingConflictCleared: patch.onboardingConflictCleared,
+        onboardingConflictCleared: conflictIsActuallyCleared
+          ? patch.onboardingConflictCleared
+          : false,
         onboardingContactConfirmed: patch.onboardingContactConfirmed,
         onboardingEngagementSigned: patch.onboardingEngagementSigned,
         staffAccessUids: buildStaffAccessUids(firm, memberships, actorUid),
@@ -756,10 +777,22 @@ export async function updateClientLifecycleAndChecklist(
     firmCtx,
     async (tx) => {
       const liveClient = await tx.getScoped<ClientRecordDoc>(['clients', client.clientId]);
+      const conflictIsActuallyCleared = liveClient.conflictCheckStatus === 'CLEARED';
+      const requiresClearedConflict =
+        patch.lifecycleStage === 'ENGAGEMENT_PENDING' || patch.lifecycleStage === 'ACTIVE_CLIENT';
+      if (requiresClearedConflict && !conflictIsActuallyCleared) {
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          'پیش از تنظیم قرارداد وکالت یا فعال‌سازی موکل، تایید عدم تعارض منافع توسط وکیل مجاز الزامی است.',
+        );
+      }
+
       const updatePayload: Record<string, unknown> = {
         lifecycleStage: patch.lifecycleStage,
         onboardingIdentityVerified: patch.onboardingIdentityVerified,
-        onboardingConflictCleared: patch.onboardingConflictCleared,
+        onboardingConflictCleared: conflictIsActuallyCleared
+          ? patch.onboardingConflictCleared
+          : false,
         onboardingContactConfirmed: patch.onboardingContactConfirmed,
         onboardingEngagementSigned: patch.onboardingEngagementSigned,
       };
@@ -1373,8 +1406,37 @@ export async function convertConsultationToClient(
         ? await tx.getOptionalScoped<ClientInquiryDoc>(['inquiries', liveConsult.inquiryId])
         : linkedInquiry ?? null;
 
+      let existingClientDoc: ClientRecordDoc | null = null;
       if (liveConsult.clientId) {
-        await tx.getScoped<ClientRecordDoc>(['clients', liveConsult.clientId]);
+        existingClientDoc = await tx.getScoped<ClientRecordDoc>(['clients', liveConsult.clientId]);
+      }
+
+      // CRITICAL FIX: Read the actual conflictCheck document; never treat mere existence of conflictCheckId as CLEARED.
+      let verifiedConflictStatus: 'NOT_RUN' | 'PENDING_HUMAN_REVIEW' | 'CLEARED' | 'CONFIRMED_CONFLICT' =
+        existingClientDoc?.conflictCheckStatus ?? 'NOT_RUN';
+      if (liveInquiry?.conflictCheckId) {
+        const liveCheck = await tx.getOptionalScoped<ConflictCheckDoc>([
+          'conflictChecks',
+          liveInquiry.conflictCheckId,
+        ]);
+        verifiedConflictStatus = liveCheck?.reviewStatus ?? 'NOT_RUN';
+      }
+
+      if (verifiedConflictStatus === 'CONFIRMED_CONFLICT') {
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          locale === 'en'
+            ? 'Cannot convert consultation because a confirmed conflict of interest exists.'
+            : 'به دلیل تایید قطعی تعارض منافع، امکان تبدیل این مشاوره به موکل یا پرونده وجود ندارد.',
+        );
+      }
+      if (verifiedConflictStatus !== 'CLEARED') {
+        throw new ClientRepositoryError(
+          'INVALID_STATE_TRANSITION',
+          locale === 'en'
+            ? 'An attorney-cleared conflict check is required before converting this consultation to an engaged client.'
+            : 'پیش از تبدیل جلسه مشاوره به موکل رسمی، تایید عدم تعارض منافع توسط وکیل مجاز الزامی است.',
+        );
       }
 
       const nowServer = repo.adapter.serverTimestamp();
@@ -1389,9 +1451,9 @@ export async function convertConsultationToClient(
           lifecycleStage: action === 'MATTER_PREP_READY' ? 'ACTIVE_CLIENT' : 'ENGAGEMENT_PENDING',
           assignedLawyerUid: liveConsult.assignedLawyerUid,
           assignedLawyerName: liveConsult.assignedLawyerName,
-          conflictCheckStatus: liveInquiry?.conflictCheckId ? 'CLEARED' : 'NOT_RUN',
+          conflictCheckStatus: 'CLEARED',
           onboardingIdentityVerified: Boolean(liveInquiry?.applicantNationalId),
-          onboardingConflictCleared: Boolean(liveInquiry?.conflictCheckId),
+          onboardingConflictCleared: true,
           onboardingContactConfirmed: Boolean(liveInquiry?.applicantMobile),
           onboardingEngagementSigned: action === 'MATTER_PREP_READY',
           staffAccessUids: buildStaffAccessUids(firm, memberships, actorUid),
@@ -1411,6 +1473,7 @@ export async function convertConsultationToClient(
           ['clients', targetClientId],
           {
             lifecycleStage: action === 'MATTER_PREP_READY' ? 'ACTIVE_CLIENT' : 'ENGAGEMENT_PENDING',
+            onboardingConflictCleared: true,
             onboardingEngagementSigned: action === 'MATTER_PREP_READY',
           },
           { allowedKeys: CLIENT_LIFECYCLE_UPDATE_KEYS },

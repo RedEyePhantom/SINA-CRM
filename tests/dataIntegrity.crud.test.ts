@@ -629,7 +629,7 @@ describe('End-to-End CRUD Integrity & Concurrency Tests (Refactored Client Servi
     expect(acceptRace.filter((r) => r.status === 'rejected')).toHaveLength(1);
     expect(adapter.readRaw<InvitationDoc>(['invitations', invitationId])?.status).toBe('ACCEPTED');
 
-    // CRM consultation double conversion guard
+    // CRM consultation conflict-check gate + double conversion guard
     const consultationId = await scheduleConsultation(
       firm,
       memberships,
@@ -653,9 +653,41 @@ describe('End-to-End CRUD Integrity & Concurrency Tests (Refactored Client Servi
       'consultations',
       consultationId,
     ])!;
+
+    // Must block conversion when no cleared conflict check exists
+    await expect(
+      convertConsultationToClient(firm, memberships, 'uid_owner_a', consultDoc, undefined, 'CONVERTED_TO_CLIENT', repo),
+    ).rejects.toMatchObject({ code: 'INVALID_STATE_TRANSITION' });
+
+    // Seed a legitimately cleared conflictCheck doc and linked inquiry
+    adapter.seedDoc(['firms', 'firm_a', 'conflictChecks', 'cnf_cleared_race'], {
+      checkId: 'cnf_cleared_race',
+      firmId: 'firm_a',
+      firmOwnerUid: 'uid_owner_a',
+      subjectName: 'سرکار خانم کریمی',
+      thresholdPercent: 65,
+      highestScore: 0,
+      matches: [],
+      reviewStatus: 'CLEARED',
+      staffAccessUids: ['uid_owner_a'],
+      createdByUid: 'uid_owner_a',
+    });
+    const linkedInquiry = {
+      inquiryId: 'inq_cleared_race',
+      firmId: 'firm_a',
+      firmOwnerUid: 'uid_owner_a',
+      applicantName: 'سرکار خانم کریمی',
+      applicantMobile: '09121112233',
+      subject: 'مشاوره قرارداد',
+      summary: 'بررسی پیش‌نویس قرارداد مشارکت',
+      status: 'CONSULTATION_SCHEDULED' as const,
+      conflictCheckId: 'cnf_cleared_race',
+      staffAccessUids: ['uid_owner_a'],
+      createdByUid: 'uid_owner_a',
+    };
     const convRace = await Promise.allSettled([
-      convertConsultationToClient(firm, memberships, 'uid_owner_a', consultDoc, undefined, 'CONVERTED_TO_CLIENT', repo),
-      convertConsultationToClient(firm, memberships, 'uid_owner_a', consultDoc, undefined, 'CONVERTED_TO_CLIENT', repo),
+      convertConsultationToClient(firm, memberships, 'uid_owner_a', consultDoc, linkedInquiry, 'CONVERTED_TO_CLIENT', repo),
+      convertConsultationToClient(firm, memberships, 'uid_owner_a', consultDoc, linkedInquiry, 'CONVERTED_TO_CLIENT', repo),
     ]);
     expect(convRace.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(convRace.filter((r) => r.status === 'rejected')).toHaveLength(1);

@@ -277,6 +277,15 @@ export const SCHEDULE_FA = {
   'schedule.portal.deadlinesEmptyTitle': 'مهلت عمومی فعالی برای پورتال شما ثبت نشده است',
   'schedule.portal.deadlinesEmptyDesc': 'موعدهای داخلی و محاسبات تخصصی تیم حقوقی تا زمان تایید نمایش عمومی، محرمانه باقی می‌مانند.',
   'schedule.portal.matterRefLine': 'پرونده {ref} — {title}',
+
+  // Work Queues (Block 08)
+  'overview.queuesTitle': 'صف‌های عملیاتی و گردش کار زنده',
+  'overview.queueNewInquiries': 'تقاضاهای جدید',
+  'overview.queuePendingConflicts': 'تعارض در انتظار بررسی',
+  'overview.queueUpcomingConsults': 'مشاوره‌های پیش‌رو',
+  'overview.queuePendingApprovals': 'موارد منتظر تایید',
+  'overview.queueOnboarding': 'پذیرش‌های در جریان',
+  'overview.queueUnassigned': 'کارهای بدون مسئول',
 } as const;
 
 export const SCHEDULE_EN: Record<keyof typeof SCHEDULE_FA, string> = {
@@ -558,4 +567,13 @@ export const SCHEDULE_EN: Record<keyof typeof SCHEDULE_FA, string> = {
   'schedule.portal.deadlinesEmptyTitle': 'No public deadlines published yet',
   'schedule.portal.deadlinesEmptyDesc': 'Internal team calculations remain confidential unless approved for client visibility.',
   'schedule.portal.matterRefLine': 'Matter {ref} — {title}',
+
+  // Work Queues (Block 08)
+  'overview.queuesTitle': 'Live Workflow & Action Queues',
+  'overview.queueNewInquiries': 'New Inquiries',
+  'overview.queuePendingConflicts': 'Conflicts Pending',
+  'overview.queueUpcomingConsults': 'Upcoming Consults',
+  'overview.queuePendingApprovals': 'Pending Approvals',
+  'overview.queueOnboarding': 'Onboarding Active',
+  'overview.queueUnassigned': 'Unassigned Work',
 };

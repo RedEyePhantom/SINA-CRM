@@ -70,7 +70,7 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
     calendarEvents,
     error: scheduleError,
   } = useFirmSchedule('staff');
-  const { clients, conflictChecks, consultations, error: crmError } = useFirmCrm();
+  const { clients, inquiries, conflictChecks, consultations, error: crmError } = useFirmCrm();
   const { invoices, expenses } = useFirmFinance('staff');
   const { drafts } = useFirmDrafts(null);
   const { unreadCount: unreadNotifications } = useFirmNotifications();
@@ -103,6 +103,8 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
         memberships: firmMemberships,
         conflictChecks,
         aiDrafts: drafts,
+        inquiries,
+        consultations,
       }),
     [
       todayGregorian,
@@ -116,6 +118,8 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
       firmMemberships,
       conflictChecks,
       drafts,
+      inquiries,
+      consultations,
     ],
   );
 
@@ -553,6 +557,102 @@ function StaffWorkspaceOverview({ onOpenSection, onQuickAction }: OverviewNaviga
           </div>
         )}
       </div>
+
+      {/* Block 08: Live Operational Work Queues Strip */}
+      <section
+        aria-label={t('overview.queuesTitle')}
+        className="rounded-lg border border-[#DFD9CB] dark:border-[#222E42] bg-[#FDFCF9] dark:bg-[#101723] overflow-hidden"
+      >
+        <div className="px-5 py-3 border-b border-[#DFD9CB] dark:border-[#222E42] flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-[#0F172A] dark:text-[#F4EFE6]">
+            {t('overview.queuesTitle')}
+          </h3>
+          <button
+            type="button"
+            onClick={() => onOpenSection('intake')}
+            className="text-[11px] font-medium text-[#8C6623] dark:text-[#D1AA63] hover:underline cursor-pointer"
+          >
+            {t('overview.queueNewInquiries')}
+          </button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-[#DFD9CB] dark:divide-[#222E42]">
+          <button
+            type="button"
+            onClick={() => onOpenSection('intake')}
+            className="p-4 text-start hover:bg-[#F7F4EC] dark:hover:bg-[#162032] transition-colors cursor-pointer"
+          >
+            <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] truncate">
+              {t('overview.queueNewInquiries')}
+            </p>
+            <p className="text-lg font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] mt-1">
+              {formatDigits(metrics.workQueues.newInquiriesCount)}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSection('intake')}
+            className="p-4 text-start hover:bg-[#F7F4EC] dark:hover:bg-[#162032] transition-colors cursor-pointer"
+          >
+            <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] truncate">
+              {t('overview.queuePendingConflicts')}
+            </p>
+            <p className="text-lg font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] mt-1">
+              {formatDigits(metrics.workQueues.pendingConflictsCount)}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSection('intake')}
+            className="p-4 text-start hover:bg-[#F7F4EC] dark:hover:bg-[#162032] transition-colors cursor-pointer"
+          >
+            <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] truncate">
+              {t('overview.queueUpcomingConsults')}
+            </p>
+            <p className="text-lg font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] mt-1">
+              {formatDigits(metrics.workQueues.upcomingConsultationsCount)}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSection('tasks')}
+            className="p-4 text-start hover:bg-[#F7F4EC] dark:hover:bg-[#162032] transition-colors cursor-pointer"
+          >
+            <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] truncate">
+              {t('overview.queuePendingApprovals')}
+            </p>
+            <p className="text-lg font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] mt-1">
+              {formatDigits(metrics.workQueues.pendingApprovalsCount)}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSection('clients')}
+            className="p-4 text-start hover:bg-[#F7F4EC] dark:hover:bg-[#162032] transition-colors cursor-pointer"
+          >
+            <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] truncate">
+              {t('overview.queueOnboarding')}
+            </p>
+            <p className="text-lg font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] mt-1">
+              {formatDigits(metrics.workQueues.onboardingInProgressCount)}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSection('tasks')}
+            className="p-4 text-start hover:bg-[#F7F4EC] dark:hover:bg-[#162032] transition-colors cursor-pointer"
+          >
+            <p className="text-[11px] text-[#526071] dark:text-[#9AA8BA] truncate">
+              {t('overview.queueUnassigned')}
+            </p>
+            <p className="text-lg font-bold tabular-nums text-[#0F172A] dark:text-[#F4EFE6] mt-1">
+              {formatDigits(
+                metrics.workQueues.unassignedMattersCount +
+                  metrics.workQueues.unassignedTasksCount,
+              )}
+            </p>
+          </button>
+        </div>
+      </section>
 
       {/* Interactive Jalali Mini-Calendar + Day Agenda & Upcoming Hearings */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

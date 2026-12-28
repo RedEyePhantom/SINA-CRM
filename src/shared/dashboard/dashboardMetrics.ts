@@ -84,6 +84,17 @@ export interface DashboardAiDraftInput {
   status: string;
 }
 
+export interface DashboardInquiryInput {
+  inquiryId: string;
+  status: string;
+}
+
+export interface DashboardConsultationInput {
+  consultationId: string;
+  status: string;
+  scheduledAtIso: string;
+}
+
 export interface LawyerWorkloadSummary {
   uid: string;
   displayName: string;
@@ -99,6 +110,18 @@ export interface ClientFollowUpReminder {
   lifecycleStage: string;
   followUpDateJalali: string;
   isDueTodayOrPast: boolean;
+}
+
+export interface DashboardWorkQueuesSummary {
+  newInquiriesCount: number;
+  pendingConflictsCount: number;
+  upcomingConsultationsCount: number;
+  unassignedMattersCount: number;
+  unassignedTasksCount: number;
+  upcomingDeadlinesCount: number;
+  overdueTasksCount: number;
+  pendingApprovalsCount: number;
+  onboardingInProgressCount: number;
 }
 
 export interface DashboardMetricsSummary {
@@ -142,6 +165,7 @@ export interface DashboardMetricsSummary {
     activeStaffCount: number;
     lawyerWorkload: LawyerWorkloadSummary[];
   };
+  workQueues: DashboardWorkQueuesSummary;
 }
 
 export interface DayActivitySummary {
@@ -163,6 +187,8 @@ export function computeDashboardMetrics(params: {
   memberships: readonly DashboardStaffInput[];
   conflictChecks: readonly DashboardConflictInput[];
   aiDrafts: readonly DashboardAiDraftInput[];
+  inquiries?: readonly DashboardInquiryInput[];
+  consultations?: readonly DashboardConsultationInput[];
 }): DashboardMetricsSummary {
   const {
     todayGregorian,
@@ -176,6 +202,8 @@ export function computeDashboardMetrics(params: {
     memberships,
     conflictChecks,
     aiDrafts,
+    inquiries = [],
+    consultations = [],
   } = params;
 
   const todayJalali = getJalaliPartsFromGregorian(todayGregorian).jalaliYmd;
@@ -299,6 +327,22 @@ export function computeDashboardMetrics(params: {
     (d) => d.status === 'PENDING_LAWYER_REVIEW' || d.status === 'NEEDS_REVISION',
   ).length;
 
+  const newInquiriesCount = inquiries.filter((i) => i.status === 'NEW').length;
+  const upcomingConsultationsCount = consultations.filter(
+    (c) => c.status === 'SCHEDULED' && c.scheduledAtIso.slice(0, 10) >= todayGregorian,
+  ).length;
+  const unassignedMattersCount = activeMatters.filter(
+    (m) => !m.leadLawyerUid || !m.leadLawyerUid.trim(),
+  ).length;
+  const unassignedTasksCount = openTasks.filter(
+    (t) => !t.assigneeUid || !t.assigneeUid.trim(),
+  ).length;
+  const upcomingDeadlinesCount = openDeadlines.filter(
+    (d) => d.dueDateGregorian >= todayGregorian,
+  ).length;
+  const pendingApprovalsCount =
+    pendingConflictsCount + unverifiedOpenCount + pendingAiDraftsCount;
+
   return {
     matters: {
       total: matters.length,
@@ -339,6 +383,17 @@ export function computeDashboardMetrics(params: {
       pendingAiDraftsCount,
       activeStaffCount: activeStaff.length,
       lawyerWorkload,
+    },
+    workQueues: {
+      newInquiriesCount,
+      pendingConflictsCount,
+      upcomingConsultationsCount,
+      unassignedMattersCount,
+      unassignedTasksCount,
+      upcomingDeadlinesCount,
+      overdueTasksCount,
+      pendingApprovalsCount,
+      onboardingInProgressCount: onboardingOrPending,
     },
   };
 }

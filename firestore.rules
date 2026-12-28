@@ -2272,6 +2272,123 @@ service cloud.firestore {
         allow delete: if canWriteCrm(firmId);
       }
 
+      // --- Block 08: Workflow Engine Idempotency, Atomic Counters, Consultation Slot Locks & Lifecycle History ---
+      match /workflowIdempotency/{keyId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if false;
+        allow create: if isValidId(keyId)
+          && isStaffFirmMember(firmId)
+          && incoming().keys().hasAll([
+            'keyId', 'firmId', 'firmOwnerUid', 'action', 'resourceId',
+            'actorUid', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'keyId', 'firmId', 'firmOwnerUid', 'action', 'resourceId',
+            'resultJson', 'actorUid', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keyId == keyId
+          && incoming().firmId == firmId
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && isStr(incoming().action, 2, 64)
+          && isValidId(incoming().resourceId)
+          && (!('resultJson' in incoming()) || isOptStr(incoming().resultJson, 2000))
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /counters/{counterId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if false;
+        allow create: if isValidId(counterId)
+          && isStaffFirmMember(firmId)
+          && incoming().keys().hasAll([
+            'counterId', 'firmId', 'firmOwnerUid', 'seq', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'counterId', 'firmId', 'firmOwnerUid', 'seq', 'prefix', 'createdAt', 'updatedAt'
+          ])
+          && incoming().counterId == counterId
+          && incoming().firmId == firmId
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().seq is int && incoming().seq == 1
+          && (!('prefix' in incoming()) || isOptStr(incoming().prefix, 24))
+          && (!('createdAt' in incoming()) || incoming().createdAt == request.time)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(counterId)
+          && isStaffFirmMember(firmId)
+          && existing().firmId == firmId
+          && existing().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().firmId == existing().firmId
+          && incoming().firmOwnerUid == existing().firmOwnerUid
+          && incoming().counterId == existing().counterId
+          && incoming().seq is int
+          && incoming().seq == existing().seq + 1
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['seq', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /consultationSlots/{slotId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if false;
+        allow create: if isValidId(slotId)
+          && canWriteCrm(firmId)
+          && incoming().keys().hasAll([
+            'slotId', 'firmId', 'firmOwnerUid', 'assignedLawyerUid',
+            'consultationId', 'status', 'createdByUid', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'slotId', 'firmId', 'firmOwnerUid', 'assignedLawyerUid',
+            'consultationId', 'dateGregorian', 'status', 'createdByUid',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().slotId == slotId
+          && incoming().firmId == firmId
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && isUid(incoming().assignedLawyerUid)
+          && isValidId(incoming().consultationId)
+          && (!('dateGregorian' in incoming()) || isOptStr(incoming().dateGregorian, 10))
+          && incoming().status == 'BOOKED'
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(slotId) && canWriteCrm(firmId);
+      }
+
+      match /lifecycleHistory/{historyId} {
+        allow get: if isStaffFirmMember(firmId);
+        allow list: if isStaffFirmMember(firmId);
+        allow create: if isValidId(historyId)
+          && isStaffFirmMember(firmId)
+          && incoming().keys().hasAll([
+            'historyId', 'firmId', 'firmOwnerUid', 'entityType', 'entityId',
+            'action', 'actorUid', 'actorName', 'summary', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'historyId', 'firmId', 'firmOwnerUid', 'entityType', 'entityId',
+            'action', 'fromState', 'toState', 'actorUid', 'actorName',
+            'summary', 'reason', 'staffAccessUids', 'createdAt', 'updatedAt'
+          ])
+          && incoming().historyId == historyId
+          && incoming().firmId == firmId
+          && incoming().firmOwnerUid == firmDoc(firmId).data.ownerUid
+          && incoming().entityType in ['CLIENT', 'INQUIRY', 'CONFLICT_CHECK', 'CONSULTATION', 'MATTER', 'DEADLINE', 'TASK']
+          && isValidId(incoming().entityId)
+          && isStr(incoming().action, 2, 80)
+          && (!('fromState' in incoming()) || isOptStr(incoming().fromState, 60))
+          && (!('toState' in incoming()) || isOptStr(incoming().toState, 60))
+          && (!('reason' in incoming()) || isOptStr(incoming().reason, 800))
+          && (!('staffAccessUids' in incoming()) || isValidStaffAccessList(incoming().staffAccessUids))
+          && incoming().actorUid == request.auth.uid
+          && isName(incoming().actorName)
+          && isStr(incoming().summary, 2, 500)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
       // --- Phase 4: Legal Matters, Proceedings, CaseReferences, Parties, Events & Staff-Only Notes ---
       match /matters/{matterId} {
         allow get: if isStaffFirmMember(firmId)
