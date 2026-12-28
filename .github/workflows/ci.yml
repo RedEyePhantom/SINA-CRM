@@ -1,0 +1,92 @@
+name: SINA-CRM CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+
+concurrency:
+  group: sina-crm-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, Typecheck, Tests, Emulators, Playwright E2E & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      CI: 'true'
+      E2E_PORT: '3100'
+      E2E_ARTIFACT_DIR: artifacts/e2e
+      FIREBASE_PROJECT_ID: gen-lang-client-0843182060
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Java for Firebase Emulators
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies (frozen bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools
+
+      - name: Install Playwright Chromium & system dependencies
+        run: bunx playwright install --with-deps chromium
+
+      - name: TypeScript typecheck
+        run: bun run typecheck
+
+      - name: Full TypeScript/TSX ESLint check
+        run: bun run lint:eslint
+
+      - name: Firestore security rules lint
+        run: bun run lint:rules
+
+      - name: Unit & integration test suite (Vitest)
+        run: bun run test
+
+      - name: Localization dictionary & hardcoded Persian UI checks
+        run: bun run test:localization
+
+      - name: Firebase Emulator security rules & tenant isolation tests
+        run: bun run test:emulator
+
+      - name: Authenticated Playwright E2E, Axe WCAG AA & responsive checks
+        run: bun run test:e2e
+
+      - name: Production build
+        run: bun run build
+
+      - name: Upload Playwright screenshots and E2E test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sina-crm-e2e-artifacts
+          path: artifacts/e2e
+          if-no-files-found: warn
+          retention-days: 14

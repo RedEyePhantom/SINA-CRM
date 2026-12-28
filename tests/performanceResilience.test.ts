@@ -30,7 +30,6 @@ import { SimulatedFirestoreAdapter } from './helpers/simulatedFirestoreAdapter.t
 import {
   buildTestDecodedToken,
   createSimpleFirmAuthStore,
-  InMemoryAuthorizationStore,
   InMemoryPersistentSessionRevocationStore,
 } from './helpers/testAuthStore.ts';
 

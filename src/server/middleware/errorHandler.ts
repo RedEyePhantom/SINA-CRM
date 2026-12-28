@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Response } from 'express';
 import { FirestoreRestRepositoryError } from '../lib/firestoreRestClient.ts';
 import type { TracedRequest } from './traceId.ts';
 

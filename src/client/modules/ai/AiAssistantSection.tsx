@@ -92,7 +92,7 @@ function getReviewTone(status: AiReviewStatus): StatusTone {
 export function AiAssistantSection() {
   const { user, profile, activeFirm, activeMembership, firmMemberships } = useAuth();
   const { notify } = useToast();
-  const { locale, t, formatDigits, formatDateTime } = useI18n();
+  const { locale, t, formatDateTime } = useI18n();
 
   const roles = activeMembership?.roles ?? [];
   const isAdminRole = roles.includes('FIRM_OWNER') || roles.includes('FIRM_ADMIN');

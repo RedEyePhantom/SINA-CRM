@@ -11,7 +11,6 @@ import type {
 import type { NotificationDispatcher } from './lib/notificationProvider.ts';
 import {
   assertConsistentGatewayAndStore,
-  createPaymentGateway,
   type PaymentGatewayAdapter,
   type PaymentSessionStore,
 } from './lib/paymentGateway.ts';

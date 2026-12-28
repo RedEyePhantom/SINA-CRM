@@ -12,7 +12,6 @@ import {
   Users,
 } from 'lucide-react';
 import { hasPermission } from '../../../shared/auth/roles.ts';
-import type { LocaleMode } from '../../../shared/localization/locale.ts';
 import {
   buildAiGovernanceReport,
   buildFinanceAnalyticsReport,

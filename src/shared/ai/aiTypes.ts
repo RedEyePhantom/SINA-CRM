@@ -341,6 +341,7 @@ export const reviewAiMessageSchema = z
  */
 export function sanitizeUntrustedContextText(raw: string, maxLength = 6000): string {
   const withoutControls = raw
+    // eslint-disable-next-line no-control-regex -- intentionally strips ASCII control chars to harden prompt context against injection
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/<\/?\s*CONTEXT_EXCERPT[^>]*>/gi, '[برچسب_متن_سند]')
     .replace(/<\/?\s*(system|assistant|developer|instructions?)\s*>/gi, '[برچسب_خنثی_شده]')

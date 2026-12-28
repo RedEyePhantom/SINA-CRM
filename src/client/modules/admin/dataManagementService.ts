@@ -19,7 +19,6 @@ import {
   checkDeletionDependencies,
   computeSha256Hex,
   deserializeBackupValue,
-  getTrashResourceLabel,
   isTestDataId,
   parseAndVerifyBackupEnvelope,
   reassembleChunks,

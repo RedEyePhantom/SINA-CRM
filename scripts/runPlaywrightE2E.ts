@@ -7,13 +7,17 @@ import { COMMON_EN } from '../src/shared/localization/dictionaries/common.ts';
 import { SHELL_EN, SHELL_FA } from '../src/shared/localization/dictionaries/shell.ts';
 import { E2E_USERS, seedAllEmulatorFixtures } from './seedEmulatorFixtures.ts';
 
-const ARTIFACT_DIR =
-  '/.aistudio/artifacts/brain/a48f7cb2-60de-4fd4-a8fa-fa0ffcbefc52';
-const CHROMIUM_EXECUTABLE =
-  '/ms-playwright/chromium_headless_shell-1247/chrome-headless-shell-linux64/chrome-headless-shell';
-const E2E_PORT = Number(process.env.E2E_PORT ?? 3100);
+const ARTIFACT_DIR = path.resolve(
+  process.cwd(),
+  process.env.E2E_ARTIFACT_DIR?.trim() || 'artifacts/e2e',
+);
+const CHROMIUM_EXECUTABLE = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?.trim() || undefined;
+const E2E_PORT_RAW = Number(process.env.E2E_PORT ?? 3100);
+if (!Number.isInteger(E2E_PORT_RAW) || E2E_PORT_RAW <= 0 || E2E_PORT_RAW > 65535) {
+  throw new Error(`Invalid E2E_PORT value: ${String(process.env.E2E_PORT)}`);
+}
+const E2E_PORT = E2E_PORT_RAW;
 const BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
-const PERSIAN_RE = /[\u0600-\u06FF]/;
 
 const VIEWPORTS = [
   { name: 'desktop-1440', width: 1440, height: 900 },
@@ -279,6 +283,41 @@ async function main(): Promise<void> {
   serverProc.stdout?.on('data', (chunk) => serverLogs.push(String(chunk)));
   serverProc.stderr?.on('data', (chunk) => serverLogs.push(String(chunk)));
 
+  let serverCleanedUp = false;
+  const terminateServerProcess = async (forceImmediately = false): Promise<void> => {
+    if (serverCleanedUp || !serverProc.pid) {
+      return;
+    }
+    serverCleanedUp = true;
+    try {
+      process.kill(-serverProc.pid, forceImmediately ? 'SIGKILL' : 'SIGTERM');
+    } catch {
+      // Already exited
+    }
+    if (!forceImmediately) {
+      await new Promise((r) => setTimeout(r, 500));
+      try {
+        process.kill(-serverProc.pid, 'SIGKILL');
+      } catch {
+        // Already exited
+      }
+    }
+  };
+
+  let interrupted = false;
+  const handleSignal = (signal: NodeJS.Signals): void => {
+    if (interrupted) {
+      return;
+    }
+    interrupted = true;
+    serverLogs.push(`[e2e] Received ${signal}, terminating E2E server process group.`);
+    void terminateServerProcess(false).finally(() => {
+      process.exit(signal === 'SIGINT' ? 130 : 143);
+    });
+  };
+  process.on('SIGINT', handleSignal);
+  process.on('SIGTERM', handleSignal);
+
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
   const verifiedScreenshots: string[] = [];
@@ -286,13 +325,14 @@ async function main(): Promise<void> {
   const viewportChecks: Array<{ screen: string; viewport: string; scrollWidth: number; innerWidth: number }> = [];
 
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+  let failureMessage: string | null = null;
 
   try {
     await waitForServerReady(BASE_URL);
     await seedAllEmulatorFixtures({ reset: true });
 
     browser = await chromium.launch({
-      executablePath: CHROMIUM_EXECUTABLE,
+      ...(CHROMIUM_EXECUTABLE ? { executablePath: CHROMIUM_EXECUTABLE } : {}),
       headless: true,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
     });
@@ -538,46 +578,59 @@ async function main(): Promise<void> {
     assert(consoleErrors.length === 0, `Browser console.error entries detected:\n${consoleErrors.join('\n')}`);
     assert(pageErrors.length === 0, `Uncaught pageerror events detected:\n${pageErrors.join('\n')}`);
 
-    console.log(
-      JSON.stringify(
-        {
-          ok: true,
-          consoleErrors: consoleErrors.length,
-          pageErrors: pageErrors.length,
-          staffModulesTestedEn: STAFF_NAV_EN.length,
-          staffModulesSpotTestedFa: STAFF_NAV_FA_SPOT.length,
-          portalModulesTestedEn: PORTAL_NAV_EN.length,
-          axeReports,
-          viewportChecks,
-          screenshots: verifiedScreenshots,
-        },
-        null,
-        2,
-      ),
-    );
+    const report = {
+      ok: true,
+      baseUrl: BASE_URL,
+      artifactDir: ARTIFACT_DIR,
+      chromiumExecutable: CHROMIUM_EXECUTABLE ?? 'playwright-managed',
+      consoleErrors: consoleErrors.length,
+      pageErrors: pageErrors.length,
+      staffModulesTestedEn: STAFF_NAV_EN.length,
+      staffModulesSpotTestedFa: STAFF_NAV_FA_SPOT.length,
+      portalModulesTestedEn: PORTAL_NAV_EN.length,
+      axeReports,
+      viewportChecks,
+      screenshots: verifiedScreenshots,
+    };
+    fs.writeFileSync(path.join(ARTIFACT_DIR, 'e2e_report.json'), JSON.stringify(report, null, 2), 'utf8');
+    console.log(JSON.stringify(report, null, 2));
   } catch (err) {
+    failureMessage = err instanceof Error ? err.message : String(err);
+    const failureReport = {
+      ok: false,
+      error: failureMessage,
+      baseUrl: BASE_URL,
+      artifactDir: ARTIFACT_DIR,
+      chromiumExecutable: CHROMIUM_EXECUTABLE ?? 'playwright-managed',
+      consoleErrors,
+      pageErrors,
+      axeReports,
+      viewportChecks,
+      screenshots: verifiedScreenshots,
+      diagnosticLogsTail: serverLogs.slice(-50),
+    };
+    try {
+      ensureDir(ARTIFACT_DIR);
+      fs.writeFileSync(
+        path.join(ARTIFACT_DIR, 'e2e_report.json'),
+        JSON.stringify(failureReport, null, 2),
+        'utf8',
+      );
+    } catch {
+      // Best-effort failure artifact write
+    }
     if (serverLogs.length > 0) {
       console.error('--- Diagnostic Logs ---\n' + serverLogs.slice(-50).join('\n'));
     }
     throw err;
   } finally {
+    process.off('SIGINT', handleSignal);
+    process.off('SIGTERM', handleSignal);
     if (browser) {
       await browser.close().catch(() => {});
     }
-    if (serverProc.pid) {
-      try {
-        process.kill(-serverProc.pid, 'SIGTERM');
-      } catch {
-        // Already exited
-      }
-      await new Promise((r) => setTimeout(r, 500));
-      try {
-        process.kill(-serverProc.pid, 'SIGKILL');
-      } catch {
-        // Already exited
-      }
-    }
-    if (process.exitCode && serverLogs.length > 0) {
+    await terminateServerProcess(false);
+    if ((failureMessage || process.exitCode) && serverLogs.length > 0) {
       console.error('--- E2E Server Logs ---\n' + serverLogs.slice(-30).join(''));
     }
   }

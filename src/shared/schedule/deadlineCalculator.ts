@@ -423,9 +423,8 @@ export function buildJalaliMonthGrid(
 
 export function stepJalaliMonthAnchor(anchorGregorianYmd: string, direction: -1 | 1): string {
   const current = getJalaliPartsFromGregorian(anchorGregorianYmd);
-  let probe = anchorGregorianYmd;
   for (let i = 1; i <= 35; i += 1) {
-    probe = addGregorianDays(anchorGregorianYmd, direction * i * 2);
+    const probe = addGregorianDays(anchorGregorianYmd, direction * i * 2);
     const next = getJalaliPartsFromGregorian(probe);
     if (next.month !== current.month || next.year !== current.year) {
       // Snap to day 15 of target month to stay safely centered

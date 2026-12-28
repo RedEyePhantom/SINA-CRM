@@ -30,13 +30,15 @@ export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
-let emulatorsConnected = false;
+const emulatorGlobal = globalThis as typeof globalThis & {
+  __sinaFirebaseEmulatorsConnected?: boolean;
+};
 if (
   import.meta.env.DEV &&
   import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true' &&
-  !emulatorsConnected
+  !emulatorGlobal.__sinaFirebaseEmulatorsConnected
 ) {
-  emulatorsConnected = true;
+  emulatorGlobal.__sinaFirebaseEmulatorsConnected = true;
   connectAuthEmulator(auth, 'http://127.0.0.1:19099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 18080);
 }
